@@ -30,22 +30,12 @@ if (class_exists('Database')) {
 
 $roleAktif   = strtolower((string) ($_SESSION['role_aktif'] ?? ($_SESSION['role'] ?? 'user')));
 $namaLengkap = (string) ($_SESSION['nama_lengkap'] ?? ($_SESSION['username'] ?? 'Pengguna'));
-$halaman     = isset($_GET['halaman']) && is_string($_GET['halaman']) ? trim($_GET['halaman']) : 'beranda';
 
-$ruteUmum = [
-    'beranda' => __DIR__ . '/frontend/halaman/beranda.php',
-];
+$halamanInput = isset($_GET['halaman']) && is_string($_GET['halaman']) ? trim($_GET['halaman']) : '';
+$halaman      = $halamanInput !== '' ? $halamanInput : 'beranda';
 
-$ruteAdmin = [
-    'persetujuan_akun' => __DIR__ . '/frontend/halaman/admin/persetujuan/persetujuan_akun.php',
-];
-
-$fileTarget = null;
-if (isset($ruteUmum[$halaman]) && is_file($ruteUmum[$halaman])) {
-    $fileTarget = $ruteUmum[$halaman];
-} elseif ($roleAktif === 'admin' && isset($ruteAdmin[$halaman]) && is_file($ruteAdmin[$halaman])) {
-    $fileTarget = $ruteAdmin[$halaman];
-}
+$fileBeranda = __DIR__ . '/frontend/halaman/beranda.php';
+$fileAcc     = __DIR__ . '/frontend/halaman/admin/persetujuan/persetujuan_akun.php';
 
 $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
 
@@ -60,6 +50,8 @@ if ($pdo instanceof PDO && $roleAktif === 'admin') {
         $jumlahMenungguAcc = (int) $stmtHitung->fetchColumn();
     }
 }
+
+$labelBeranda = $roleAktif === 'admin' ? 'Pengelolaan Admin' : 'Beranda';
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -73,9 +65,9 @@ if ($pdo instanceof PDO && $roleAktif === 'admin') {
 </head>
 <body class="akademika-body min-vh-100 d-flex flex-column">
 
-  <nav class="navbar navbar-expand-lg bg-tosca-gradient navbar-dark shadow-sm">
+  <nav class="navbar navbar-expand-md bg-tosca-gradient navbar-dark shadow-sm">
     <div class="container">
-      <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="index.php">
+      <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="index.php?halaman=beranda">
         <i class="bi bi-mortarboard-fill"></i>
         <span>AKADEMIKA</span>
       </a>
@@ -85,10 +77,10 @@ if ($pdo instanceof PDO && $roleAktif === 'admin') {
       </button>
 
       <div class="collapse navbar-collapse" id="navAkademika">
-        <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+        <ul class="navbar-nav me-auto mb-2 mb-md-0">
           <li class="nav-item">
             <a class="nav-link <?= $halaman === 'beranda' ? 'active fw-semibold' : ''; ?>" href="index.php?halaman=beranda">
-              <i class="bi bi-house-door me-1"></i>Beranda
+              <i class="bi bi-grid-1x2 me-1"></i><?= $escape($labelBeranda); ?>
             </a>
           </li>
 
@@ -126,49 +118,55 @@ if ($pdo instanceof PDO && $roleAktif === 'admin') {
       </div>
     <?php endif; ?>
 
-    <?php if ($fileTarget !== null): ?>
-      <?php require_once $fileTarget; ?>
-    <?php elseif ($halaman === 'persetujuan_akun' && $roleAktif !== 'admin'): ?>
-      <div class="card akademika-card ak-reveal">
-        <div class="card-body p-4">
-          <div class="alert alert-danger mb-0 rounded-3" role="alert">
-            <i class="bi bi-shield-lock-fill me-2"></i>
-            Halaman persetujuan akun hanya dapat diakses oleh Admin.
+    <?php if ($halaman === 'persetujuan_akun'): ?>
+      <?php if ($roleAktif === 'admin' && is_file($fileAcc)): ?>
+        <?php require_once $fileAcc; ?>
+      <?php else: ?>
+        <div class="card akademika-card ak-reveal">
+          <div class="card-body p-4">
+            <div class="alert alert-danger mb-0 rounded-3" role="alert">
+              <i class="bi bi-shield-lock-fill me-2"></i>
+              Halaman persetujuan akun hanya dapat diakses oleh Admin.
+            </div>
           </div>
         </div>
-      </div>
+      <?php endif; ?>
     <?php else: ?>
-      <div class="card akademika-card akademika-card-hover ak-reveal">
-        <div class="card-body p-4">
-          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-            <div>
-              <h1 class="h4 fw-bold text-tosca-dark mb-1">Selamat Datang, <?= $escape($namaLengkap); ?></h1>
-              <p class="text-muted small mb-0">Sistem Informasi Pengelolaan Nilai Akademik Siswa</p>
-            </div>
-            <span class="badge rounded-pill text-bg-light border text-tosca-primary px-3 py-2">
-              Peran Aktif: <?= $escape($roleAktif); ?>
-            </span>
-          </div>
-
-          <?php if ($roleAktif === 'admin'): ?>
-            <div class="p-3 rounded-3 bg-light border d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <?php if (is_file($fileBeranda)): ?>
+        <?php require_once $fileBeranda; ?>
+      <?php else: ?>
+        <div class="card akademika-card akademika-card-hover ak-reveal">
+          <div class="card-body p-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
               <div>
-                <div class="fw-semibold text-tosca-dark">Antrean Persetujuan Akun (ACC)</div>
-                <div class="small text-muted">
-                  Terdapat <strong><?= $jumlahMenungguAcc; ?></strong> akun pendaftar baru berstatus menunggu.
-                </div>
+                <h1 class="h4 fw-bold text-tosca-dark mb-1">Selamat Datang, <?= $escape($namaLengkap); ?></h1>
+                <p class="text-muted small mb-0">Menu Pengelolaan Admin &amp; Sistem Informasi Akademik</p>
               </div>
-              <a href="index.php?halaman=persetujuan_akun" class="btn btn-tosca btn-sm px-3 py-2 fw-semibold">
-                <i class="bi bi-person-check me-1"></i>Buka Halaman ACC
-              </a>
+              <span class="badge rounded-pill text-bg-light border text-tosca-primary px-3 py-2">
+                Peran Aktif: <?= $escape($roleAktif); ?>
+              </span>
             </div>
-          <?php else: ?>
-            <p class="text-muted mb-0">
-              Akun Anda telah aktif dan siap digunakan sesuai peran <strong><?= $escape($roleAktif); ?></strong>.
-            </p>
-          <?php endif; ?>
+
+            <?php if ($roleAktif === 'admin'): ?>
+              <div class="p-3 rounded-3 bg-light border d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                  <div class="fw-semibold text-tosca-dark">Antrean Persetujuan Akun (ACC)</div>
+                  <div class="small text-muted">
+                    Terdapat <strong><?= $jumlahMenungguAcc; ?></strong> akun pendaftar baru berstatus menunggu.
+                  </div>
+                </div>
+                <a href="index.php?halaman=persetujuan_akun" class="btn btn-tosca btn-sm px-3 py-2 fw-semibold">
+                  <i class="bi bi-person-check me-1"></i>Buka Halaman ACC
+                </a>
+              </div>
+            <?php else: ?>
+              <p class="text-muted mb-0">
+                Akun Anda telah aktif dan siap digunakan sesuai peran <strong><?= $escape($roleAktif); ?></strong>.
+              </p>
+            <?php endif; ?>
+          </div>
         </div>
-      </div>
+      <?php endif; ?>
     <?php endif; ?>
   </main>
 
