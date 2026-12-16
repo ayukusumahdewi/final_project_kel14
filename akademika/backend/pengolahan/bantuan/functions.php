@@ -17,7 +17,7 @@ function setFlashPesan(string $tipe, string $pesan): void
 {
     mulaiSessionAman();
     $_SESSION['flash'] = [
-        'tipe'  => $tipe, // contoh: success, danger, warning, info
+        'tipe'  => $tipe,
         'pesan' => $pesan,
     ];
 }

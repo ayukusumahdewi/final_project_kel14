@@ -46,4 +46,4 @@ session_destroy();
 
 mulaiSessionAman();
 setFlashPesan('success', 'Anda telah berhasil logout dari AKADEMIKA.');
-redirectKe('../../login.php');
+redirectKe('../../../login.php');

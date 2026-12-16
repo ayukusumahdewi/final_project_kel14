@@ -10,16 +10,16 @@ require_once __DIR__ . '/../kelas/User.php';
 require_once __DIR__ . '/../kelas/LogAktivitas.php';
 require_once __DIR__ . '/../perantara/PerantaraAutentikasi.php';
 
-PerantaraAutentikasi::wajibLogin('../../login.php');
+PerantaraAutentikasi::wajibLogin('../../../login.php');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    redirectKe('../../index.php');
+    redirectKe('../../../index.php');
 }
 
 $token = $_POST['token_keamanan_form'] ?? null;
 if (!validasiTokenKeamanan(is_string($token) ? $token : null)) {
     setFlashPesan('danger', 'Token keamanan tidak valid saat mengganti peran.');
-    redirectKe('../../index.php');
+    redirectKe('../../../index.php');
 }
 
 $roleBaru = bersihkanTeks($_POST['role_tujuan'] ?? '');
@@ -27,7 +27,7 @@ $userId   = (int) ($_SESSION['user_id'] ?? 0);
 
 if ($roleBaru === '' || $userId <= 0) {
     setFlashPesan('danger', 'Permintaan pergantian peran tidak valid.');
-    redirectKe('../../index.php');
+    redirectKe('../../../index.php');
 }
 
 $db = new Database();
@@ -45,7 +45,7 @@ if (!$userModel->punyaRole($userId, $roleBaru)) {
         $roleBaru
     );
     setFlashPesan('danger', 'Anda tidak memiliki hak akses untuk peran tersebut.');
-    redirectKe('../../index.php');
+    redirectKe('../../../index.php');
 }
 
 $roleLama = (string) ($_SESSION['role_aktif'] ?? '');
@@ -61,4 +61,4 @@ $logModel->catat(
 );
 
 setFlashPesan('info', 'Peran aktif berhasil diubah menjadi ' . strtoupper(str_replace('_', ' ', $roleBaru)) . '.');
-redirectKe('../../index.php');
+redirectKe('../../../index.php');

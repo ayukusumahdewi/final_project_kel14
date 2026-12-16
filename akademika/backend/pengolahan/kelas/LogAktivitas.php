@@ -26,12 +26,12 @@ class LogAktivitas
 
         $stmt = $this->db->prepare($sql);
         return $stmt->execute([
-            ':user_id'         => $userId,
-            ':nama_pengguna' => trim($namaPengguna),
-            ':role_aktif'    => trim($roleAktif),
+            ':user_id'          => $userId,
+            ':nama_pengguna'  => trim($namaPengguna),
+            ':role_aktif'     => trim($roleAktif),
             ':jenis_aktivitas'=> trim($jenisAktivitas),
-            ':deskripsi'       => trim($deskripsi),
-            ':data_terkait'  => $dataTerkait !== null ? trim($dataTerkait) : null,
+            ':deskripsi'        => trim($deskripsi),
+            ':data_terkait'   => $dataTerkait !== null ? trim($dataTerkait) : null,
         ]);
     }
 

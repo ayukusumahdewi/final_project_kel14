@@ -12,13 +12,13 @@ require_once __DIR__ . '/../kelas/LogAktivitas.php';
 mulaiSessionAman();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    redirectKe('../../login.php');
+    redirectKe('../../../login.php');
 }
 
 $token = $_POST['token_keamanan_form'] ?? null;
 if (!validasiTokenKeamanan(is_string($token) ? $token : null)) {
     setFlashPesan('danger', 'Token keamanan form tidak valid. Silakan muat ulang halaman login.');
-    redirectKe('../../login.php');
+    redirectKe('../../../login.php');
 }
 
 $jalurLogin = bersihkanTeks($_POST['jalur_login'] ?? 'admin_guru');
@@ -27,7 +27,7 @@ $password   = (string) ($_POST['password'] ?? '');
 
 if (!wajibDiisi($username) || $password === '') {
     setFlashPesan('danger', 'Username dan password wajib diisi.');
-    redirectKe('../../login.php');
+    redirectKe('../../../login.php');
 }
 
 $db = new Database();
@@ -46,7 +46,7 @@ if ($user === null) {
         $username
     );
     setFlashPesan('danger', 'Username atau password salah, atau akun tidak aktif.');
-    redirectKe('../../login.php');
+    redirectKe('../../../login.php');
 }
 
 $userId = (int) $user['id'];
@@ -58,7 +58,7 @@ $roleTerpilih = null;
 if ($jalurLogin === 'wali_murid') {
     if (!in_array('wali_murid', $namaRoleDimiliki, true)) {
         setFlashPesan('danger', 'Akun ini tidak terdaftar sebagai Wali Murid.');
-        redirectKe('../../login.php');
+        redirectKe('../../../login.php');
     }
     $roleTerpilih = 'wali_murid';
 } else {
@@ -67,7 +67,7 @@ if ($jalurLogin === 'wali_murid') {
     if ($pilihanKelompok === 'admin') {
         if (!in_array('admin', $namaRoleDimiliki, true)) {
             setFlashPesan('danger', 'Akun ini tidak memiliki akses sebagai Admin.');
-            redirectKe('../../login.php');
+            redirectKe('../../../login.php');
         }
         $roleTerpilih = 'admin';
     } elseif ($pilihanKelompok === 'guru') {
@@ -77,11 +77,11 @@ if ($jalurLogin === 'wali_murid') {
             $roleTerpilih = 'kepala_sekolah';
         } else {
             setFlashPesan('danger', 'Akun ini tidak memiliki akses pada jalur login Guru/Kepala Sekolah.');
-            redirectKe('../../login.php');
+            redirectKe('../../../login.php');
         }
     } else {
         setFlashPesan('danger', 'Silakan pilih jalur login terlebih dahulu (Admin atau Guru).');
-        redirectKe('../../login.php');
+        redirectKe('../../../login.php');
     }
 }
 
@@ -104,4 +104,4 @@ $logModel->catat(
 );
 
 setFlashPesan('success', 'Selamat datang kembali, ' . (string) $user['nama_lengkap'] . '!');
-redirectKe('../../index.php');
+redirectKe('../../../index.php');

@@ -15,11 +15,11 @@ class Database
         string $host = 'localhost',
         string $dbName = 'akademika',
         string $username = 'root',
-        string $password = 'Aku00',
+        string $password = '',
         string $charset = 'utf8mb4'
     ) {
         $this->host     = $host;
-        $this->dbName   = $db_akademika;
+        $this->dbName   = $dbName;
         $this->username = $username;
         $this->password = $password;
         $this->charset  = $charset;

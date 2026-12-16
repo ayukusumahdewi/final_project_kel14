@@ -62,12 +62,12 @@ class Nilai
     {
         if (empty($daftarNilai)) {
             return [
-                'jumlah'        => 0,
-                'rata_rata'     => 0.0,
-                'tertinggi'     => 0.0,
-                'terendah'      => 0.0,
-                'mencapai_kkm'  => 0,
-                'belum_kkm'     => 0,
+                'jumlah'       => 0,
+                'rata_rata'    => 0.0,
+                'tertinggi'    => 0.0,
+                'terendah'     => 0.0,
+                'mencapai_kkm' => 0,
+                'belum_kkm'    => 0,
             ];
         }
 

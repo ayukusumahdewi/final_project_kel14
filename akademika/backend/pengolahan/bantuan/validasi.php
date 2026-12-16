@@ -22,7 +22,7 @@ function emailValid(?string $email): bool
 {
     $bersih = bersihkanTeks($email);
     if ($bersih === '') {
-        return true; // opsional jika kosong; gunakan wajibDiisi() jika wajib
+        return true;
     }
 
     return filter_var($bersih, FILTER_VALIDATE_EMAIL) !== false;
