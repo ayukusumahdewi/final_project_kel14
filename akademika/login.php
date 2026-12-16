@@ -123,6 +123,15 @@ $flash = ambilFlashPesan();
                 <i class="bi bi-box-arrow-in-right me-1"></i> Login Wali Murid
               </button>
             </form>
+
+            <hr class="my-3">
+            <div class="text-center small text-muted">
+              Belum punya akun?
+              <a href="daftar.php" class="fw-semibold text-tosca-primary text-decoration-none">
+                <i class="bi bi-person-plus me-1"></i>Daftar Akun
+              </a>
+              <span class="d-block mt-1" style="font-size: 0.78rem;">Pengajuan akun akan aktif setelah di-ACC admin</span>
+            </div>
           </div>
         </div>
 

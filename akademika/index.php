@@ -59,6 +59,7 @@ $muatHalaman = static function (array $modelRelatif, string $viewRelatif, PDO $p
 
 switch ($roleAktif) {
     case 'admin':
+<<<<<<< HEAD
         $ruteAdmin = [
             'kelas'            => [['backend/pengolahan/kelas/Kelas.php'], 'frontend/halaman/admin/kelas/index.php'],
             'siswa'            => [['backend/pengolahan/kelas/Siswa.php', 'backend/pengolahan/kelas/Kelas.php'], 'frontend/halaman/admin/siswa/index.php'],
@@ -73,6 +74,44 @@ switch ($roleAktif) {
         if (isset($ruteAdmin[$halamanAktif])) {
             [$models, $view] = $ruteAdmin[$halamanAktif];
             $muatHalaman($models, $view, $pdo);
+=======
+        if ($halamanAktif === 'kelas') {
+            require_once __DIR__ . '/backend/pengolahan/kelas/Kelas.php';
+            require __DIR__ . '/frontend/halaman/admin/kelas/index.php';
+        } elseif ($halamanAktif === 'siswa') {
+            require_once __DIR__ . '/backend/pengolahan/kelas/Siswa.php';
+            require_once __DIR__ . '/backend/pengolahan/kelas/Kelas.php';
+            require __DIR__ . '/frontend/halaman/admin/siswa/index.php';
+        } elseif ($halamanAktif === 'guru') {
+            require_once __DIR__ . '/backend/pengolahan/kelas/Guru.php';
+            require __DIR__ . '/frontend/halaman/admin/guru/index.php';
+        } elseif ($halamanAktif === 'wali_murid') {
+            require_once __DIR__ . '/backend/pengolahan/kelas/WaliMurid.php';
+            require_once __DIR__ . '/backend/pengolahan/kelas/Siswa.php';
+            $fileWaliAdmin = __DIR__ . '/frontend/halaman/admin/wali_murid/index.php';
+            if (is_file($fileWaliAdmin)) {
+            require $fileWaliAdmin;
+            } else {
+                echo '<div class="alert alert-warning rounded-3">File <code>frontend/halaman/admin/wali_murid/index.php</code> belum ada di branch ini.</div>';
+            }
+        } elseif ($halamanAktif === 'mata_pelajaran') {
+            require_once __DIR__ . '/backend/pengolahan/kelas/MataPelajaran.php';
+            require __DIR__ . '/frontend/halaman/admin/mata_pelajaran/index.php';
+        } elseif ($halamanAktif === 'penugasan') {
+            require_once __DIR__ . '/backend/pengolahan/kelas/Guru.php';
+            require_once __DIR__ . '/backend/pengolahan/kelas/Kelas.php';
+            require_once __DIR__ . '/backend/pengolahan/kelas/MataPelajaran.php';
+            require __DIR__ . '/frontend/halaman/admin/penugasan/index.php';
+        } elseif ($halamanAktif === 'pengaturan_nilai') {
+            require_once __DIR__ . '/backend/pengolahan/kelas/PengaturanNilai.php';
+            require __DIR__ . '/frontend/halaman/admin/pengaturan_nilai/index.php';
+        } elseif ($halamanAktif === 'laporan') {
+            require_once __DIR__ . '/backend/pengolahan/kelas/Kelas.php';
+            require_once __DIR__ . '/backend/pengolahan/kelas/MataPelajaran.php';
+            require_once __DIR__ . '/backend/pengolahan/kelas/PengaturanNilai.php';
+            require_once __DIR__ . '/backend/pengolahan/kelas/Nilai.php';
+            require __DIR__ . '/frontend/halaman/admin/laporan/index.php';
+>>>>>>> 60ce21ac318c7653d845e7cba025549e70b499eb
         } else {
             $ringkasanAdmin = $adminModel->ambilRingkasanSistem();
             require __DIR__ . '/frontend/halaman/admin/dashboard.php';
@@ -81,12 +120,19 @@ switch ($roleAktif) {
 
     case 'guru':
         $guruModel = new Guru($pdo);
+<<<<<<< HEAD
         if (in_array($halamanAktif, ['nilai', 'rekap_nilai'], true)) {
             $muatHalaman(
                 ['backend/pengolahan/kelas/Siswa.php', 'backend/pengolahan/kelas/Nilai.php'],
                 'frontend/halaman/guru/nilai/index.php',
                 $pdo
             );
+=======
+        if ($halamanAktif === 'nilai' || $halamanAktif === 'rekap_nilai') {
+            require_once __DIR__ . '/backend/pengolahan/kelas/Siswa.php';
+            require_once __DIR__ . '/backend/pengolahan/kelas/Nilai.php';
+            require __DIR__ . '/frontend/halaman/guru/nilai/index.php';
+>>>>>>> 60ce21ac318c7653d845e7cba025549e70b499eb
         } elseif (in_array($halamanAktif, ['wali_kelas_dashboard', 'wali_kelas_nilai', 'wali_kelas_rekap'], true)) {
             $muatHalaman(
                 ['backend/pengolahan/kelas/Nilai.php'],
