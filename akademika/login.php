@@ -25,7 +25,7 @@ $flash = ambilFlashPesan();
     <div class="row justify-content-center">
       <div class="col-12 col-md-9 col-lg-6 col-xl-5">
 
-        <div class="text-center mb-4">
+        <div class="text-center mb-4 ak-reveal">
           <div class="d-inline-flex align-items-center justify-content-center rounded-3 bg-tosca-gradient text-white p-3 shadow-sm mb-2">
             <i class="bi bi-mortarboard-fill fs-2"></i>
           </div>
@@ -34,7 +34,7 @@ $flash = ambilFlashPesan();
         </div>
 
         <?php if ($flash !== null): ?>
-          <div class="alert alert-<?= escapeHtml((string) $flash['tipe']); ?> alert-dismissible fade show rounded-3 shadow-sm" role="alert">
+          <div class="alert alert-<?= escapeHtml((string) $flash['tipe']); ?> alert-dismissible fade show rounded-3 shadow-sm ak-reveal" role="alert">
             <i class="bi bi-info-circle-fill me-2"></i>
             <?= escapeHtml((string) $flash['pesan']); ?>
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
@@ -42,7 +42,7 @@ $flash = ambilFlashPesan();
         <?php endif; ?>
 
         <!-- Bagian 1: Login Admin dan Guru -->
-        <div class="card akademika-card akademika-card-hover mb-4">
+        <div class="card akademika-card akademika-card-hover ak-reveal mb-4">
           <div class="card-body p-4">
             <div class="d-flex align-items-center justify-content-between mb-3">
               <div>
@@ -88,8 +88,8 @@ $flash = ambilFlashPesan();
           </div>
         </div>
 
-        <!-- Bagian 2: Login Khusus Wali Murid -->
-        <div class="card akademika-card akademika-card-hover">
+        <!-- Bagian 2: Login Khusus Wali Murid & Daftar Akun -->
+        <div class="card akademika-card akademika-card-hover ak-reveal">
           <div class="card-body p-4">
             <div class="d-flex align-items-center justify-content-between mb-3">
               <div>
@@ -140,5 +140,6 @@ $flash = ambilFlashPesan();
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="frontend/aset/js/animasi.js" defer></script>
 </body>
 </html>
