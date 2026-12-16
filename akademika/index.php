@@ -63,6 +63,11 @@ switch ($roleAktif) {
         } elseif ($halamanAktif === 'pengaturan_nilai') {
             require_once __DIR__ . '/backend/pengolahan/kelas/PengaturanNilai.php';
             require __DIR__ . '/frontend/halaman/admin/pengaturan_nilai/index.php';
+        } elseif ($halamanAktif === 'laporan') {
+            require_once __DIR__ . '/backend/pengolahan/kelas/Kelas.php';
+            require_once __DIR__ . '/backend/pengolahan/kelas/MataPelajaran.php';
+            require_once __DIR__ . '/backend/pengolahan/kelas/Nilai.php';
+            require __DIR__ . '/frontend/halaman/admin/laporan/index.php';
         } else {
             $ringkasanAdmin = $adminModel->ambilRingkasanSistem();
             require __DIR__ . '/frontend/halaman/admin/dashboard.php';
@@ -71,10 +76,19 @@ switch ($roleAktif) {
 
     case 'guru':
         $guruModel = new Guru($pdo);
-        $profilGuru = $guruModel->cariBerdasarkanUserId((int) $_SESSION['user_id']);
-        $penugasanMengajar = $profilGuru !== null ? $guruModel->ambilPenugasanMengajar((int) $profilGuru['id']) : [];
-        $penugasanWaliKelas = $profilGuru !== null ? $guruModel->ambilPenugasanWaliKelas((int) $profilGuru['id']) : [];
-        require __DIR__ . '/frontend/halaman/guru/dashboard.php';
+        if ($halamanAktif === 'nilai' || $halamanAktif === 'rekap_nilai') {
+            require_once __DIR__ . '/backend/pengolahan/kelas/Siswa.php';
+            require_once __DIR__ . '/backend/pengolahan/kelas/Nilai.php';
+            require __DIR__ . '/frontend/halaman/guru/nilai/index.php';
+        } elseif (in_array($halamanAktif, ['wali_kelas_dashboard', 'wali_kelas_nilai', 'wali_kelas_rekap'], true)) {
+            require_once __DIR__ . '/backend/pengolahan/kelas/Nilai.php';
+            require __DIR__ . '/frontend/halaman/guru/wali_kelas/index.php';
+        } else {
+            $profilGuru = $guruModel->cariBerdasarkanUserId((int) $_SESSION['user_id']);
+            $penugasanMengajar = $profilGuru !== null ? $guruModel->ambilPenugasanMengajar((int) $profilGuru['id']) : [];
+            $penugasanWaliKelas = $profilGuru !== null ? $guruModel->ambilPenugasanWaliKelas((int) $profilGuru['id']) : [];
+            require __DIR__ . '/frontend/halaman/guru/dashboard.php';
+        }
         break;
 
     case 'kepala_sekolah':
