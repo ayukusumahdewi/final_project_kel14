@@ -6,38 +6,18 @@ require_once __DIR__ . '/backend/pengolahan/bantuan/token_keamanan.php';
 require_once __DIR__ . '/backend/pengolahan/bantuan/functions.php';
 require_once __DIR__ . '/backend/pengolahan/konfigurasi/Database.php';
 
-if (function_exists('mulaiSessionAman')) {
-    mulaiSessionAman();
-} elseif (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
+mulaiSessionAman();
+buatTokenKeamanan();
 
-$pesanError = null;
+$pesanError    = null;
 $errorUsername = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $tokenValid = true;
-    if (function_exists('validasiTokenKeamanan')) {
-        $ref = new ReflectionFunction('validasiTokenKeamanan');
-        if ($ref->getNumberOfRequiredParameters() === 0) {
-            $tokenValid = (bool) validasiTokenKeamanan();
-        } else {
-            $kandidatToken = [
-                $_POST['csrf_token'] ?? null,
-                $_POST['token_keamanan'] ?? null,
-                $_POST['token'] ?? null,
-            ];
-            $tokenValid = false;
-            foreach ($kandidatToken as $t) {
-                if (is_string($t) && $t !== '' && validasiTokenKeamanan($t)) {
-                    $tokenValid = true;
-                    break;
-                }
-            }
-        }
-    }
+    $tokenPost = isset($_POST['token_keamanan_form']) && is_string($_POST['token_keamanan_form'])
+        ? $_POST['token_keamanan_form']
+        : null;
 
-    if (!$tokenValid) {
+    if (!validasiTokenKeamanan($tokenPost)) {
         $pesanError = 'Token keamanan tidak valid. Silakan muat ulang halaman.';
     } else {
         $namaLengkap   = trim((string) ($_POST['nama_lengkap'] ?? ''));
@@ -51,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pesanError = 'Nama lengkap, username, dan password wajib diisi.';
         } elseif (!preg_match('/^[a-zA-Z0-9._-]{4,30}$/', $username)) {
             $errorUsername = 'Username harus 4–30 karakter (huruf, angka, titik, underscore, atau strip).';
-            $pesanError = $errorUsername;
+            $pesanError    = $errorUsername;
         } elseif (strlen($password) < 6) {
             $pesanError = 'Password minimal 6 karakter.';
         } elseif ($password !== $konfirmasi) {
@@ -67,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($cekUser->fetch(PDO::FETCH_ASSOC)) {
                 $errorUsername = 'Username "' . $username . '" sudah digunakan. Silakan pilih username lain.';
-                $pesanError = $errorUsername;
+                $pesanError    = $errorUsername;
             } else {
                 $pdo->beginTransaction();
                 try {
@@ -112,7 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                     if ($e->getCode() === '23000') {
                         $errorUsername = 'Username "' . $username . '" sudah terdaftar. Gunakan username lain.';
-                        $pesanError = $errorUsername;
+                        $pesanError    = $errorUsername;
                     } else {
                         $pesanError = 'Gagal menyimpan pendaftaran. Silakan coba lagi.';
                     }
@@ -169,9 +149,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
 
             <form method="POST" action="daftar.php" novalidate>
-              <?php if (function_exists('inputTokenKeamanan')): ?>
-                <?= inputTokenKeamanan(); ?>
-              <?php endif; ?>
+              <?= inputTokenKeamanan(); ?>
 
               <div class="mb-3">
                 <label for="nama_lengkap" class="form-label fw-medium">Nama Lengkap</label>
@@ -272,11 +250,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="frontend/aset/js/animasi.js" defer></script>
+  <script src="frontend/aset/js/akademika-animasi.js" defer></script>
   <script>
     (() => {
       const inputUser = document.getElementById('username');
-      const statusEl = document.getElementById('status-username');
+      const statusEl  = document.getElementById('status-username');
       if (!inputUser || !statusEl) return;
 
       let timer;
