@@ -18,26 +18,6 @@ $roleAktif = PerantaraPeran::roleAktif();
 $halamanParam = isset($_GET['halaman']) && is_string($_GET['halaman']) ? trim($_GET['halaman']) : 'dashboard';
 $halamanAktif = $halamanParam !== '' ? $halamanParam : 'dashboard';
 
-/**
- * Memuat daftar file model dan view secara aman.
- *
- * @param array<int, string> $modelRelatif
- */
-$muatHalaman = static function (array $modelRelatif, string $viewRelatif, ?string $labelPeringatan = null): void {
-    foreach ($modelRelatif as $model) {
-        require_once __DIR__ . '/' . ltrim($model, '/');
-    }
-
-    $fileView = __DIR__ . '/' . ltrim($viewRelatif, '/');
-    if (is_file($fileView)) {
-        require $fileView;
-        return;
-    }
-
-    $pesan = $labelPeringatan ?? ('File <code>' . escapeHtml($viewRelatif) . '</code> belum tersedia.');
-    echo '<div class="alert alert-warning rounded-3 shadow-sm">' . $pesan . '</div>';
-};
-
 $judulHalaman = 'Dashboard - AKADEMIKA';
 
 require_once __DIR__ . '/frontend/komponen/header.php';
@@ -57,6 +37,26 @@ $pdo = $db->getKoneksi();
 $adminModel = new Admin($pdo);
 $periodeAktif = $adminModel->ambilPeriodeAktif();
 
+/**
+ * Memuat daftar file model dan view secara aman dengan akses koneksi PDO.
+ *
+ * @param array<int, string> $modelRelatif
+ */
+$muatHalaman = static function (array $modelRelatif, string $viewRelatif, PDO $pdo, ?string $labelPeringatan = null): void {
+    foreach ($modelRelatif as $model) {
+        require_once __DIR__ . '/' . ltrim($model, '/');
+    }
+
+    $fileView = __DIR__ . '/' . ltrim($viewRelatif, '/');
+    if (is_file($fileView)) {
+        require $fileView;
+        return;
+    }
+
+    $pesan = $labelPeringatan ?? ('File <code>' . escapeHtml($viewRelatif) . '</code> belum tersedia.');
+    echo '<div class="alert alert-warning rounded-3 shadow-sm">' . $pesan . '</div>';
+};
+
 switch ($roleAktif) {
     case 'admin':
         $ruteAdmin = [
@@ -72,7 +72,7 @@ switch ($roleAktif) {
 
         if (isset($ruteAdmin[$halamanAktif])) {
             [$models, $view] = $ruteAdmin[$halamanAktif];
-            $muatHalaman($models, $view);
+            $muatHalaman($models, $view, $pdo);
         } else {
             $ringkasanAdmin = $adminModel->ambilRingkasanSistem();
             require __DIR__ . '/frontend/halaman/admin/dashboard.php';
@@ -84,12 +84,14 @@ switch ($roleAktif) {
         if (in_array($halamanAktif, ['nilai', 'rekap_nilai'], true)) {
             $muatHalaman(
                 ['backend/pengolahan/kelas/Siswa.php', 'backend/pengolahan/kelas/Nilai.php'],
-                'frontend/halaman/guru/nilai/index.php'
+                'frontend/halaman/guru/nilai/index.php',
+                $pdo
             );
         } elseif (in_array($halamanAktif, ['wali_kelas_dashboard', 'wali_kelas_nilai', 'wali_kelas_rekap'], true)) {
             $muatHalaman(
                 ['backend/pengolahan/kelas/Nilai.php'],
-                'frontend/halaman/guru/wali_kelas/index.php'
+                'frontend/halaman/guru/wali_kelas/index.php',
+                $pdo
             );
         } else {
             $profilGuru = $guruModel->cariBerdasarkanUserId((int) $_SESSION['user_id']);
@@ -103,7 +105,8 @@ switch ($roleAktif) {
         if (in_array($halamanAktif, ['pemantauan_guru', 'pemantauan_kelas', 'log_aktivitas', 'laporan_akademik'], true)) {
             $muatHalaman(
                 ['backend/pengolahan/kelas/Kelas.php', 'backend/pengolahan/kelas/Nilai.php'],
-                'frontend/halaman/kepala_sekolah/pemantauan.php'
+                'frontend/halaman/kepala_sekolah/pemantauan.php',
+                $pdo
             );
         } else {
             $ringkasanSekolah = $adminModel->ambilRingkasanSistem();
@@ -118,7 +121,8 @@ switch ($roleAktif) {
         if (in_array($halamanAktif, ['profil_anak', 'nilai_anak', 'hasil_belajar'], true)) {
             $muatHalaman(
                 ['backend/pengolahan/kelas/Nilai.php'],
-                'frontend/halaman/wali_murid/nilai_anak.php'
+                'frontend/halaman/wali_murid/nilai_anak.php',
+                $pdo
             );
         } else {
             $profilWali = $waliModel->cariBerdasarkanUserId((int) $_SESSION['user_id']);
