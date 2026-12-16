@@ -16,7 +16,9 @@ $escape = static function (string $teks): string {
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
       <div>
         <h1 class="h4 fw-bold text-tosca-dark mb-1">Selamat Datang, <?= $escape($namaLengkap); ?></h1>
-        <p class="text-muted small mb-0">Sistem Informasi Pengelolaan Nilai Akademik Siswa</p>
+        <p class="text-muted small mb-0">
+          <?= $roleAktif === 'admin' ? 'Menu Pengelolaan Admin — AKADEMIKA' : 'Sistem Informasi Pengelolaan Nilai Akademik Siswa'; ?>
+        </p>
       </div>
       <span class="badge rounded-pill text-bg-light border text-tosca-primary px-3 py-2">
         Peran Aktif: <?= $escape($roleAktif); ?>
