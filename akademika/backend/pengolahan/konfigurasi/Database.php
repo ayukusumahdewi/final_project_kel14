@@ -13,7 +13,7 @@ class Database
 
     public function __construct(
         string $host = 'localhost',
-        string $dbName = 'akademika',
+        string $dbName = 'db_akademika',
         string $username = 'root',
         string $password = '',
         string $charset = 'utf8mb4'
