@@ -38,8 +38,17 @@ $periodeAktif = $adminModel->ambilPeriodeAktif();
 
 switch ($roleAktif) {
     case 'admin':
-        $ringkasanAdmin = $adminModel->ambilRingkasanSistem();
-        require __DIR__ . '/frontend/halaman/admin/dashboard.php';
+        if ($halamanAktif === 'kelas') {
+            require_once __DIR__ . '/backend/pengolahan/kelas/Kelas.php';
+            require __DIR__ . '/frontend/halaman/admin/kelas/index.php';
+        } elseif ($halamanAktif === 'siswa') {
+            require_once __DIR__ . '/backend/pengolahan/kelas/Siswa.php';
+            require_once __DIR__ . '/backend/pengolahan/kelas/Kelas.php';
+            require __DIR__ . '/frontend/halaman/admin/siswa/index.php';
+        } else {
+            $ringkasanAdmin = $adminModel->ambilRingkasanSistem();
+            require __DIR__ . '/frontend/halaman/admin/dashboard.php';
+        }
         break;
 
     case 'guru':
