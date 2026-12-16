@@ -21,7 +21,7 @@ if (!preg_match('/^[a-zA-Z0-9._-]{4,30}$/', $username)) {
     exit;
 }
 
-$db = new Database();
+$db  = new Database();
 $pdo = $db->getKoneksi();
 
 $stmt = $pdo->prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(:username) LIMIT 1');
@@ -30,12 +30,12 @@ $stmt->execute(['username' => $username]);
 if ($stmt->fetch(PDO::FETCH_ASSOC)) {
     echo json_encode([
         'tersedia' => false,
-        'pesan'    => 'Username "' . $username . '" sudah dipakai. Silakan pilih username lain.',
+        'pesan'    => 'Username "' . $username . '" sudah digunakan. Silakan pilih username lain.',
     ]);
     exit;
 }
 
 echo json_encode([
     'tersedia' => true,
-    'pesan'    => 'Username "' . $username . '" tersedia dan bisa digunakan.',
+    'pesan'    => 'Username "' . $username . '" tersedia dan bisa dipakai.',
 ]);

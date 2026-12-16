@@ -30,10 +30,10 @@ if (!wajibDiisi($username) || $password === '') {
     redirectKe('../../../login.php');
 }
 
-$db = new Database();
-$pdo = $db->getKoneksi();
+$db        = new Database();
+$pdo       = $db->getKoneksi();
 $userModel = new User($pdo);
-$logModel = new LogAktivitas($pdo);
+$logModel  = new LogAktivitas($pdo);
 
 $user = $userModel->verifikasiLogin($username, $password);
 if ($user === null) {
@@ -45,12 +45,39 @@ if ($user === null) {
         'Percobaan login gagal untuk username: ' . $username,
         $username
     );
-    setFlashPesan('danger', 'Username atau password salah, atau akun tidak aktif.');
+    setFlashPesan('danger', 'Username atau password salah, atau akun belum aktif.');
     redirectKe('../../../login.php');
 }
 
-$userId = (int) $user['id'];
-$daftarRole = $userModel->ambilDaftarRole($userId);
+$statusAkun = strtolower((string) ($user['status_akun'] ?? 'aktif'));
+if ($statusAkun === 'menunggu') {
+    $logModel->catat(
+        isset($user['id']) ? (int) $user['id'] : null,
+        (string) ($user['nama_lengkap'] ?? $username),
+        'tamu',
+        'LOGIN_MENUNGGU_ACC',
+        'Percobaan login akun menunggu ACC admin: ' . $username,
+        $username
+    );
+    setFlashPesan('warning', 'Akun Anda masih menunggu persetujuan (ACC) dari admin.');
+    redirectKe('../../../login.php');
+}
+
+if ($statusAkun === 'ditolak') {
+    $logModel->catat(
+        isset($user['id']) ? (int) $user['id'] : null,
+        (string) ($user['nama_lengkap'] ?? $username),
+        'tamu',
+        'LOGIN_DITOLAK',
+        'Percobaan login akun yang ditolak: ' . $username,
+        $username
+    );
+    setFlashPesan('danger', 'Pengajuan akun Anda telah ditolak oleh admin.');
+    redirectKe('../../../login.php');
+}
+
+$userId           = (int) $user['id'];
+$daftarRole       = $userModel->ambilDaftarRole($userId);
 $namaRoleDimiliki = array_map(static fn(array $r): string => (string) $r['nama_role'], $daftarRole);
 
 $roleTerpilih = null;
