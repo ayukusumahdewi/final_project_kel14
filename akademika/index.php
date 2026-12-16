@@ -71,6 +71,7 @@ switch ($roleAktif) {
         } elseif ($halamanAktif === 'laporan') {
             require_once __DIR__ . '/backend/pengolahan/kelas/Kelas.php';
             require_once __DIR__ . '/backend/pengolahan/kelas/MataPelajaran.php';
+            require_once __DIR__ . '/backend/pengolahan/kelas/PengaturanNilai.php';
             require_once __DIR__ . '/backend/pengolahan/kelas/Nilai.php';
             require __DIR__ . '/frontend/halaman/admin/laporan/index.php';
         } else {
