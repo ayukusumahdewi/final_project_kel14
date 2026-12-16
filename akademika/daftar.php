@@ -2,22 +2,62 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/backend/pengolahan/bantuan/token_keamanan.php';
-require_once __DIR__ . '/backend/pengolahan/bantuan/functions.php';
-require_once __DIR__ . '/backend/pengolahan/konfigurasi/Database.php';
+$tokenFile = __DIR__ . '/backend/pengolahan/bantuan/token_keamanan.php';
+$funcFile  = __DIR__ . '/backend/pengolahan/bantuan/functions.php';
+$dbFile    = __DIR__ . '/backend/pengolahan/konfigurasi/Database.php';
 
-mulaiSessionAman();
-buatTokenKeamanan();
+if (is_file($tokenFile)) {
+    require_once $tokenFile;
+}
+if (is_file($funcFile)) {
+    require_once $funcFile;
+}
+if (is_file($dbFile)) {
+    require_once $dbFile;
+}
+
+if (function_exists('mulaiSessionAman')) {
+    mulaiSessionAman();
+} elseif (session_status() !== PHP_SESSION_ACTIVE) {
+    session_start();
+}
+
+if (function_exists('buatTokenKeamanan')) {
+    buatTokenKeamanan();
+}
 
 $pesanError    = null;
 $errorUsername = null;
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $tokenPost = isset($_POST['token_keamanan_form']) && is_string($_POST['token_keamanan_form'])
-        ? $_POST['token_keamanan_form']
-        : null;
+$ambilPdo = static function (): ?PDO {
+    if (!class_exists('Database')) {
+        return null;
+    }
+    $db = new Database();
+    if (method_exists($db, 'getKoneksi')) {
+        $conn = $db->getKoneksi();
+        return $conn instanceof PDO ? $conn : null;
+    }
+    if (method_exists($db, 'koneksi')) {
+        $conn = $db->koneksi();
+        return $conn instanceof PDO ? $conn : null;
+    }
+    if (property_exists($db, 'pdo') && $db->pdo instanceof PDO) {
+        return $db->pdo;
+    }
+    return null;
+};
 
-    if (!validasiTokenKeamanan($tokenPost)) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $tokenValid = true;
+    if (function_exists('validasiTokenKeamanan')) {
+        $tokenPost  = isset($_POST['token_keamanan_form']) && is_string($_POST['token_keamanan_form'])
+            ? $_POST['token_keamanan_form']
+            : null;
+        $tokenValid = validasiTokenKeamanan($tokenPost);
+    }
+
+    if (!$tokenValid) {
         $pesanError = 'Token keamanan tidak valid. Silakan muat ulang halaman.';
     } else {
         $namaLengkap   = trim((string) ($_POST['nama_lengkap'] ?? ''));
@@ -39,73 +79,79 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif (!in_array($roleDiajukan, $roleDiizinkan, true)) {
             $pesanError = 'Silakan pilih peran yang diajukan.';
         } else {
-            $db  = new Database();
-            $pdo = $db->getKoneksi();
-
-            $cekUser = $pdo->prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(:username) LIMIT 1');
-            $cekUser->execute(['username' => $username]);
-
-            if ($cekUser->fetch(PDO::FETCH_ASSOC)) {
-                $errorUsername = 'Username "' . $username . '" sudah digunakan. Silakan pilih username lain.';
-                $pesanError    = $errorUsername;
+            $pdo = $ambilPdo();
+            if ($pdo === null) {
+                $pesanError = 'Koneksi database tidak tersedia.';
             } else {
-                $pdo->beginTransaction();
-                try {
-                    $stmtInsert = $pdo->prepare(
-                        'INSERT INTO users (nama_lengkap, username, password, status_akun)
-                         VALUES (:nama_lengkap, :username, :password, :status_akun)'
-                    );
-                    $stmtInsert->execute([
-                        'nama_lengkap' => $namaLengkap,
-                        'username'     => $username,
-                        'password'     => password_hash($password, PASSWORD_DEFAULT),
-                        'status_akun'  => 'menunggu',
-                    ]);
+                $cekUser = $pdo->prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(:username) LIMIT 1');
+                $cekUser->execute(['username' => $username]);
 
-                    $userIdBaru = (int) $pdo->lastInsertId();
-
-                    $cekTabelRole = $pdo->query("SHOW TABLES LIKE 'user_roles'");
-                    if ($cekTabelRole && $cekTabelRole->fetchColumn()) {
-                        $stmtRole = $pdo->prepare(
-                            'INSERT INTO user_roles (user_id, role) VALUES (:user_id, :role)'
+                if ($cekUser->fetch(PDO::FETCH_ASSOC)) {
+                    $errorUsername = 'Username "' . $username . '" sudah digunakan. Silakan pilih username lain.';
+                    $pesanError    = $errorUsername;
+                } else {
+                    $pdo->beginTransaction();
+                    try {
+                        $stmtInsert = $pdo->prepare(
+                            'INSERT INTO users (nama_lengkap, username, password, status_akun)
+                             VALUES (:nama_lengkap, :username, :password, :status_akun)'
                         );
-                        $stmtRole->execute([
-                            'user_id' => $userIdBaru,
-                            'role'    => $roleDiajukan,
+                        $stmtInsert->execute([
+                            'nama_lengkap' => $namaLengkap,
+                            'username'     => $username,
+                            'password'     => password_hash($password, PASSWORD_DEFAULT),
+                            'status_akun'  => 'menunggu',
                         ]);
-                    }
 
-                    $pdo->commit();
+                        $userIdBaru = (int) $pdo->lastInsertId();
 
-                    if (function_exists('setFlashPesan')) {
-                        setFlashPesan(
-                            'success',
-                            'Pendaftaran berhasil. Akun Anda berstatus menunggu persetujuan (ACC) admin.'
-                        );
-                    }
+                        $cekTabelRole = $pdo->query("SHOW TABLES LIKE 'user_roles'");
+                        if ($cekTabelRole && $cekTabelRole->fetchColumn()) {
+                            $stmtRole = $pdo->prepare(
+                                'INSERT INTO user_roles (user_id, role) VALUES (:user_id, :role)'
+                            );
+                            $stmtRole->execute([
+                                'user_id' => $userIdBaru,
+                                'role'    => $roleDiajukan,
+                            ]);
+                        }
 
-                    header('Location: login.php');
-                    exit;
-                } catch (PDOException $e) {
-                    if ($pdo->inTransaction()) {
-                        $pdo->rollBack();
-                    }
-                    if ($e->getCode() === '23000') {
-                        $errorUsername = 'Username "' . $username . '" sudah terdaftar. Gunakan username lain.';
-                        $pesanError    = $errorUsername;
-                    } else {
+                        $pdo->commit();
+
+                        if (function_exists('setFlashPesan')) {
+                            setFlashPesan(
+                                'success',
+                                'Pendaftaran berhasil. Akun Anda berstatus menunggu persetujuan (ACC) admin.'
+                            );
+                        }
+
+                        header('Location: login.php');
+                        exit;
+                    } catch (PDOException $e) {
+                        if ($pdo->inTransaction()) {
+                            $pdo->rollBack();
+                        }
+                        if ($e->getCode() === '23000') {
+                            $errorUsername = 'Username "' . $username . '" sudah terdaftar. Gunakan username lain.';
+                            $pesanError    = $errorUsername;
+                        } else {
+                            $pesanError = 'Gagal menyimpan pendaftaran. Silakan coba lagi.';
+                        }
+                    } catch (Throwable $e) {
+                        if ($pdo->inTransaction()) {
+                            $pdo->rollBack();
+                        }
                         $pesanError = 'Gagal menyimpan pendaftaran. Silakan coba lagi.';
                     }
-                } catch (Throwable $e) {
-                    if ($pdo->inTransaction()) {
-                        $pdo->rollBack();
-                    }
-                    $pesanError = 'Gagal menyimpan pendaftaran. Silakan coba lagi.';
                 }
             }
         }
     }
 }
+
+$escape = static function (string $teks): string {
+    return function_exists('escapeHtml') ? escapeHtml($teks) : htmlspecialchars($teks, ENT_QUOTES, 'UTF-8');
+};
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -133,7 +179,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?php if ($pesanError !== null): ?>
           <div class="alert alert-danger alert-dismissible fade show rounded-3 shadow-sm ak-reveal" role="alert">
             <i class="bi bi-exclamation-circle-fill me-2"></i>
-            <?= escapeHtml($pesanError); ?>
+            <?= $escape($pesanError); ?>
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
           </div>
         <?php endif; ?>
@@ -149,7 +195,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
 
             <form method="POST" action="daftar.php" novalidate>
-              <?= inputTokenKeamanan(); ?>
+              <?php if (function_exists('inputTokenKeamanan')): ?>
+                <?= inputTokenKeamanan(); ?>
+              <?php endif; ?>
 
               <div class="mb-3">
                 <label for="nama_lengkap" class="form-label fw-medium">Nama Lengkap</label>
@@ -162,7 +210,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     class="form-control"
                     placeholder="Masukkan nama lengkap"
                     required
-                    value="<?= escapeHtml((string) ($_POST['nama_lengkap'] ?? '')); ?>"
+                    value="<?= $escape((string) ($_POST['nama_lengkap'] ?? '')); ?>"
                   >
                 </div>
               </div>
@@ -178,11 +226,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     class="form-control <?= $errorUsername !== null ? 'is-invalid' : ''; ?>"
                     placeholder="Masukkan username (4–30 karakter)"
                     required
-                    value="<?= escapeHtml((string) ($_POST['username'] ?? '')); ?>"
+                    value="<?= $escape((string) ($_POST['username'] ?? '')); ?>"
                   >
                 </div>
                 <div id="status-username" class="form-text <?= $errorUsername !== null ? 'text-danger fw-medium' : ''; ?>">
-                  <?= $errorUsername !== null ? escapeHtml($errorUsername) : ''; ?>
+                  <?= $errorUsername !== null ? $escape($errorUsername) : ''; ?>
                 </div>
               </div>
 
@@ -250,7 +298,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="frontend/aset/js/akademika-animasi.js" defer></script>
+  <script src="frontend/aset/js/animasi.js" defer></script>
   <script>
     (() => {
       const inputUser = document.getElementById('username');
