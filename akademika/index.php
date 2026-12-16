@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/backend/pengolahan/bantuan/token_keamanan.php';
+require_once __DIR__ . '/backend/pengolahan/bantuan/functions.php';
+require_once __DIR__ . '/backend/pengolahan/konfigurasi/Database.php';
+require_once __DIR__ . '/backend/pengolahan/perantara/PerantaraAutentikasi.php';
+require_once __DIR__ . '/backend/pengolahan/perantara/PerantaraPeran.php';
+require_once __DIR__ . '/backend/pengolahan/kelas/Admin.php';
+require_once __DIR__ . '/backend/pengolahan/kelas/Guru.php';
+require_once __DIR__ . '/backend/pengolahan/kelas/WaliMurid.php';
+require_once __DIR__ . '/backend/pengolahan/kelas/LogAktivitas.php';
+
+PerantaraAutentikasi::wajibLogin('login.php');
+
+$roleAktif = PerantaraPeran::roleAktif();
+$halamanParam = isset($_GET['halaman']) && is_string($_GET['halaman']) ? trim($_GET['halaman']) : 'dashboard';
+$halamanAktif = $halamanParam !== '' ? $halamanParam : 'dashboard';
+
+$judulHalaman = 'Dashboard - AKADEMIKA';
+require_once __DIR__ . '/frontend/komponen/header.php';
+require_once __DIR__ . '/frontend/komponen/sidebar.php';
+require_once __DIR__ . '/frontend/komponen/navbar.php';
+
+$flash = ambilFlashPesan();
+if ($flash !== null) {
+    echo '<div class="alert alert-' . escapeHtml((string) $flash['tipe']) . ' alert-dismissible fade show rounded-3 shadow-sm mb-4" role="alert">';
+    echo '<i class="bi bi-info-circle-fill me-2"></i>' . escapeHtml((string) $flash['pesan']);
+    echo '<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>';
+    echo '</div>';
+}
+
+$db = new Database();
+$pdo = $db->getKoneksi();
+$adminModel = new Admin($pdo);
+$periodeAktif = $adminModel->ambilPeriodeAktif();
+
+switch ($roleAktif) {
+    case 'admin':
+        $ringkasanAdmin = $adminModel->ambilRingkasanSistem();
+        require __DIR__ . '/frontend/halaman/admin/dashboard.php';
+        break;
+
+    case 'guru':
+        $guruModel = new Guru($pdo);
+        $profilGuru = $guruModel->cariBerdasarkanUserId((int) $_SESSION['user_id']);
+        $penugasanMengajar = $profilGuru !== null ? $guruModel->ambilPenugasanMengajar((int) $profilGuru['id']) : [];
+        $penugasanWaliKelas = $profilGuru !== null ? $guruModel->ambilPenugasanWaliKelas((int) $profilGuru['id']) : [];
+        require __DIR__ . '/frontend/halaman/guru/dashboard.php';
+        break;
+
+    case 'kepala_sekolah':
+        $ringkasanSekolah = $adminModel->ambilRingkasanSistem();
+        $logModel = new LogAktivitas($pdo);
+        $logTerbaru = $logModel->ambilSemua(10);
+        require __DIR__ . '/frontend/halaman/kepala_sekolah/dashboard.php';
+        break;
+
+    case 'wali_murid':
+        $waliModel = new WaliMurid($pdo);
+        $profilWali = $waliModel->cariBerdasarkanUserId((int) $_SESSION['user_id']);
+        $daftarAnak = $profilWali !== null ? $waliModel->ambilDaftarAnak((int) $profilWali['id']) : [];
+        require __DIR__ . '/frontend/halaman/wali_murid/dashboard.php';
+        break;
+
+    default:
+        echo '<div class="alert alert-danger rounded-3">Peran aktif tidak dikenali. Silakan login ulang.</div>';
+        break;
+}
+
+require_once __DIR__ . '/frontend/komponen/footer.php';
