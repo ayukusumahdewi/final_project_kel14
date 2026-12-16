@@ -51,7 +51,12 @@ switch ($roleAktif) {
         } elseif ($halamanAktif === 'wali_murid') {
             require_once __DIR__ . '/backend/pengolahan/kelas/WaliMurid.php';
             require_once __DIR__ . '/backend/pengolahan/kelas/Siswa.php';
-            require __DIR__ . '/frontend/halaman/admin/wali_murid/index.php';
+            $fileWaliAdmin = __DIR__ . '/frontend/halaman/admin/wali_murid/index.php';
+            if (is_file($fileWaliAdmin)) {
+            require $fileWaliAdmin;
+            } else {
+                echo '<div class="alert alert-warning rounded-3">File <code>frontend/halaman/admin/wali_murid/index.php</code> belum ada di branch ini.</div>';
+            }
         } elseif ($halamanAktif === 'mata_pelajaran') {
             require_once __DIR__ . '/backend/pengolahan/kelas/MataPelajaran.php';
             require __DIR__ . '/frontend/halaman/admin/mata_pelajaran/index.php';
@@ -66,6 +71,7 @@ switch ($roleAktif) {
         } elseif ($halamanAktif === 'laporan') {
             require_once __DIR__ . '/backend/pengolahan/kelas/Kelas.php';
             require_once __DIR__ . '/backend/pengolahan/kelas/MataPelajaran.php';
+            require_once __DIR__ . '/backend/pengolahan/kelas/PengaturanNilai.php';
             require_once __DIR__ . '/backend/pengolahan/kelas/Nilai.php';
             require __DIR__ . '/frontend/halaman/admin/laporan/index.php';
         } else {

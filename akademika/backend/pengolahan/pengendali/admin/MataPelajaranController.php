@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/../../bantuan/token_keamanan.php';
-require_once __DIR__ . '/../../bantuan/validasi.php';
-require_once __DIR__ . '/../../bantuan/functions.php';
-require_once __DIR__ . '/../../konfigurasi/Database.php';
-require_once __DIR__ . '/../../kelas/MataPelajaran.php';
-require_once __DIR__ . '/../../kelas/LogAktivitas.php';
-require_once __DIR__ . '/../../perantara/PerantaraPeran.php';
+require_once __DIR__ . '/../../../bantuan/token_keamanan.php';
+require_once __DIR__ . '/../../../bantuan/validasi.php';
+require_once __DIR__ . '/../../../bantuan/functions.php';
+require_once __DIR__ . '/../../../konfigurasi/Database.php';
+require_once __DIR__ . '/../../../kelas/MataPelajaran.php';
+require_once __DIR__ . '/../../../kelas/LogAktivitas.php';
+require_once __DIR__ . '/../../../perantara/PerantaraPeran.php';
 
 PerantaraPeran::wajibRole(['admin'], '../../../../index.php');
 
