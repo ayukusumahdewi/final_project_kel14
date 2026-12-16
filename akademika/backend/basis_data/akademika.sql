@@ -7,7 +7,6 @@ CREATE DATABASE IF NOT EXISTS `akademika`
 
 USE `akademika`;
 
--- 1. Tabel roles
 CREATE TABLE `roles` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `nama_role` VARCHAR(50) NOT NULL,
@@ -17,7 +16,6 @@ CREATE TABLE `roles` (
   UNIQUE KEY `uq_roles_nama_role` (`nama_role`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 2. Tabel users
 CREATE TABLE `users` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `username` VARCHAR(60) NOT NULL,
@@ -32,7 +30,6 @@ CREATE TABLE `users` (
   UNIQUE KEY `uq_users_username` (`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 3. Tabel user_roles (relasi many-to-many users dan roles)
 CREATE TABLE `user_roles` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `user_id` INT UNSIGNED NOT NULL,
@@ -45,7 +42,6 @@ CREATE TABLE `user_roles` (
   CONSTRAINT `fk_user_roles_role` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 4. Tabel kelas
 CREATE TABLE `kelas` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `kode_kelas` VARCHAR(20) NOT NULL,
@@ -57,7 +53,6 @@ CREATE TABLE `kelas` (
   UNIQUE KEY `uq_kelas_kode` (`kode_kelas`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 5. Tabel guru
 CREATE TABLE `guru` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `user_id` INT UNSIGNED NOT NULL,
@@ -74,7 +69,6 @@ CREATE TABLE `guru` (
   CONSTRAINT `fk_guru_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 6. Tabel siswa
 CREATE TABLE `siswa` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `nis` VARCHAR(30) NOT NULL,
@@ -92,7 +86,6 @@ CREATE TABLE `siswa` (
   CONSTRAINT `fk_siswa_kelas` FOREIGN KEY (`kelas_id`) REFERENCES `kelas` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 7. Tabel wali_murid
 CREATE TABLE `wali_murid` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `user_id` INT UNSIGNED NOT NULL,
@@ -106,7 +99,6 @@ CREATE TABLE `wali_murid` (
   CONSTRAINT `fk_wali_murid_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 8. Tabel wali_murid_siswa (menghubungkan wali murid dengan satu atau lebih siswa)
 CREATE TABLE `wali_murid_siswa` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `wali_murid_id` INT UNSIGNED NOT NULL,
@@ -119,7 +111,6 @@ CREATE TABLE `wali_murid_siswa` (
   CONSTRAINT `fk_wms_siswa` FOREIGN KEY (`siswa_id`) REFERENCES `siswa` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 9. Tabel mata_pelajaran
 CREATE TABLE `mata_pelajaran` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `kode_mapel` VARCHAR(20) NOT NULL,
@@ -130,7 +121,6 @@ CREATE TABLE `mata_pelajaran` (
   UNIQUE KEY `uq_mapel_kode` (`kode_mapel`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 10. Tabel tahun_ajaran
 CREATE TABLE `tahun_ajaran` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `tahun` VARCHAR(20) NOT NULL,
@@ -140,7 +130,6 @@ CREATE TABLE `tahun_ajaran` (
   UNIQUE KEY `uq_tahun_ajaran` (`tahun`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 11. Tabel semester
 CREATE TABLE `semester` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `tahun_ajaran_id` INT UNSIGNED NOT NULL,
@@ -152,7 +141,6 @@ CREATE TABLE `semester` (
   CONSTRAINT `fk_semester_ta` FOREIGN KEY (`tahun_ajaran_id`) REFERENCES `tahun_ajaran` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 12. Tabel penugasan_guru (guru mengajar mapel tertentu di kelas tertentu)
 CREATE TABLE `penugasan_guru` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `guru_id` INT UNSIGNED NOT NULL,
@@ -174,7 +162,6 @@ CREATE TABLE `penugasan_guru` (
   CONSTRAINT `fk_pg_semester` FOREIGN KEY (`semester_id`) REFERENCES `semester` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 13. Tabel penugasan_wali_kelas (bagian dari peran guru, dikelola admin)
 CREATE TABLE `penugasan_wali_kelas` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `guru_id` INT UNSIGNED NOT NULL,
@@ -193,7 +180,6 @@ CREATE TABLE `penugasan_wali_kelas` (
   CONSTRAINT `fk_pwk_semester` FOREIGN KEY (`semester_id`) REFERENCES `semester` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 14. Tabel pengaturan_nilai (bobot, KKM, rentang predikat)
 CREATE TABLE `pengaturan_nilai` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `bobot_tugas` DECIMAL(5,2) NOT NULL DEFAULT 30.00,
@@ -208,7 +194,6 @@ CREATE TABLE `pengaturan_nilai` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 15. Tabel nilai
 CREATE TABLE `nilai` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `siswa_id` INT UNSIGNED NOT NULL,
@@ -240,7 +225,6 @@ CREATE TABLE `nilai` (
   CONSTRAINT `fk_nilai_semester` FOREIGN KEY (`semester_id`) REFERENCES `semester` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 16. Tabel log_aktivitas
 CREATE TABLE `log_aktivitas` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `user_id` INT UNSIGNED DEFAULT NULL,
@@ -256,22 +240,14 @@ CREATE TABLE `log_aktivitas` (
   CONSTRAINT `fk_log_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- ==========================================================
--- DATA AWAL (SEED DATA)
--- ==========================================================
-
 INSERT INTO `roles` (`nama_role`, `keterangan`) VALUES
 ('admin', 'Administrator sistem akademik'),
 ('guru', 'Guru mata pelajaran (dapat merangkap wali kelas sesuai penugasan)'),
 ('kepala_sekolah', 'Pemantau aktivitas akademik bersifat read-only'),
 ('wali_murid', 'Wali murid untuk memantau nilai dan hasil belajar anak');
 
--- Akun awal Admin:
--- Username: admin
--- Password: Password123!
 INSERT INTO `users` (`username`, `password`, `nama_lengkap`, `email`, `status_aktif`) VALUES
 ('admin', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Administrator AKADEMIKA', 'admin@akademika.local', 1);
--- Catatan: ganti password setelah login pertama atau generate hash baru dengan password_hash() di PHP.
 
 INSERT INTO `user_roles` (`user_id`, `role_id`)
 SELECT u.id, r.id
