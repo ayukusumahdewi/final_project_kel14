@@ -13,9 +13,9 @@ class Database
 
     public function __construct(
         string $host = 'localhost',
-        string $dbName = 'db_akademika',
+        string $dbName = 'akademika',
         string $username = 'root',
-        string $password = 'Aku00',
+        string $password = '',
         string $charset = 'utf8mb4'
     ) {
         $this->host     = $host;
