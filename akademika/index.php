@@ -92,17 +92,28 @@ switch ($roleAktif) {
         break;
 
     case 'kepala_sekolah':
-        $ringkasanSekolah = $adminModel->ambilRingkasanSistem();
-        $logModel = new LogAktivitas($pdo);
-        $logTerbaru = $logModel->ambilSemua(10);
-        require __DIR__ . '/frontend/halaman/kepala_sekolah/dashboard.php';
+        if (in_array($halamanAktif, ['pemantauan_guru', 'pemantauan_kelas', 'log_aktivitas', 'laporan_akademik'], true)) {
+            require_once __DIR__ . '/backend/pengolahan/kelas/Kelas.php';
+            require_once __DIR__ . '/backend/pengolahan/kelas/Nilai.php';
+            require __DIR__ . '/frontend/halaman/kepala_sekolah/pemantauan.php';
+        } else {
+            $ringkasanSekolah = $adminModel->ambilRingkasanSistem();
+            $logModel = new LogAktivitas($pdo);
+            $logTerbaru = $logModel->ambilSemua(10);
+            require __DIR__ . '/frontend/halaman/kepala_sekolah/dashboard.php';
+        }
         break;
 
     case 'wali_murid':
         $waliModel = new WaliMurid($pdo);
-        $profilWali = $waliModel->cariBerdasarkanUserId((int) $_SESSION['user_id']);
-        $daftarAnak = $profilWali !== null ? $waliModel->ambilDaftarAnak((int) $profilWali['id']) : [];
-        require __DIR__ . '/frontend/halaman/wali_murid/dashboard.php';
+        if (in_array($halamanAktif, ['profil_anak', 'nilai_anak', 'hasil_belajar'], true)) {
+            require_once __DIR__ . '/backend/pengolahan/kelas/Nilai.php';
+            require __DIR__ . '/frontend/halaman/wali_murid/nilai_anak.php';
+        } else {
+            $profilWali = $waliModel->cariBerdasarkanUserId((int) $_SESSION['user_id']);
+            $daftarAnak = $profilWali !== null ? $waliModel->ambilDaftarAnak((int) $profilWali['id']) : [];
+            require __DIR__ . '/frontend/halaman/wali_murid/dashboard.php';
+        }
         break;
 
     default:
