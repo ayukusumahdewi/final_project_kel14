@@ -35,7 +35,11 @@ $halamanInput = isset($_GET['halaman']) && is_string($_GET['halaman']) ? trim($_
 $halaman      = $halamanInput !== '' ? $halamanInput : 'beranda';
 
 $fileBeranda = __DIR__ . '/frontend/halaman/beranda.php';
-$fileAcc     = __DIR__ . '/frontend/halaman/admin/persetujuan/persetujuan_akun.php';
+$ruteAdmin   = [
+    'persetujuan_akun' => __DIR__ . '/frontend/halaman/admin/persetujuan/persetujuan_akun.php',
+    'kelola_guru'      => __DIR__ . '/frontend/halaman/admin/guru/kelola_guru.php',
+    'kelola_siswa'     => __DIR__ . '/frontend/halaman/admin/siswa/kelola_siswa.php',
+];
 
 $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
 
@@ -75,13 +79,27 @@ if ($roleAktif === 'admin') {
         'url'       => 'index.php?halaman=persetujuan_akun',
         'badge'     => $jumlahMenungguAcc > 0 ? (string) $jumlahMenungguAcc : null,
     ];
+    $daftarMenuDashboard[] = [
+        'halaman'   => 'kelola_guru',
+        'label'     => 'Pengelolaan Guru',
+        'deskripsi' => 'Lihat dan kelola data guru serta hak akses pengajaran.',
+        'ikon'      => 'bi-person-badge',
+        'url'       => 'index.php?halaman=kelola_guru',
+        'badge'     => null,
+    ];
+    $daftarMenuDashboard[] = [
+        'halaman'   => 'kelola_siswa',
+        'label'     => 'Pengelolaan Siswa',
+        'deskripsi' => 'Lihat dan kelola data siswa serta informasi akademik.',
+        'ikon'      => 'bi-mortarboard',
+        'url'       => 'index.php?halaman=kelola_siswa',
+        'badge'     => null,
+    ];
 }
 
-$ruteDiizinkan = ['beranda'];
-if ($roleAktif === 'admin') {
-    $ruteDiizinkan[] = 'persetujuan_akun';
-}
-$ruteValid = in_array($halaman, $ruteDiizinkan, true);
+$ruteKhususAdmin = array_keys($ruteAdmin);
+$isRuteAdmin     = in_array($halaman, $ruteKhususAdmin, true);
+$fileRuteAdmin   = $ruteAdmin[$halaman] ?? null;
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -142,27 +160,50 @@ $ruteValid = in_array($halaman, $ruteDiizinkan, true);
       </div>
     <?php endif; ?>
 
-    <?php if ($halaman === 'persetujuan_akun'): ?>
-      <?php if ($roleAktif === 'admin' && is_file($fileAcc)): ?>
-        <?php require_once $fileAcc; ?>
-      <?php else: ?>
+    <?php if ($isRuteAdmin): ?>
+      <?php if ($roleAktif !== 'admin'): ?>
         <div class="card akademika-card ak-reveal">
           <div class="card-body p-4">
             <div class="alert alert-danger mb-0 rounded-3" role="alert">
               <i class="bi bi-shield-lock-fill me-2"></i>
-              Halaman persetujuan akun hanya dapat diakses oleh Admin.
+              Halaman ini hanya dapat diakses oleh Admin.
+            </div>
+          </div>
+        </div>
+      <?php elseif (is_string($fileRuteAdmin) && is_file($fileRuteAdmin)): ?>
+        <?php require_once $fileRuteAdmin; ?>
+      <?php else: ?>
+        <?php
+        $judulFallback = $halaman === 'kelola_guru'
+            ? 'Pengelolaan Guru'
+            : ($halaman === 'kelola_siswa' ? 'Pengelolaan Siswa' : 'Persetujuan Akun (ACC)');
+        ?>
+        <div class="card akademika-card ak-reveal">
+          <div class="card-body p-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
+              <div>
+                <h1 class="h4 fw-bold text-tosca-dark mb-1"><?= $escape($judulFallback); ?></h1>
+                <p class="text-muted small mb-0">Modul pengelolaan admin AKADEMIKA</p>
+              </div>
+              <a href="index.php?halaman=beranda" class="btn btn-outline-tosca btn-sm">
+                <i class="bi bi-arrow-left me-1"></i>Kembali ke Pengelolaan Admin
+              </a>
+            </div>
+            <div class="alert alert-info mb-0 rounded-3" role="alert">
+              <i class="bi bi-info-circle me-2"></i>
+              File halaman <code><?= $escape((string) $fileRuteAdmin); ?></code> belum tersedia. Buat file tersebut untuk menampilkan fitur lengkap <strong><?= $escape($judulFallback); ?></strong>.
             </div>
           </div>
         </div>
       <?php endif; ?>
-    <?php elseif ($ruteValid && is_file($fileBeranda)): ?>
+    <?php elseif ($halaman === 'beranda' && is_file($fileBeranda)): ?>
       <?php require_once $fileBeranda; ?>
     <?php else: ?>
       <div class="card akademika-card ak-reveal">
         <div class="card-body p-4">
           <div class="alert alert-warning mb-0 rounded-3" role="alert">
             <i class="bi bi-exclamation-triangle-fill me-2"></i>
-            Halaman tidak ditemukan atau tidak tersedia untuk peran Anda.
+            Halaman tidak ditemukan.
           </div>
         </div>
       </div>
