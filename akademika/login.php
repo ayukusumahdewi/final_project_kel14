@@ -19,6 +19,9 @@ $flash = ambilFlashPesan();
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link href="frontend/aset/css/akademika.css" rel="stylesheet">
+  <a href="frontend/halaman/daftar_akun/index.php" class="fw-semibold text-tosca-primary text-decoration-none">
+    <i class="bi bi-person-plus me-1"></i>Daftar Akun
+  </a>
 </head>
 <body class="akademika-body min-vh-100 d-flex flex-column justify-content-center py-4">
   <div class="container">
