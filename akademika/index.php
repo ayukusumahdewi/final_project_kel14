@@ -45,9 +45,21 @@ switch ($roleAktif) {
             require_once __DIR__ . '/backend/pengolahan/kelas/Siswa.php';
             require_once __DIR__ . '/backend/pengolahan/kelas/Kelas.php';
             require __DIR__ . '/frontend/halaman/admin/siswa/index.php';
+        } elseif ($halamanAktif === 'guru') {
+            require_once __DIR__ . '/backend/pengolahan/kelas/Guru.php';
+            require __DIR__ . '/frontend/halaman/admin/guru/index.php';
+        } elseif ($halamanAktif === 'wali_murid') {
+            require_once __DIR__ . '/backend/pengolahan/kelas/WaliMurid.php';
+            require_once __DIR__ . '/backend/pengolahan/kelas/Siswa.php';
+            require __DIR__ . '/frontend/halaman/admin/wali_murid/index.php';
         } elseif ($halamanAktif === 'mata_pelajaran') {
             require_once __DIR__ . '/backend/pengolahan/kelas/MataPelajaran.php';
             require __DIR__ . '/frontend/halaman/admin/mata_pelajaran/index.php';
+        } elseif ($halamanAktif === 'penugasan') {
+            require_once __DIR__ . '/backend/pengolahan/kelas/Guru.php';
+            require_once __DIR__ . '/backend/pengolahan/kelas/Kelas.php';
+            require_once __DIR__ . '/backend/pengolahan/kelas/MataPelajaran.php';
+            require __DIR__ . '/frontend/halaman/admin/penugasan/index.php';
         } elseif ($halamanAktif === 'pengaturan_nilai') {
             require_once __DIR__ . '/backend/pengolahan/kelas/PengaturanNilai.php';
             require __DIR__ . '/frontend/halaman/admin/pengaturan_nilai/index.php';
