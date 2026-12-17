@@ -50,8 +50,8 @@ $escape = static function (string $teks): string {
   <div class="card akademika-card ak-reveal">
     <div class="card-body p-4">
       <div class="mb-3 pb-2 border-bottom">
-        <h2 class="h5 fw-bold text-tosca-dark mb-0">Daftar Menu</h2>
-        <small class="text-muted">Menu yang sama dengan navigasi atas</small>
+        <h2 class="h5 fw-bold text-tosca-dark mb-0">Menu Pengelolaan</h2>
+        <small class="text-muted">Akses fitur pengelolaan sesuai peran aktif Anda</small>
       </div>
 
       <div class="row g-3">
