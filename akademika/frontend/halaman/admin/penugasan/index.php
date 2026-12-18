@@ -2,206 +2,138 @@
 
 declare(strict_types=1);
 
-PerantaraPeran::wajibRole(['admin'], 'index.php');
+$rootPath = dirname(__DIR__, 4);
 
-$guruModel  = new Guru($pdo);
-$kelasModel = new Kelas($pdo);
-$mapelModel = new MataPelajaran($pdo);
+$fileAuth = $rootPath . '/backend/pengolahan/perantara/PerantaraAutentikasi.php';
+if (is_file($fileAuth)) {
+    require_once $fileAuth;
+}
 
-$daftarGuru  = $guruModel->ambilSemua();
-$daftarKelas = $kelasModel->ambilSemua();
-$daftarMapel = $mapelModel->ambilSemua();
+foreach ([
+    $rootPath . '/backend/pengolahan/model/Penugasan.php',
+    $rootPath . '/backend/pengolahan/model/PenugasanGuru.php',
+    $rootPath . '/backend/pengolahan/model/PenugasanModel.php',
+] as $filePenugasan) {
+    if (is_file($filePenugasan)) {
+        require_once $filePenugasan;
+        break;
+    }
+}
 
-$sqlMengajar = 'SELECT pg.id, g.nama_guru, g.nip, k.nama_kelas, mp.nama_mapel, ta.tahun, s.nama_semester
-                FROM penugasan_guru pg
-                JOIN guru g ON pg.guru_id = g.id
-                JOIN kelas k ON pg.kelas_id = k.id
-                JOIN mata_pelajaran mp ON pg.mata_pelajaran_id = mp.id
-                JOIN tahun_ajaran ta ON pg.tahun_ajaran_id = ta.id
-                JOIN semester s ON pg.semester_id = s.id
-                ORDER BY ta.id DESC, s.id DESC, k.nama_kelas ASC, mp.nama_mapel ASC';
-$daftarMengajar = $pdo->query($sqlMengajar)->fetchAll();
+$escape = static function (string $teks): string {
+    return function_exists('escapeHtml') ? escapeHtml($teks) : htmlspecialchars($teks, ENT_QUOTES, 'UTF-8');
+};
 
-$sqlWaliKelas = 'SELECT pwk.id, g.nama_guru, g.nip, k.nama_kelas, ta.tahun, s.nama_semester
-                 FROM penugasan_wali_kelas pwk
-                 JOIN guru g ON pwk.guru_id = g.id
-                 JOIN kelas k ON pwk.kelas_id = k.id
-                 JOIN tahun_ajaran ta ON pwk.tahun_ajaran_id = ta.id
-                 JOIN semester s ON pwk.semester_id = s.id
-                 ORDER BY ta.id DESC, s.id DESC, k.nama_kelas ASC';
-$daftarWaliKelas = $pdo->query($sqlWaliKelas)->fetchAll();
+$roleCek = strtolower((string) ($roleAktif ?? ($_SESSION['role_aktif'] ?? ($_SESSION['role'] ?? ''))));
+if ($roleCek !== 'admin') {
+    echo '<div class="alert alert-danger rounded-3">Akses ditolak. Halaman ini khusus Admin.</div>';
+    return;
+}
+
+$kataKunci       = isset($_GET['cari']) && is_string($_GET['cari']) ? trim($_GET['cari']) : '';
+$daftarPenugasan = [];
+$pesanError      = null;
+$pdoKoneksi      = (isset($pdo) && $pdo instanceof PDO) ? $pdo : null;
+
+if ($pdoKoneksi instanceof PDO) {
+    try {
+        if (class_exists('Penugasan')) {
+            $model           = new Penugasan($pdoKoneksi);
+            $daftarPenugasan = method_exists($model, 'ambilSemua') ? $model->ambilSemua() : [];
+        } elseif (class_exists('PenugasanGuru')) {
+            $model           = new PenugasanGuru($pdoKoneksi);
+            $daftarPenugasan = method_exists($model, 'ambilSemua') ? $model->ambilSemua() : [];
+        } elseif (class_exists('PenugasanModel')) {
+            $model           = new PenugasanModel($pdoKoneksi);
+            $daftarPenugasan = method_exists($model, 'ambilSemua') ? $model->ambilSemua() : [];
+        } else {
+            foreach (['penugasan_guru', 'penugasan', 'pengajaran', 'guru_kelas'] as $tabelPenugasan) {
+                $cek = $pdoKoneksi->query("SHOW TABLES LIKE " . $pdoKoneksi->quote($tabelPenugasan));
+                if ($cek && $cek->fetchColumn()) {
+                    $stmt = $pdoKoneksi->query("SELECT * FROM `{$tabelPenugasan}` ORDER BY id DESC");
+                    if ($stmt) {
+                        $daftarPenugasan = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+                    }
+                    break;
+                }
+            }
+        }
+
+        if ($kataKunci !== '' && $daftarPenugasan !== []) {
+            $needle          = mb_strtolower($kataKunci);
+            $daftarPenugasan = array_values(array_filter($daftarPenugasan, static function ($row) use ($needle): bool {
+                $teks = mb_strtolower(json_encode($row, JSON_UNESCAPED_UNICODE) ?: '');
+                return str_contains($teks, $needle);
+            }));
+        }
+    } catch (Throwable $e) {
+        $pesanError = $e->getMessage();
+    }
+}
 ?>
-<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2">
+
+<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2 ak-reveal">
   <div>
     <h1 class="h4 fw-bold text-tosca-dark mb-1">Penugasan Guru &amp; Wali Kelas</h1>
-    <p class="text-muted small mb-0">Atur penugasan mengajar mata pelajaran dan penetapan wali kelas (bagian dari peran Guru).</p>
+    <p class="text-muted small mb-0">Kelola pembagian guru mata pelajaran dan wali kelas per rombongan belajar.</p>
   </div>
-  <span class="badge rounded-pill text-bg-light border text-tosca-primary px-3 py-2">Periode Aktif</span>
+  <a href="index.php?halaman=beranda" class="btn btn-outline-tosca btn-sm">
+    <i class="bi bi-arrow-left me-1"></i> Kembali ke Beranda
+  </a>
 </div>
 
-<div class="row g-4 mb-4">
-  <div class="col-12 col-xl-7">
-    <div class="card akademika-card h-100">
-      <div class="card-body p-4">
-        <h2 class="h6 fw-bold text-tosca-dark mb-3">Tambah Penugasan Mengajar</h2>
-        <form action="backend/pengolahan/pengendali/admin/PenugasanController.php" method="POST" class="row g-3">
-          <?= inputTokenKeamanan(); ?>
-          <input type="hidden" name="aksi" value="tambah_mengajar">
-          <div class="col-md-4">
-            <label class="form-label small fw-medium">Guru</label>
-            <select name="guru_id" class="form-select" required>
-              <option value="" selected disabled>Pilih guru</option>
-              <?php foreach ($daftarGuru as $gr): ?>
-                <option value="<?= (int) $gr['id']; ?>"><?= escapeHtml((string) $gr['nama_guru']); ?></option>
-              <?php endforeach; ?>
-            </select>
-          </div>
-          <div class="col-md-4">
-            <label class="form-label small fw-medium">Kelas</label>
-            <select name="kelas_id" class="form-select" required>
-              <option value="" selected disabled>Pilih kelas</option>
-              <?php foreach ($daftarKelas as $kls): ?>
-                <option value="<?= (int) $kls['id']; ?>"><?= escapeHtml((string) $kls['nama_kelas']); ?></option>
-              <?php endforeach; ?>
-            </select>
-          </div>
-          <div class="col-md-4">
-            <label class="form-label small fw-medium">Mata Pelajaran</label>
-            <select name="mata_pelajaran_id" class="form-select" required>
-              <option value="" selected disabled>Pilih mapel</option>
-              <?php foreach ($daftarMapel as $mp): ?>
-                <option value="<?= (int) $mp['id']; ?>"><?= escapeHtml((string) $mp['nama_mapel']); ?></option>
-              <?php endforeach; ?>
-            </select>
-          </div>
-          <div class="col-12 text-end">
-            <button type="submit" class="btn btn-tosca">
-              <i class="bi bi-plus-circle me-1"></i> Simpan Penugasan Mengajar
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+<?php if ($pesanError !== null): ?>
+  <div class="alert alert-warning rounded-3 ak-reveal" role="alert">
+    <i class="bi bi-exclamation-triangle-fill me-2"></i>
+    Kendala memuat data penugasan: <?= $escape($pesanError); ?>
   </div>
+<?php endif; ?>
 
-  <div class="col-12 col-xl-5">
-    <div class="card akademika-card h-100">
-      <div class="card-body p-4">
-        <h2 class="h6 fw-bold text-tosca-dark mb-3">Tetapkan Wali Kelas</h2>
-        <form action="backend/pengolahan/pengendali/admin/PenugasanController.php" method="POST" class="row g-3">
-          <?= inputTokenKeamanan(); ?>
-          <input type="hidden" name="aksi" value="tetapkan_wali_kelas">
-          <div class="col-md-6">
-            <label class="form-label small fw-medium">Guru Wali Kelas</label>
-            <select name="guru_id" class="form-select" required>
-              <option value="" selected disabled>Pilih guru</option>
-              <?php foreach ($daftarGuru as $gr): ?>
-                <option value="<?= (int) $gr['id']; ?>"><?= escapeHtml((string) $gr['nama_guru']); ?></option>
-              <?php endforeach; ?>
-            </select>
-          </div>
-          <div class="col-md-6">
-            <label class="form-label small fw-medium">Kelas</label>
-            <select name="kelas_id" class="form-select" required>
-              <option value="" selected disabled>Pilih kelas</option>
-              <?php foreach ($daftarKelas as $kls): ?>
-                <option value="<?= (int) $kls['id']; ?>"><?= escapeHtml((string) $kls['nama_kelas']); ?></option>
-              <?php endforeach; ?>
-            </select>
-          </div>
-          <div class="col-12 text-end">
-            <button type="submit" class="btn btn-outline-tosca">
-              <i class="bi bi-person-badge me-1"></i> Tetapkan Wali Kelas
-            </button>
-          </div>
-        </form>
+<div class="card akademika-card mb-4 ak-reveal">
+  <div class="card-body p-3 p-md-4">
+    <form action="index.php" method="GET" class="row g-2 align-items-end">
+      <input type="hidden" name="halaman" value="penugasan">
+      <div class="col-12 col-md-9">
+        <label for="cariPenugasan" class="form-label small fw-medium mb-1">Cari Penugasan</label>
+        <input type="text" id="cariPenugasan" name="cari" class="form-control" value="<?= $escape($kataKunci); ?>" placeholder="Ketik nama guru, kelas, atau mata pelajaran...">
       </div>
-    </div>
+      <div class="col-12 col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-tosca w-100"><i class="bi bi-search me-1"></i> Cari</button>
+        <a href="index.php?halaman=penugasan" class="btn btn-light border" title="Reset"><i class="bi bi-arrow-counterclockwise"></i></a>
+      </div>
+    </form>
   </div>
 </div>
 
-<div class="row g-4">
-  <div class="col-12 col-xl-7">
-    <div class="card akademika-card">
-      <div class="card-body p-4">
-        <h2 class="h6 fw-bold text-tosca-dark mb-3">Daftar Penugasan Mengajar</h2>
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0">
-            <thead class="table-light">
+<div class="card akademika-card ak-reveal">
+  <div class="card-body p-4">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th style="width: 55px;">No</th>
+            <th>Guru / Wali Kelas</th>
+            <th>Kelas</th>
+            <th>Mata Pelajaran / Peran</th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php if (empty($daftarPenugasan)): ?>
+            <tr>
+              <td colspan="4" class="text-center text-muted py-4">Tidak ada data penugasan yang ditampilkan.</td>
+            </tr>
+          <?php else: ?>
+            <?php foreach ($daftarPenugasan as $idx => $pg): ?>
               <tr>
-                <th>Guru</th>
-                <th>Kelas</th>
-                <th>Mapel</th>
-                <th>Periode</th>
-                <th class="text-end">Aksi</th>
+                <td><?= $idx + 1; ?></td>
+                <td class="fw-semibold"><?= $escape((string) ($pg['nama_guru'] ?? ($pg['guru_id'] ?? '-'))); ?></td>
+                <td><?= $escape((string) ($pg['nama_kelas'] ?? ($pg['kelas_id'] ?? '-'))); ?></td>
+                <td><?= $escape((string) ($pg['nama_mapel'] ?? ($pg['jenis_penugasan'] ?? ($pg['peran'] ?? '-')))); ?></td>
               </tr>
-            </thead>
-            <tbody>
-              <?php if (empty($daftarMengajar)): ?>
-                <tr><td colspan="5" class="text-center text-muted py-3">Belum ada penugasan mengajar.</td></tr>
-              <?php else: ?>
-                <?php foreach ($daftarMengajar as $m): ?>
-                  <tr>
-                    <td class="fw-semibold"><?= escapeHtml((string) $m['nama_guru']); ?></td>
-                    <td><?= escapeHtml((string) $m['nama_kelas']); ?></td>
-                    <td><?= escapeHtml((string) $m['nama_mapel']); ?></td>
-                    <td class="small"><?= escapeHtml((string) $m['tahun'] . ' - ' . (string) $m['nama_semester']); ?></td>
-                    <td class="text-end">
-                      <form action="backend/pengolahan/pengendali/admin/PenugasanController.php" method="POST" class="d-inline" onsubmit="return confirm('Hapus penugasan mengajar ini?');">
-                        <?= inputTokenKeamanan(); ?>
-                        <input type="hidden" name="aksi" value="hapus_mengajar">
-                        <input type="hidden" name="id" value="<?= (int) $m['id']; ?>">
-                        <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
-                      </form>
-                    </td>
-                  </tr>
-                <?php endforeach; ?>
-              <?php endif; ?>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="col-12 col-xl-5">
-    <div class="card akademika-card">
-      <div class="card-body p-4">
-        <h2 class="h6 fw-bold text-tosca-dark mb-3">Daftar Wali Kelas</h2>
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0">
-            <thead class="table-light">
-              <tr>
-                <th>Kelas</th>
-                <th>Wali Kelas</th>
-                <th>Periode</th>
-                <th class="text-end">Aksi</th>
-              </tr>
-            </thead>
-            <tbody>
-              <?php if (empty($daftarWaliKelas)): ?>
-                <tr><td colspan="4" class="text-center text-muted py-3">Belum ada wali kelas ditetapkan.</td></tr>
-              <?php else: ?>
-                <?php foreach ($daftarWaliKelas as $wk): ?>
-                  <tr>
-                    <td class="fw-semibold"><?= escapeHtml((string) $wk['nama_kelas']); ?></td>
-                    <td><?= escapeHtml((string) $wk['nama_guru']); ?></td>
-                    <td class="small"><?= escapeHtml((string) $wk['tahun'] . ' - ' . (string) $wk['nama_semester']); ?></td>
-                    <td class="text-end">
-                      <form action="backend/pengolahan/pengendali/admin/PenugasanController.php" method="POST" class="d-inline" onsubmit="return confirm('Hapus penugasan wali kelas ini?');">
-                        <?= inputTokenKeamanan(); ?>
-                        <input type="hidden" name="aksi" value="hapus_wali_kelas">
-                        <input type="hidden" name="id" value="<?= (int) $wk['id']; ?>">
-                        <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
-                      </form>
-                    </td>
-                  </tr>
-                <?php endforeach; ?>
-              <?php endif; ?>
-            </tbody>
-          </table>
-        </div>
-      </div>
+            <?php endforeach; ?>
+          <?php endif; ?>
+        </tbody>
+      </table>
     </div>
   </div>
 </div>

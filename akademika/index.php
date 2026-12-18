@@ -64,7 +64,7 @@ if ($pdo instanceof PDO && $roleAktif === 'admin') {
 
 $menuAdmin = [
     ['halaman' => 'beranda',          'label' => 'Beranda',                     'ikon' => 'bi-house-door'],
-    ['halaman' => 'persetujuan_akun', 'label' => 'Persetujuan Akun (ACC)',      'ikon' => 'bi-person-check', 'badge' => $jumlahMenungguAcc],
+    ['halaman' => 'persetujuan_akun', 'label' => 'Persetujuan Password (ACC)',      'ikon' => 'bi-person-check', 'badge' => $jumlahMenungguAcc],
     ['halaman' => 'siswa',            'label' => 'Data Siswa',                  'ikon' => 'bi-people'],
     ['halaman' => 'guru',             'label' => 'Data Guru',                   'ikon' => 'bi-person-badge'],
     ['halaman' => 'wali_murid',       'label' => 'Data Wali Murid',             'ikon' => 'bi-person-hearts'],

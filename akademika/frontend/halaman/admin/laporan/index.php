@@ -2,181 +2,140 @@
 
 declare(strict_types=1);
 
-PerantaraPeran::wajibRole(['admin'], 'index.php');
+$rootPath = dirname(__DIR__, 4);
 
-$kelasModel = new Kelas($pdo);
-$mapelModel = new MataPelajaran($pdo);
-$nilaiModel = new Nilai($pdo);
-
-$daftarKelas = $kelasModel->ambilSemua();
-$daftarMapel = $mapelModel->ambilSemua();
-
-$filterKelasId = isset($_GET['kelas_id']) ? (int) $_GET['kelas_id'] : 0;
-$filterMapelId = isset($_GET['mapel_id']) ? (int) $_GET['mapel_id'] : 0;
-
-$sqlNilai = 'SELECT n.id, n.nilai_tugas, n.nilai_uts, n.nilai_uas,
-                    n.nilai_akhir, n.predikat, n.status_kkm,
-                    s.nis, s.nama_siswa,
-                    k.nama_kelas,
-                    mp.nama_mapel,
-                    g.nama_guru,
-                    ta.tahun, sem.nama_semester
-             FROM nilai n
-             JOIN siswa s ON n.siswa_id = s.id
-             JOIN kelas k ON n.kelas_id = k.id
-             JOIN mata_pelajaran mp ON n.mata_pelajaran_id = mp.id
-             JOIN guru g ON n.guru_id = g.id
-             JOIN tahun_ajaran ta ON n.tahun_ajaran_id = ta.id
-             JOIN semester sem ON n.semester_id = sem.id
-             WHERE 1=1';
-
-$params = [];
-if ($filterKelasId > 0) {
-    $sqlNilai .= ' AND n.kelas_id = :kelas_id';
-    $params[':kelas_id'] = $filterKelasId;
-}
-if ($filterMapelId > 0) {
-    $sqlNilai .= ' AND n.mata_pelajaran_id = :mapel_id';
-    $params[':mapel_id'] = $filterMapelId;
+$fileAuth = $rootPath . '/backend/pengolahan/perantara/PerantaraAutentikasi.php';
+if (is_file($fileAuth)) {
+    require_once $fileAuth;
 }
 
-$sqlNilai .= ' ORDER BY k.nama_kelas ASC, s.nama_siswa ASC, mp.nama_mapel ASC';
+foreach ([
+    $rootPath . '/backend/pengolahan/model/Laporan.php',
+    $rootPath . '/backend/pengolahan/model/LaporanAkademik.php',
+    $rootPath . '/backend/pengolahan/model/Nilai.php',
+] as $fileLaporan) {
+    if (is_file($fileLaporan)) {
+        require_once $fileLaporan;
+        break;
+    }
+}
 
-$stmtNilai = $pdo->prepare($sqlNilai);
-$stmtNilai->execute($params);
-$daftarNilai = $stmtNilai->fetchAll();
+$escape = static function (string $teks): string {
+    return function_exists('escapeHtml') ? escapeHtml($teks) : htmlspecialchars($teks, ENT_QUOTES, 'UTF-8');
+};
 
-$statistik = $nilaiModel->hitungRingkasanStatistik($daftarNilai);
+$roleCek = strtolower((string) ($roleAktif ?? ($_SESSION['role_aktif'] ?? ($_SESSION['role'] ?? ''))));
+if ($roleCek !== 'admin') {
+    echo '<div class="alert alert-danger rounded-3">Akses ditolak. Halaman ini khusus Admin.</div>';
+    return;
+}
+
+$kataKunci     = isset($_GET['cari']) && is_string($_GET['cari']) ? trim($_GET['cari']) : '';
+$daftarLaporan = [];
+$pesanError    = null;
+$pdoKoneksi    = (isset($pdo) && $pdo instanceof PDO) ? $pdo : null;
+
+if ($pdoKoneksi instanceof PDO) {
+    try {
+        if (class_exists('Laporan')) {
+            $model         = new Laporan($pdoKoneksi);
+            $daftarLaporan = method_exists($model, 'ambilSemua') ? $model->ambilSemua() : [];
+        } elseif (class_exists('LaporanAkademik')) {
+            $model         = new LaporanAkademik($pdoKoneksi);
+            $daftarLaporan = method_exists($model, 'ambilSemua') ? $model->ambilSemua() : [];
+        } elseif (class_exists('Nilai')) {
+            $model         = new Nilai($pdoKoneksi);
+            $daftarLaporan = method_exists($model, 'ambilSemua') ? $model->ambilSemua() : [];
+        } else {
+            foreach (['laporan_akademik', 'nilai', 'nilai_siswa', 'rapor'] as $tabelLaporan) {
+                $cek = $pdoKoneksi->query("SHOW TABLES LIKE " . $pdoKoneksi->quote($tabelLaporan));
+                if ($cek && $cek->fetchColumn()) {
+                    $stmt = $pdoKoneksi->query("SELECT * FROM `{$tabelLaporan}` ORDER BY id DESC");
+                    if ($stmt) {
+                        $daftarLaporan = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+                    }
+                    break;
+                }
+            }
+        }
+
+        if ($kataKunci !== '' && $daftarLaporan !== []) {
+            $needle        = mb_strtolower($kataKunci);
+            $daftarLaporan = array_values(array_filter($daftarLaporan, static function ($row) use ($needle): bool {
+                $teks = mb_strtolower(json_encode($row, JSON_UNESCAPED_UNICODE) ?: '');
+                return str_contains($teks, $needle);
+            }));
+        }
+    } catch (Throwable $e) {
+        $pesanError = $e->getMessage();
+    }
+}
 ?>
-<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2">
+
+<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2 ak-reveal">
   <div>
     <h1 class="h4 fw-bold text-tosca-dark mb-1">Laporan Akademik</h1>
-    <p class="text-muted small mb-0">Rekap nilai akhir, predikat, dan ketuntasan KKM seluruh kelas.</p>
+    <p class="text-muted small mb-0">Rekap data nilai, ketuntasan KKM, dan laporan akademik siswa.</p>
   </div>
-  <button type="button" class="btn btn-outline-tosca d-print-none" onclick="window.print()">
-    <i class="bi bi-printer me-1"></i> Cetak Laporan
-  </button>
+  <a href="index.php?halaman=beranda" class="btn btn-outline-tosca btn-sm">
+    <i class="bi bi-arrow-left me-1"></i> Kembali ke Beranda
+  </a>
 </div>
 
-<div class="card akademika-card mb-4 d-print-none">
+<?php if ($pesanError !== null): ?>
+  <div class="alert alert-warning rounded-3 ak-reveal" role="alert">
+    <i class="bi bi-exclamation-triangle-fill me-2"></i>
+    Kendala memuat laporan akademik: <?= $escape($pesanError); ?>
+  </div>
+<?php endif; ?>
+
+<div class="card akademika-card mb-4 ak-reveal">
   <div class="card-body p-3 p-md-4">
-    <form action="index.php" method="GET" class="row g-3 align-items-end">
+    <form action="index.php" method="GET" class="row g-2 align-items-end">
       <input type="hidden" name="halaman" value="laporan">
-      <div class="col-12 col-md-5">
-        <label class="form-label small fw-medium mb-1">Filter Kelas</label>
-        <select name="kelas_id" class="form-select">
-          <option value="0">Semua Kelas</option>
-          <?php foreach ($daftarKelas as $kls): ?>
-            <option value="<?= (int) $kls['id']; ?>" <?= $filterKelasId === (int) $kls['id'] ? 'selected' : ''; ?>>
-              <?= escapeHtml((string) $kls['nama_kelas']); ?>
-            </option>
-          <?php endforeach; ?>
-        </select>
+      <div class="col-12 col-md-9">
+        <label for="cariLaporan" class="form-label small fw-medium mb-1">Cari Data Laporan</label>
+        <input type="text" id="cariLaporan" name="cari" class="form-control" value="<?= $escape($kataKunci); ?>" placeholder="Ketik nama siswa, kelas, atau mata pelajaran...">
       </div>
-      <div class="col-12 col-md-5">
-        <label class="form-label small fw-medium mb-1">Filter Mata Pelajaran</label>
-        <select name="mapel_id" class="form-select">
-          <option value="0">Semua Mata Pelajaran</option>
-          <?php foreach ($daftarMapel as $mp): ?>
-            <option value="<?= (int) $mp['id']; ?>" <?= $filterMapelId === (int) $mp['id'] ? 'selected' : ''; ?>>
-              <?= escapeHtml((string) $mp['nama_mapel']); ?>
-            </option>
-          <?php endforeach; ?>
-        </select>
-      </div>
-      <div class="col-12 col-md-2 d-flex gap-2">
-        <button type="submit" class="btn btn-tosca w-100"><i class="bi bi-funnel me-1"></i> Filter</button>
+      <div class="col-12 col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-tosca w-100"><i class="bi bi-search me-1"></i> Cari</button>
         <a href="index.php?halaman=laporan" class="btn btn-light border" title="Reset"><i class="bi bi-arrow-counterclockwise"></i></a>
       </div>
     </form>
   </div>
 </div>
 
-<div class="row g-3 mb-4">
-  <div class="col-6 col-lg-3">
-    <div class="card akademika-card h-100">
-      <div class="card-body p-3">
-        <div class="text-muted small">Rata-rata Nilai</div>
-        <div class="h4 fw-bold text-tosca-dark mb-0"><?= formatAngka($statistik['rata_rata']); ?></div>
-      </div>
-    </div>
-  </div>
-  <div class="col-6 col-lg-3">
-    <div class="card akademika-card h-100">
-      <div class="card-body p-3">
-        <div class="text-muted small">Nilai Tertinggi / Terendah</div>
-        <div class="h4 fw-bold text-tosca-dark mb-0"><?= formatAngka($statistik['tertinggi']); ?> / <?= formatAngka($statistik['terendah']); ?></div>
-      </div>
-    </div>
-  </div>
-  <div class="col-6 col-lg-3">
-    <div class="card akademika-card h-100">
-      <div class="card-body p-3">
-        <div class="text-muted small">Mencapai KKM</div>
-        <div class="h4 fw-bold text-success mb-0"><?= (int) $statistik['mencapai_kkm']; ?></div>
-      </div>
-    </div>
-  </div>
-  <div class="col-6 col-lg-3">
-    <div class="card akademika-card h-100">
-      <div class="card-body p-3">
-        <div class="text-muted small">Belum Mencapai KKM</div>
-        <div class="h4 fw-bold text-danger mb-0"><?= (int) $statistik['belum_kkm']; ?></div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<div class="card akademika-card">
+<div class="card akademika-card ak-reveal">
   <div class="card-body p-4">
-    <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0">
-        <thead class="table-light">
-          <tr>
-            <th>No</th>
-            <th>NIS / Siswa</th>
-            <th>Kelas</th>
-            <th>Mata Pelajaran</th>
-            <th class="text-center">Tugas</th>
-            <th class="text-center">UTS</th>
-            <th class="text-center">UAS</th>
-            <th class="text-center">Akhir</th>
-            <th class="text-center">Predikat</th>
-            <th>Status KKM</th>
-          </tr>
-        </thead>
-        <tbody>
-          <?php if (empty($daftarNilai)): ?>
+    <?php if (empty($daftarLaporan)): ?>
+      <div class="text-center py-4 text-muted">
+        <i class="bi bi-file-earmark-bar-graph fs-2 d-block mb-2"></i>
+        Belum ada data laporan akademik yang ditampilkan.
+      </div>
+    <?php else: ?>
+      <?php $kolomKeys = array_keys($daftarLaporan[0]); ?>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
             <tr>
-              <td colspan="10" class="text-center text-muted py-4">Belum ada data nilai untuk filter yang dipilih.</td>
+              <th style="width: 55px;">No</th>
+              <?php foreach ($kolomKeys as $col): ?>
+                <th><?= $escape(ucwords(str_replace('_', ' ', (string) $col))); ?></th>
+              <?php endforeach; ?>
             </tr>
-          <?php else: ?>
-            <?php foreach ($daftarNilai as $idx => $nl): ?>
+          </thead>
+          <tbody>
+            <?php foreach ($daftarLaporan as $idx => $lap): ?>
               <tr>
                 <td><?= $idx + 1; ?></td>
-                <td>
-                  <div class="fw-semibold"><?= escapeHtml((string) $nl['nama_siswa']); ?></div>
-                  <small class="text-muted">NIS: <?= escapeHtml((string) $nl['nis']); ?></small>
-                </td>
-                <td><?= escapeHtml((string) $nl['nama_kelas']); ?></td>
-                <td><?= escapeHtml((string) $nl['nama_mapel']); ?></td>
-                <td class="text-center"><?= formatAngka($nl['nilai_tugas']); ?></td>
-                <td class="text-center"><?= formatAngka($nl['nilai_uts']); ?></td>
-                <td class="text-center"><?= formatAngka($nl['nilai_uas']); ?></td>
-                <td class="text-center fw-bold text-tosca-dark"><?= formatAngka($nl['nilai_akhir']); ?></td>
-                <td class="text-center"><span class="badge text-bg-light border text-tosca-primary"><?= escapeHtml((string) $nl['predikat']); ?></span></td>
-                <td>
-                  <?php if ((string) $nl['status_kkm'] === 'Tercapai'): ?>
-                    <span class="badge rounded-pill text-bg-success bg-opacity-75">Tercapai</span>
-                  <?php else: ?>
-                    <span class="badge rounded-pill text-bg-danger bg-opacity-75">Belum Tercapai</span>
-                  <?php endif; ?>
-                </td>
+                <?php foreach ($kolomKeys as $col): ?>
+                  <td><?= $escape((string) ($lap[$col] ?? '-')); ?></td>
+                <?php endforeach; ?>
               </tr>
             <?php endforeach; ?>
-          <?php endif; ?>
-        </tbody>
-      </table>
-    </div>
+          </tbody>
+        </table>
+      </div>
+    <?php endif; ?>
   </div>
 </div>

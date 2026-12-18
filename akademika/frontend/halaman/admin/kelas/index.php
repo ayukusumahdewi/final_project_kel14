@@ -2,67 +2,124 @@
 
 declare(strict_types=1);
 
-PerantaraPeran::wajibRole(['admin'], 'index.php');
+$rootPath = dirname(__DIR__, 4);
 
-$kelasModel = new Kelas($pdo);
-$daftarKelas = $kelasModel->ambilSemua();
+$fileAuth = $rootPath . '/backend/pengolahan/perantara/PerantaraAutentikasi.php';
+if (is_file($fileAuth)) {
+    require_once $fileAuth;
+}
+
+foreach ([$rootPath . '/backend/pengolahan/model/Kelas.php', $rootPath . '/backend/pengolahan/model/KelasModel.php'] as $fileKelas) {
+    if (is_file($fileKelas)) {
+        require_once $fileKelas;
+        break;
+    }
+}
+
+$escape = static function (string $teks): string {
+    return function_exists('escapeHtml') ? escapeHtml($teks) : htmlspecialchars($teks, ENT_QUOTES, 'UTF-8');
+};
+
+$roleCek = strtolower((string) ($roleAktif ?? ($_SESSION['role_aktif'] ?? ($_SESSION['role'] ?? ''))));
+if ($roleCek !== 'admin') {
+    echo '<div class="alert alert-danger rounded-3">Akses ditolak. Halaman ini khusus Admin.</div>';
+    return;
+}
+
+$kataKunci   = isset($_GET['cari']) && is_string($_GET['cari']) ? trim($_GET['cari']) : '';
+$daftarKelas = [];
+$pesanError  = null;
+$pdoKoneksi  = (isset($pdo) && $pdo instanceof PDO) ? $pdo : null;
+
+if ($pdoKoneksi instanceof PDO) {
+    try {
+        if (class_exists('Kelas')) {
+            $kelasModel  = new Kelas($pdoKoneksi);
+            $daftarKelas = method_exists($kelasModel, 'ambilSemua') ? $kelasModel->ambilSemua() : [];
+        } elseif (class_exists('KelasModel')) {
+            $kelasModel  = new KelasModel($pdoKoneksi);
+            $daftarKelas = method_exists($kelasModel, 'ambilSemua') ? $kelasModel->ambilSemua() : [];
+        } else {
+            foreach (['kelas', 'data_kelas', 'rombel'] as $tabelKelas) {
+                $cek = $pdoKoneksi->query("SHOW TABLES LIKE " . $pdoKoneksi->quote($tabelKelas));
+                if ($cek && $cek->fetchColumn()) {
+                    $stmt = $pdoKoneksi->query("SELECT * FROM `{$tabelKelas}` ORDER BY id DESC");
+                    if ($stmt) {
+                        $daftarKelas = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+                    }
+                    break;
+                }
+            }
+        }
+
+        if ($kataKunci !== '' && $daftarKelas !== []) {
+            $needle = mb_strtolower($kataKunci);
+            $daftarKelas = array_values(array_filter($daftarKelas, static function ($row) use ($needle): bool {
+                $nama = mb_strtolower((string) ($row['nama_kelas'] ?? ($row['nama'] ?? '')));
+                return str_contains($nama, $needle);
+            }));
+        }
+    } catch (Throwable $e) {
+        $pesanError = $e->getMessage();
+    }
+}
 ?>
-<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2">
+
+<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2 ak-reveal">
   <div>
     <h1 class="h4 fw-bold text-tosca-dark mb-1">Data Kelas</h1>
-    <p class="text-muted small mb-0">Kelola daftar kelas aktif di sekolah.</p>
+    <p class="text-muted small mb-0">Kelola daftar kelas atau rombongan belajar.</p>
   </div>
-  <button type="button" class="btn btn-tosca" data-bs-toggle="modal" data-bs-target="#modalTambahKelas">
-    <i class="bi bi-plus-lg me-1"></i> Tambah Kelas
-  </button>
+  <a href="index.php?halaman=beranda" class="btn btn-outline-tosca btn-sm">
+    <i class="bi bi-arrow-left me-1"></i> Kembali ke Beranda
+  </a>
 </div>
 
-<div class="card akademika-card">
+<?php if ($pesanError !== null): ?>
+  <div class="alert alert-warning rounded-3 ak-reveal" role="alert">
+    <i class="bi bi-exclamation-triangle-fill me-2"></i>
+    Kendala memuat data kelas: <?= $escape($pesanError); ?>
+  </div>
+<?php endif; ?>
+
+<div class="card akademika-card mb-4 ak-reveal">
+  <div class="card-body p-3 p-md-4">
+    <form action="index.php" method="GET" class="row g-2 align-items-end">
+      <input type="hidden" name="halaman" value="kelas">
+      <div class="col-12 col-md-9">
+        <label for="cariKelas" class="form-label small fw-medium mb-1">Cari Nama Kelas</label>
+        <input type="text" id="cariKelas" name="cari" class="form-control" value="<?= $escape($kataKunci); ?>" placeholder="Contoh: X IPA 1...">
+      </div>
+      <div class="col-12 col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-tosca w-100"><i class="bi bi-search me-1"></i> Cari</button>
+        <a href="index.php?halaman=kelas" class="btn btn-light border" title="Reset"><i class="bi bi-arrow-counterclockwise"></i></a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card akademika-card ak-reveal">
   <div class="card-body p-4">
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
         <thead class="table-light">
           <tr>
-            <th style="width: 60px;">No</th>
-            <th>Kode</th>
+            <th style="width: 55px;">No</th>
             <th>Nama Kelas</th>
-            <th>Tingkat</th>
-            <th>Keterangan</th>
-            <th class="text-end" style="width: 140px;">Aksi</th>
+            <th>Tingkat / Keterangan</th>
           </tr>
         </thead>
         <tbody>
           <?php if (empty($daftarKelas)): ?>
             <tr>
-              <td colspan="6" class="text-center text-muted py-4">Belum ada data kelas.</td>
+              <td colspan="3" class="text-center text-muted py-4">Tidak ada data kelas yang ditampilkan.</td>
             </tr>
           <?php else: ?>
             <?php foreach ($daftarKelas as $idx => $kls): ?>
               <tr>
                 <td><?= $idx + 1; ?></td>
-                <td><span class="badge text-bg-light border text-tosca-primary"><?= escapeHtml((string) $kls['kode_kelas']); ?></span></td>
-                <td class="fw-semibold"><?= escapeHtml((string) $kls['nama_kelas']); ?></td>
-                <td><?= escapeHtml((string) $kls['tingkat']); ?></td>
-                <td class="small text-muted"><?= escapeHtml((string) ($kls['keterangan'] ?? '-')); ?></td>
-                <td class="text-end text-nowrap">
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-outline-tosca me-1"
-                    data-bs-toggle="modal"
-                    data-bs-target="#modalEditKelas<?= (int) $kls['id']; ?>"
-                    title="Edit Kelas"
-                  >
-                    <i class="bi bi-pencil"></i>
-                  </button>
-                  <form action="backend/pengolahan/pengendali/admin/KelasController.php" method="POST" class="d-inline" onsubmit="return confirm('Yakin ingin menghapus kelas ini?');">
-                    <?= inputTokenKeamanan(); ?>
-                    <input type="hidden" name="aksi" value="hapus">
-                    <input type="hidden" name="id" value="<?= (int) $kls['id']; ?>">
-                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Hapus Kelas">
-                      <i class="bi bi-trash"></i>
-                    </button>
-                  </form>
-                </td>
+                <td class="fw-semibold"><?= $escape((string) ($kls['nama_kelas'] ?? ($kls['nama'] ?? '-'))); ?></td>
+                <td><?= $escape((string) ($kls['tingkat'] ?? ($kls['keterangan'] ?? '-'))); ?></td>
               </tr>
             <?php endforeach; ?>
           <?php endif; ?>
@@ -71,82 +128,3 @@ $daftarKelas = $kelasModel->ambilSemua();
     </div>
   </div>
 </div>
-
-<!-- Modal Tambah Kelas -->
-<div class="modal fade" id="modalTambahKelas" tabindex="-1" aria-labelledby="labelModalTambahKelas" aria-hidden="true">
-  <div class="modal-dialog">
-    <div class="modal-content rounded-4 border-0 shadow">
-      <form action="backend/pengolahan/pengendali/admin/KelasController.php" method="POST">
-        <?= inputTokenKeamanan(); ?>
-        <input type="hidden" name="aksi" value="tambah">
-        <div class="modal-header border-0 pb-0">
-          <h5 class="modal-title fw-bold text-tosca-dark" id="labelModalTambahKelas">Tambah Kelas</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
-        </div>
-        <div class="modal-body">
-          <div class="mb-3">
-            <label class="form-label fw-medium">Kode Kelas</label>
-            <input type="text" name="kode_kelas" class="form-control" placeholder="Contoh: VI-A" required>
-          </div>
-          <div class="mb-3">
-            <label class="form-label fw-medium">Nama Kelas</label>
-            <input type="text" name="nama_kelas" class="form-control" placeholder="Contoh: Kelas VI A" required>
-          </div>
-          <div class="mb-3">
-            <label class="form-label fw-medium">Tingkat</label>
-            <input type="text" name="tingkat" class="form-control" placeholder="Contoh: VI" required>
-          </div>
-          <div class="mb-0">
-            <label class="form-label fw-medium">Keterangan</label>
-            <input type="text" name="keterangan" class="form-control" placeholder="Opsional">
-          </div>
-        </div>
-        <div class="modal-footer border-0 pt-0">
-          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
-          <button type="submit" class="btn btn-tosca">Simpan</button>
-        </div>
-      </form>
-    </div>
-  </div>
-</div>
-
-<!-- Modal Edit Kelas per Baris -->
-<?php foreach ($daftarKelas as $kls): ?>
-  <div class="modal fade" id="modalEditKelas<?= (int) $kls['id']; ?>" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
-      <div class="modal-content rounded-4 border-0 shadow">
-        <form action="backend/pengolahan/pengendali/admin/KelasController.php" method="POST">
-          <?= inputTokenKeamanan(); ?>
-          <input type="hidden" name="aksi" value="edit">
-          <input type="hidden" name="id" value="<?= (int) $kls['id']; ?>">
-          <div class="modal-header border-0 pb-0">
-            <h5 class="modal-title fw-bold text-tosca-dark">Edit Kelas</h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
-          </div>
-          <div class="modal-body">
-            <div class="mb-3">
-              <label class="form-label fw-medium">Kode Kelas</label>
-              <input type="text" name="kode_kelas" class="form-control" value="<?= escapeHtml((string) $kls['kode_kelas']); ?>" required>
-            </div>
-            <div class="mb-3">
-              <label class="form-label fw-medium">Nama Kelas</label>
-              <input type="text" name="nama_kelas" class="form-control" value="<?= escapeHtml((string) $kls['nama_kelas']); ?>" required>
-            </div>
-            <div class="mb-3">
-              <label class="form-label fw-medium">Tingkat</label>
-              <input type="text" name="tingkat" class="form-control" value="<?= escapeHtml((string) $kls['tingkat']); ?>" required>
-            </div>
-            <div class="mb-0">
-              <label class="form-label fw-medium">Keterangan</label>
-              <input type="text" name="keterangan" class="form-control" value="<?= escapeHtml((string) ($kls['keterangan'] ?? '')); ?>">
-            </div>
-          </div>
-          <div class="modal-footer border-0 pt-0">
-            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
-            <button type="submit" class="btn btn-tosca">Perbarui</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
-<?php endforeach; ?>
