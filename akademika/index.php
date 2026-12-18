@@ -64,7 +64,8 @@ if ($pdo instanceof PDO && $roleAktif === 'admin') {
 
 $menuAdmin = [
     ['halaman' => 'beranda',          'label' => 'Beranda',                     'ikon' => 'bi-house-door'],
-    ['halaman' => 'persetujuan_akun', 'label' => 'Persetujuan Password (ACC)',      'ikon' => 'bi-person-check', 'badge' => $jumlahMenungguAcc],
+    ['halaman' => 'persetujuan_akun', 'label' => 'Persetujuan Password (ACC)',  'ikon' => 'bi-person-check', 'badge' => $jumlahMenungguAcc],
+    ['halaman' => 'akun_pengguna',    'label' => 'Buat Akun NIP / NIS',         'ikon' => 'bi-person-plus'],
     ['halaman' => 'siswa',            'label' => 'Data Siswa',                  'ikon' => 'bi-people'],
     ['halaman' => 'guru',             'label' => 'Data Guru',                   'ikon' => 'bi-person-badge'],
     ['halaman' => 'wali_murid',       'label' => 'Data Wali Murid',             'ikon' => 'bi-person-hearts'],
@@ -78,6 +79,7 @@ $menuAdmin = [
 $ruteAdmin = [
     'beranda'          => __DIR__ . '/frontend/halaman/beranda.php',
     'persetujuan_akun' => __DIR__ . '/frontend/halaman/admin/persetujuan/persetujuan_akun.php',
+    'akun_pengguna'    => __DIR__ . '/frontend/halaman/admin/akun_pengguna/index.php',
     'siswa'            => __DIR__ . '/frontend/halaman/admin/siswa/index.php',
     'guru'             => __DIR__ . '/frontend/halaman/admin/guru/index.php',
     'wali_murid'       => __DIR__ . '/frontend/halaman/admin/wali_murid/index.php',
@@ -86,6 +88,12 @@ $ruteAdmin = [
     'penugasan'        => __DIR__ . '/frontend/halaman/admin/penugasan/index.php',
     'bobot_kkm'        => __DIR__ . '/frontend/halaman/admin/bobot_kkm/index.php',
     'laporan'          => __DIR__ . '/frontend/halaman/admin/laporan/index.php',
+    'ganti_password'   => __DIR__ . '/frontend/halaman/ganti_password.php',
+];
+
+$ruteUmum = [
+    'beranda'        => __DIR__ . '/frontend/halaman/beranda.php',
+    'ganti_password' => __DIR__ . '/frontend/halaman/ganti_password.php',
 ];
 
 $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
@@ -201,6 +209,11 @@ $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
                 <div class="text-muted" style="font-size: 0.75rem;">Aktif: <?= $escape($roleAktif); ?></div>
               </li>
               <li>
+                <a class="dropdown-item py-2" href="index.php?halaman=ganti_password">
+                  <i class="bi bi-shield-lock me-2 text-tosca-primary"></i> Ganti Password
+                </a>
+              </li>
+              <li>
                 <a class="dropdown-item py-2 text-danger" href="backend/pengolahan/autentikasi/logout.php">
                   <i class="bi bi-box-arrow-right me-2"></i> Keluar
                 </a>
@@ -252,30 +265,33 @@ $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
             </div>
           </div>
         <?php endif; ?>
-      <?php elseif ($halaman === 'beranda' && is_file(__DIR__ . '/frontend/halaman/beranda.php')): ?>
-        <?php
-        try {
-            require_once __DIR__ . '/frontend/halaman/beranda.php';
-        } catch (Throwable $e) {
-            ?>
-            <div class="card akademika-card ak-reveal">
-              <div class="card-body p-4">
-                <div class="alert alert-danger mb-0 rounded-3" role="alert">
-                  <i class="bi bi-exclamation-octagon-fill me-2"></i>
-                  Kendala memuat beranda: <?= $escape($e->getMessage()); ?>
+      <?php else: ?>
+        <?php $targetUmum = $ruteUmum[$halaman] ?? null; ?>
+        <?php if (is_string($targetUmum) && is_file($targetUmum)): ?>
+          <?php
+          try {
+              require_once $targetUmum;
+          } catch (Throwable $e) {
+              ?>
+              <div class="card akademika-card ak-reveal">
+                <div class="card-body p-4">
+                  <div class="alert alert-danger mb-0 rounded-3" role="alert">
+                    <i class="bi bi-exclamation-octagon-fill me-2"></i>
+                    Kendala memuat halaman <strong><?= $escape($halaman); ?></strong>: <?= $escape($e->getMessage()); ?>
+                  </div>
                 </div>
               </div>
+              <?php
+          }
+          ?>
+        <?php else: ?>
+          <div class="card akademika-card akademika-card-hover ak-reveal">
+            <div class="card-body p-4">
+              <h1 class="h4 fw-bold text-tosca-dark mb-1">Selamat Datang, <?= $escape($namaLengkap); ?></h1>
+              <p class="text-muted small mb-0">Sistem Informasi Pengelolaan Nilai Akademik Siswa</p>
             </div>
-            <?php
-        }
-        ?>
-      <?php else: ?>
-        <div class="card akademika-card akademika-card-hover ak-reveal">
-          <div class="card-body p-4">
-            <h1 class="h4 fw-bold text-tosca-dark mb-1">Selamat Datang, <?= $escape($namaLengkap); ?></h1>
-            <p class="text-muted small mb-0">Sistem Informasi Pengelolaan Nilai Akademik Siswa</p>
           </div>
-        </div>
+        <?php endif; ?>
       <?php endif; ?>
     </main>
 
