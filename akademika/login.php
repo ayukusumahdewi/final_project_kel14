@@ -47,7 +47,7 @@ $flash = ambilFlashPesan();
             <div class="d-flex align-items-center justify-content-between mb-3">
               <div>
                 <h2 class="h5 fw-bold text-tosca-dark mb-0">Login Admin dan Guru</h2>
-                <small class="text-muted">Termasuk jalur Kepala Sekolah pada kelompok Guru</small>
+                <small class="text-muted">Admin pakai username, Guru pakai NIP</small>
               </div>
               <span class="badge rounded-pill text-bg-light border text-tosca-primary">Staf &amp; Guru</span>
             </div>
@@ -57,10 +57,10 @@ $flash = ambilFlashPesan();
               <input type="hidden" name="jalur_login" value="admin_guru">
 
               <div class="mb-3">
-                <label for="username_staf" class="form-label fw-medium">Username</label>
+                <label for="username_staf" class="form-label fw-medium">Username / NIP</label>
                 <div class="input-group">
                   <span class="input-group-text bg-light"><i class="bi bi-person text-tosca-primary"></i></span>
-                  <input type="text" class="form-control" id="username_staf" name="username" placeholder="Masukkan username" required autocomplete="username">
+                  <input type="text" class="form-control" id="username_staf" name="username" placeholder="Username Admin atau NIP Guru" required autocomplete="username">
                 </div>
               </div>
 
@@ -68,7 +68,7 @@ $flash = ambilFlashPesan();
                 <label for="password_staf" class="form-label fw-medium">Password</label>
                 <div class="input-group">
                   <span class="input-group-text bg-light"><i class="bi bi-lock text-tosca-primary"></i></span>
-                  <input type="password" class="form-control" id="password_staf" name="password" placeholder="Masukkan password" required autocomplete="current-password">
+                  <input type="password" class="form-control" id="password_staf" name="password" placeholder="Password (Guru awal: DDMMYYYY tgl lahir)" required autocomplete="current-password">
                 </div>
               </div>
 
@@ -88,7 +88,7 @@ $flash = ambilFlashPesan();
           </div>
         </div>
 
-        <!-- Bagian 2: Login Khusus Wali Murid & Daftar Akun -->
+        <!-- Bagian 2: Login Khusus Wali Murid -->
         <div class="card akademika-card akademika-card-hover ak-reveal">
           <div class="card-body p-4">
             <div class="d-flex align-items-center justify-content-between mb-3">
@@ -104,10 +104,10 @@ $flash = ambilFlashPesan();
               <input type="hidden" name="jalur_login" value="wali_murid">
 
               <div class="mb-3">
-                <label for="username_wali" class="form-label fw-medium">Username</label>
+                <label for="username_wali" class="form-label fw-medium">NIS Anak</label>
                 <div class="input-group">
                   <span class="input-group-text bg-light"><i class="bi bi-person-badge text-tosca-primary"></i></span>
-                  <input type="text" class="form-control" id="username_wali" name="username" placeholder="Masukkan username wali murid" required autocomplete="username">
+                  <input type="text" class="form-control" id="username_wali" name="username" placeholder="Masukkan NIS anak" required autocomplete="username">
                 </div>
               </div>
 
@@ -115,7 +115,7 @@ $flash = ambilFlashPesan();
                 <label for="password_wali" class="form-label fw-medium">Password</label>
                 <div class="input-group">
                   <span class="input-group-text bg-light"><i class="bi bi-key text-tosca-primary"></i></span>
-                  <input type="password" class="form-control" id="password_wali" name="password" placeholder="Masukkan password" required autocomplete="current-password">
+                  <input type="password" class="form-control" id="password_wali" name="password" placeholder="Password awal: DDMMYYYY tgl lahir anak" required autocomplete="current-password">
                 </div>
               </div>
 
