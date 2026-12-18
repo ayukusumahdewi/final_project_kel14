@@ -41,9 +41,24 @@ $escape = static function (string $teks): string {
 
 $jumlahMenungguAcc = 0;
 if ($pdo instanceof PDO && $roleAktif === 'admin') {
-    $stmtHitung = $pdo->query("SELECT COUNT(*) FROM users WHERE status_akun = 'menunggu'");
-    if ($stmtHitung) {
-        $jumlahMenungguAcc = (int) $stmtHitung->fetchColumn();
+    try {
+        $cekReset = $pdo->query("SHOW TABLES LIKE 'permintaan_reset_password'");
+        if ($cekReset && $cekReset->fetchColumn()) {
+            $stmtHitung = $pdo->query("SELECT COUNT(*) FROM permintaan_reset_password WHERE status_verifikasi = 'menunggu'");
+            if ($stmtHitung) {
+                $jumlahMenungguAcc = (int) $stmtHitung->fetchColumn();
+            }
+        } else {
+            $cekUsers = $pdo->query("SHOW COLUMNS FROM `users` LIKE 'status_akun'");
+            if ($cekUsers && $cekUsers->fetchColumn()) {
+                $stmtHitung = $pdo->query("SELECT COUNT(*) FROM users WHERE status_akun = 'menunggu'");
+                if ($stmtHitung) {
+                    $jumlahMenungguAcc = (int) $stmtHitung->fetchColumn();
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        $jumlahMenungguAcc = 0;
     }
 }
 
@@ -208,19 +223,52 @@ $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
       <?php if ($roleAktif === 'admin'): ?>
         <?php $targetAdmin = $ruteAdmin[$halaman] ?? null; ?>
         <?php if (is_string($targetAdmin) && is_file($targetAdmin)): ?>
-          <?php require_once $targetAdmin; ?>
+          <?php
+          try {
+              require_once $targetAdmin;
+          } catch (Throwable $e) {
+              ?>
+              <div class="card akademika-card ak-reveal">
+                <div class="card-body p-4">
+                  <div class="alert alert-danger mb-0 rounded-3" role="alert">
+                    <i class="bi bi-exclamation-octagon-fill me-2"></i>
+                    Kendala memuat modul <strong><?= $escape($halaman); ?></strong>: <?= $escape($e->getMessage()); ?>
+                  </div>
+                </div>
+              </div>
+              <?php
+          }
+          ?>
         <?php else: ?>
           <div class="card akademika-card ak-reveal">
             <div class="card-body p-4">
-              <div class="alert alert-warning mb-0 rounded-3" role="alert">
+              <div class="alert alert-warning mb-3 rounded-3" role="alert">
                 <i class="bi bi-exclamation-triangle-fill me-2"></i>
                 Halaman <strong><?= $escape($halaman); ?></strong> belum tersedia atau filenya belum dibuat.
               </div>
+              <a href="index.php?halaman=beranda" class="btn btn-tosca btn-sm fw-semibold">
+                <i class="bi bi-house-door me-1"></i>Kembali ke Beranda
+              </a>
             </div>
           </div>
         <?php endif; ?>
       <?php elseif ($halaman === 'beranda' && is_file(__DIR__ . '/frontend/halaman/beranda.php')): ?>
-        <?php require_once __DIR__ . '/frontend/halaman/beranda.php'; ?>
+        <?php
+        try {
+            require_once __DIR__ . '/frontend/halaman/beranda.php';
+        } catch (Throwable $e) {
+            ?>
+            <div class="card akademika-card ak-reveal">
+              <div class="card-body p-4">
+                <div class="alert alert-danger mb-0 rounded-3" role="alert">
+                  <i class="bi bi-exclamation-octagon-fill me-2"></i>
+                  Kendala memuat beranda: <?= $escape($e->getMessage()); ?>
+                </div>
+              </div>
+            </div>
+            <?php
+        }
+        ?>
       <?php else: ?>
         <div class="card akademika-card akademika-card-hover ak-reveal">
           <div class="card-body p-4">
