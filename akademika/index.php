@@ -30,14 +30,10 @@ if (class_exists('Database')) {
 
 $roleAktif   = strtolower((string) ($_SESSION['role_aktif'] ?? ($_SESSION['role'] ?? 'user')));
 $namaLengkap = (string) ($_SESSION['nama_lengkap'] ?? ($_SESSION['username'] ?? 'Pengguna'));
+$daftarRole  = is_array($_SESSION['daftar_role'] ?? null) ? $_SESSION['daftar_role'] : [$roleAktif];
 
 $halamanInput = isset($_GET['halaman']) && is_string($_GET['halaman']) ? trim($_GET['halaman']) : '';
 $halaman      = $halamanInput !== '' ? $halamanInput : 'beranda';
-
-$fileBeranda = __DIR__ . '/frontend/halaman/beranda.php';
-$fileAcc     = __DIR__ . '/frontend/halaman/admin/persetujuan/persetujuan_akun.php';
-
-$flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
 
 $escape = static function (string $teks): string {
     return function_exists('escapeHtml') ? escapeHtml($teks) : htmlspecialchars($teks, ENT_QUOTES, 'UTF-8');
@@ -50,6 +46,34 @@ if ($pdo instanceof PDO && $roleAktif === 'admin') {
         $jumlahMenungguAcc = (int) $stmtHitung->fetchColumn();
     }
 }
+
+$menuAdmin = [
+    ['halaman' => 'beranda',          'label' => 'Beranda',                     'ikon' => 'bi-house-door'],
+    ['halaman' => 'persetujuan_akun', 'label' => 'Persetujuan Akun (ACC)',      'ikon' => 'bi-person-check', 'badge' => $jumlahMenungguAcc],
+    ['halaman' => 'siswa',            'label' => 'Data Siswa',                  'ikon' => 'bi-people'],
+    ['halaman' => 'guru',             'label' => 'Data Guru',                   'ikon' => 'bi-person-badge'],
+    ['halaman' => 'wali_murid',       'label' => 'Data Wali Murid',             'ikon' => 'bi-person-hearts'],
+    ['halaman' => 'kelas',            'label' => 'Data Kelas',                  'ikon' => 'bi-building'],
+    ['halaman' => 'mata_pelajaran',   'label' => 'Mata Pelajaran',              'ikon' => 'bi-journal-bookmark'],
+    ['halaman' => 'penugasan',        'label' => 'Penugasan Guru & Wali Kelas', 'ikon' => 'bi-diagram-3'],
+    ['halaman' => 'bobot_kkm',        'label' => 'Bobot, KKM & Predikat',       'ikon' => 'bi-sliders'],
+    ['halaman' => 'laporan',          'label' => 'Laporan Akademik',            'ikon' => 'bi-file-earmark-bar-graph'],
+];
+
+$ruteAdmin = [
+    'beranda'          => __DIR__ . '/frontend/halaman/beranda.php',
+    'persetujuan_akun' => __DIR__ . '/frontend/halaman/admin/persetujuan/persetujuan_akun.php',
+    'siswa'            => __DIR__ . '/frontend/halaman/admin/siswa/index.php',
+    'guru'             => __DIR__ . '/frontend/halaman/admin/guru/index.php',
+    'wali_murid'       => __DIR__ . '/frontend/halaman/admin/wali_murid/index.php',
+    'kelas'            => __DIR__ . '/frontend/halaman/admin/kelas/index.php',
+    'mata_pelajaran'   => __DIR__ . '/frontend/halaman/admin/mata_pelajaran/index.php',
+    'penugasan'        => __DIR__ . '/frontend/halaman/admin/penugasan/index.php',
+    'bobot_kkm'        => __DIR__ . '/frontend/halaman/admin/bobot_kkm/index.php',
+    'laporan'          => __DIR__ . '/frontend/halaman/admin/laporan/index.php',
+];
+
+$flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -61,118 +85,158 @@ if ($pdo instanceof PDO && $roleAktif === 'admin') {
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link href="frontend/aset/css/akademika.css" rel="stylesheet">
 </head>
-<body class="akademika-body min-vh-100 d-flex flex-column">
+<body class="akademika-body min-vh-100 d-flex">
 
-  <nav class="navbar navbar-expand-md bg-tosca-gradient navbar-dark shadow-sm">
-    <div class="container">
-      <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="index.php?halaman=beranda">
+  <?php if ($roleAktif === 'admin'): ?>
+    <aside class="akademika-sidebar d-none d-lg-flex flex-column p-3" style="width: 260px; min-height: 100vh;">
+      <a href="index.php?halaman=beranda" class="d-flex align-items-center gap-2 text-white text-decoration-none fw-bold fs-5 px-2 py-2 mb-3">
         <i class="bi bi-mortarboard-fill"></i>
         <span>AKADEMIKA</span>
       </a>
 
-      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navAkademika" aria-controls="navAkademika" aria-expanded="false" aria-label="Toggle navigasi">
-        <span class="navbar-toggler-icon"></span>
-      </button>
-
-      <div class="collapse navbar-collapse" id="navAkademika">
-        <ul class="navbar-nav me-auto mb-2 mb-md-0">
+      <ul class="nav nav-pills flex-column gap-1">
+        <?php foreach ($menuAdmin as $item): ?>
+          <?php $aktif = $halaman === $item['halaman']; ?>
           <li class="nav-item">
-            <a class="nav-link <?= $halaman === 'beranda' ? 'active fw-semibold' : ''; ?>" href="index.php?halaman=beranda">
-              <i class="bi bi-house-door me-1"></i>Beranda
+            <a class="nav-link d-flex align-items-center justify-content-between <?= $aktif ? 'active fw-semibold' : ''; ?>" href="index.php?halaman=<?= $escape($item['halaman']); ?>">
+              <span>
+                <i class="bi <?= $escape($item['ikon']); ?> me-2"></i>
+                <?= $escape($item['label']); ?>
+              </span>
+              <?php if (!empty($item['badge']) && (int) $item['badge'] > 0): ?>
+                <span class="badge rounded-pill text-bg-warning text-dark"><?= (int) $item['badge']; ?></span>
+              <?php endif; ?>
             </a>
           </li>
+        <?php endforeach; ?>
+      </ul>
+    </aside>
 
-          <?php if ($roleAktif === 'admin'): ?>
+    <div class="offcanvas offcanvas-start akademika-sidebar d-lg-none" tabindex="-1" id="sidebarOffcanvas" aria-labelledby="sidebarOffcanvasLabel">
+      <div class="offcanvas-header">
+        <h5 class="offcanvas-title fw-bold" id="sidebarOffcanvasLabel">
+          <i class="bi bi-mortarboard-fill me-2"></i>AKADEMIKA
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Tutup"></button>
+      </div>
+      <div class="offcanvas-body p-3">
+        <ul class="nav nav-pills flex-column gap-1">
+          <?php foreach ($menuAdmin as $item): ?>
+            <?php $aktif = $halaman === $item['halaman']; ?>
             <li class="nav-item">
-              <a class="nav-link <?= $halaman === 'persetujuan_akun' ? 'active fw-semibold' : ''; ?>" href="index.php?halaman=persetujuan_akun">
-                <i class="bi bi-person-check me-1"></i>Persetujuan Akun (ACC)
-                <?php if ($jumlahMenungguAcc > 0): ?>
-                  <span class="badge rounded-pill text-bg-warning text-dark ms-1"><?= $jumlahMenungguAcc; ?></span>
+              <a class="nav-link d-flex align-items-center justify-content-between <?= $aktif ? 'active fw-semibold' : ''; ?>" href="index.php?halaman=<?= $escape($item['halaman']); ?>">
+                <span>
+                  <i class="bi <?= $escape($item['ikon']); ?> me-2"></i>
+                  <?= $escape($item['label']); ?>
+                </span>
+                <?php if (!empty($item['badge']) && (int) $item['badge'] > 0): ?>
+                  <span class="badge rounded-pill text-bg-warning text-dark"><?= (int) $item['badge']; ?></span>
                 <?php endif; ?>
               </a>
             </li>
-          <?php endif; ?>
+          <?php endforeach; ?>
         </ul>
-
-        <div class="d-flex align-items-center gap-3 text-white small">
-          <div class="text-end lh-sm">
-            <div class="fw-semibold"><?= $escape($namaLengkap); ?></div>
-            <div class="opacity-75">Peran: <?= $escape($roleAktif); ?></div>
-          </div>
-          <a href="backend/pengolahan/autentikasi/logout.php" class="btn btn-sm btn-light fw-semibold">
-            <i class="bi bi-box-arrow-right me-1"></i>Keluar
-          </a>
-        </div>
       </div>
     </div>
-  </nav>
+  <?php endif; ?>
 
-  <main class="container py-4 flex-grow-1">
-    <?php if ($flash !== null): ?>
-      <div class="alert alert-<?= $escape((string) $flash['tipe']); ?> alert-dismissible fade show rounded-3 shadow-sm ak-reveal" role="alert">
-        <i class="bi bi-info-circle-fill me-2"></i>
-        <?= $escape((string) $flash['pesan']); ?>
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
-      </div>
-    <?php endif; ?>
+  <div class="flex-grow-1 d-flex flex-column min-w-0">
+    <nav class="navbar navbar-expand-lg bg-white border-bottom sticky-top px-3 px-lg-4 py-2 shadow-sm">
+      <div class="container-fluid px-0">
+        <div class="d-flex align-items-center gap-2">
+          <?php if ($roleAktif === 'admin'): ?>
+            <button class="btn btn-outline-tosca d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarOffcanvas" aria-controls="sidebarOffcanvas" aria-label="Buka Menu">
+              <i class="bi bi-list fs-5"></i>
+            </button>
+          <?php endif; ?>
+          <a href="index.php?halaman=beranda" class="fw-bold text-tosca-dark text-decoration-none <?= $roleAktif === 'admin' ? 'd-lg-none' : ''; ?>">
+            AKADEMIKA
+          </a>
+        </div>
 
-    <?php if ($halaman === 'persetujuan_akun'): ?>
-      <?php if ($roleAktif === 'admin' && is_file($fileAcc)): ?>
-        <?php require_once $fileAcc; ?>
-      <?php else: ?>
-        <div class="card akademika-card ak-reveal">
-          <div class="card-body p-4">
-            <div class="alert alert-danger mb-0 rounded-3" role="alert">
-              <i class="bi bi-shield-lock-fill me-2"></i>
-              Halaman persetujuan akun hanya dapat diakses oleh Admin.
-            </div>
+        <div class="d-flex align-items-center gap-2 gap-md-3 ms-auto">
+          <span class="badge rounded-pill bg-tosca-gradient px-3 py-2">
+            <i class="bi bi-shield-check me-1"></i> Role: <?= $escape($roleAktif); ?>
+          </span>
+
+          <?php if (count($daftarRole) > 1 && function_exists('inputTokenKeamanan')): ?>
+            <form action="backend/pengolahan/autentikasi/ganti_peran.php" method="POST" class="d-flex align-items-center m-0">
+              <?= inputTokenKeamanan(); ?>
+              <select name="role_tujuan" class="form-select form-select-sm" aria-label="Ganti Peran Aktif" onchange="this.form.submit()">
+                <?php foreach ($daftarRole as $peran): ?>
+                  <?php $peranStr = (string) $peran; ?>
+                  <option value="<?= $escape($peranStr); ?>" <?= $peranStr === $roleAktif ? 'selected' : ''; ?>>
+                    Ganti: <?= $escape($peranStr); ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
+            </form>
+          <?php endif; ?>
+
+          <div class="dropdown">
+            <button class="btn btn-light border dropdown-toggle d-flex align-items-center gap-2 rounded-pill px-3" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+              <i class="bi bi-person-circle text-tosca-primary fs-5"></i>
+              <span class="d-none d-sm-inline fw-medium text-truncate" style="max-width: 150px;">
+                <?= $escape($namaLengkap); ?>
+              </span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3 mt-2">
+              <li class="px-3 py-2 border-bottom">
+                <div class="fw-semibold small text-tosca-dark"><?= $escape($namaLengkap); ?></div>
+                <div class="text-muted" style="font-size: 0.75rem;">Aktif: <?= $escape($roleAktif); ?></div>
+              </li>
+              <li>
+                <a class="dropdown-item py-2 text-danger" href="backend/pengolahan/autentikasi/logout.php">
+                  <i class="bi bi-box-arrow-right me-2"></i> Keluar
+                </a>
+              </li>
+            </ul>
           </div>
         </div>
+      </div>
+    </nav>
+
+    <main class="container-fluid py-4 px-3 px-lg-4 flex-grow-1">
+      <?php if ($flash !== null): ?>
+        <div class="alert alert-<?= $escape((string) $flash['tipe']); ?> alert-dismissible fade show rounded-3 shadow-sm ak-reveal" role="alert">
+          <i class="bi bi-info-circle-fill me-2"></i>
+          <?= $escape((string) $flash['pesan']); ?>
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+        </div>
       <?php endif; ?>
-    <?php else: ?>
-      <?php if (is_file($fileBeranda)): ?>
-        <?php require_once $fileBeranda; ?>
+
+      <?php if ($roleAktif === 'admin'): ?>
+        <?php $targetAdmin = $ruteAdmin[$halaman] ?? null; ?>
+        <?php if (is_string($targetAdmin) && is_file($targetAdmin)): ?>
+          <?php require_once $targetAdmin; ?>
+        <?php else: ?>
+          <div class="card akademika-card ak-reveal">
+            <div class="card-body p-4">
+              <div class="alert alert-warning mb-0 rounded-3" role="alert">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                Halaman <strong><?= $escape($halaman); ?></strong> belum tersedia atau filenya belum dibuat.
+              </div>
+            </div>
+          </div>
+        <?php endif; ?>
+      <?php elseif ($halaman === 'beranda' && is_file(__DIR__ . '/frontend/halaman/beranda.php')): ?>
+        <?php require_once __DIR__ . '/frontend/halaman/beranda.php'; ?>
       <?php else: ?>
         <div class="card akademika-card akademika-card-hover ak-reveal">
           <div class="card-body p-4">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-              <div>
-                <h1 class="h4 fw-bold text-tosca-dark mb-1">Selamat Datang, <?= $escape($namaLengkap); ?></h1>
-                <p class="text-muted small mb-0">Sistem Informasi Pengelolaan Nilai Akademik Siswa</p>
-              </div>
-              <span class="badge rounded-pill text-bg-light border text-tosca-primary px-3 py-2">
-                Peran Aktif: <?= $escape($roleAktif); ?>
-              </span>
-            </div>
-
-            <?php if ($roleAktif === 'admin'): ?>
-              <div class="p-3 rounded-3 bg-light border d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <div>
-                  <div class="fw-semibold text-tosca-dark">Antrean Persetujuan Akun (ACC)</div>
-                  <div class="small text-muted">
-                    Terdapat <strong><?= $jumlahMenungguAcc; ?></strong> akun pendaftar baru berstatus menunggu.
-                  </div>
-                </div>
-                <a href="index.php?halaman=persetujuan_akun" class="btn btn-tosca btn-sm px-3 py-2 fw-semibold">
-                  <i class="bi bi-person-check me-1"></i>Buka Halaman ACC
-                </a>
-              </div>
-            <?php else: ?>
-              <p class="text-muted mb-0">
-                Akun Anda telah aktif dan siap digunakan sesuai peran <strong><?= $escape($roleAktif); ?></strong>.
-              </p>
-            <?php endif; ?>
+            <h1 class="h4 fw-bold text-tosca-dark mb-1">Selamat Datang, <?= $escape($namaLengkap); ?></h1>
+            <p class="text-muted small mb-0">Sistem Informasi Pengelolaan Nilai Akademik Siswa</p>
           </div>
         </div>
       <?php endif; ?>
-    <?php endif; ?>
-  </main>
+    </main>
 
-  <footer class="py-3 text-center text-muted small border-top bg-white">
-    <div class="container">
-      AKADEMIKA &copy; <?= date('Y'); ?>
-    </div>
-  </footer>
+    <footer class="py-3 text-center text-muted small border-top bg-white">
+      <div class="container-fluid">
+        AKADEMIKA &copy; <?= date('Y'); ?>
+      </div>
+    </footer>
+  </div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="frontend/aset/js/animasi.js" defer></script>
