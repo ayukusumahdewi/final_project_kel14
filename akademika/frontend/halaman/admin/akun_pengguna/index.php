@@ -22,43 +22,177 @@ if ($daftarAkunGuru === [] && $daftarAkunWaliMurid === [] && isset($daftarAkun) 
     }
 }
 
-if (($daftarAkunGuru === [] || $daftarAkunWaliMurid === []) && isset($pdo) && $pdo instanceof PDO) {
+$adaTabel = static function (PDO $dbConn, string $tabel): bool {
+    if (!preg_match('/^[a-zA-Z0-9_]+$/', $tabel)) {
+        return false;
+    }
     try {
-        if ($daftarAkunGuru === []) {
-            $stmtGuru = $pdo->query(
-                "SELECT DISTINCT u.`id`, u.`username`, u.`nama_lengkap`, u.`status_akun`
-                 FROM `users` u
-                 LEFT JOIN `user_roles` ur ON ur.`user_id` = u.`id`
-                 LEFT JOIN `roles` r ON r.`id` = ur.`role_id`
-                 WHERE LOWER(COALESCE(r.`nama_role`, '')) = 'guru'
-                 ORDER BY u.`id` DESC"
-            );
-            if ($stmtGuru) {
-                $rowsGuru = $stmtGuru->fetchAll(PDO::FETCH_ASSOC);
-                if (is_array($rowsGuru)) {
-                    $daftarAkunGuru = $rowsGuru;
+        $stmt = $dbConn->query('SHOW TABLES LIKE ' . $dbConn->quote($tabel));
+        return (bool) ($stmt && $stmt->fetchColumn());
+    } catch (Throwable) {
+        return false;
+    }
+};
+
+$ambilKolom = static function (PDO $dbConn, string $tabel): array {
+    if (!preg_match('/^[a-zA-Z0-9_]+$/', $tabel)) {
+        return [];
+    }
+    $kolom = [];
+    try {
+        $stmt = $dbConn->query("SHOW COLUMNS FROM `{$tabel}`");
+        if ($stmt) {
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                if (!empty($row['Field'])) {
+                    $kolom[] = (string) $row['Field'];
                 }
+            }
+        }
+    } catch (Throwable) {
+        return [];
+    }
+    return $kolom;
+};
+
+if (isset($pdo) && $pdo instanceof PDO) {
+    try {
+        $hasUsers     = $adaTabel($pdo, 'users');
+        $kolomUsers   = $hasUsers ? $ambilKolom($pdo, 'users') : [];
+        $hasUserRoles = $adaTabel($pdo, 'user_roles');
+        $hasRoles     = $adaTabel($pdo, 'roles');
+        $hasWaliMurid = $adaTabel($pdo, 'wali_murid');
+        $kolomWali    = $hasWaliMurid ? $ambilKolom($pdo, 'wali_murid') : [];
+
+        if ($daftarAkunGuru === [] && $hasUsers) {
+            $kolStatusGuru = in_array('status_akun', $kolomUsers, true) ? "u.`status_akun`" : "'aktif'";
+            $sqlGuru = "SELECT DISTINCT u.`id`, u.`username`, u.`nama_lengkap`, {$kolStatusGuru} AS `status_akun`
+                          FROM `users` u ";
+            if ($hasUserRoles && $hasRoles) {
+                $sqlGuru .= "LEFT JOIN `user_roles` ur ON ur.`user_id` = u.`id`
+                             LEFT JOIN `roles` r ON r.`id` = ur.`role_id`
+                             WHERE LOWER(TRIM(COALESCE(r.`nama_role`, ''))) IN ('guru')";
+            } elseif (in_array('role', $kolomUsers, true)) {
+                $sqlGuru .= "WHERE LOWER(TRIM(COALESCE(u.`role`, ''))) IN ('guru')";
+            } else {
+                $sqlGuru .= "WHERE 1 = 0";
+            }
+            $sqlGuru .= " ORDER BY u.`id` DESC";
+
+            $stmtGuru = $pdo->query($sqlGuru);
+            if ($stmtGuru) {
+                $daftarAkunGuru = $stmtGuru->fetchAll(PDO::FETCH_ASSOC) ?: [];
             }
         }
 
         if ($daftarAkunWaliMurid === []) {
-            $stmtWali = $pdo->query(
-                "SELECT DISTINCT u.`id`, u.`username`, u.`nama_lengkap`, u.`status_akun`
-                 FROM `users` u
-                 LEFT JOIN `user_roles` ur ON ur.`user_id` = u.`id`
-                 LEFT JOIN `roles` r ON r.`id` = ur.`role_id`
-                 WHERE LOWER(COALESCE(r.`nama_role`, '')) = 'wali_murid'
-                 ORDER BY u.`id` DESC"
-            );
-            if ($stmtWali) {
-                $rowsWali = $stmtWali->fetchAll(PDO::FETCH_ASSOC);
-                if (is_array($rowsWali)) {
-                    $daftarAkunWaliMurid = $rowsWali;
+            $waliByKey = [];
+
+            if ($hasUsers) {
+                $kolStatusWali = in_array('status_akun', $kolomUsers, true) ? "u.`status_akun`" : "'aktif'";
+                $sqlUsersWali  = "SELECT DISTINCT u.`id`, u.`username`, u.`nama_lengkap`, {$kolStatusWali} AS `status_akun`
+                                  FROM `users` u ";
+                $kondisiRoleWali = [];
+                if ($hasUserRoles && $hasRoles) {
+                    $sqlUsersWali .= "LEFT JOIN `user_roles` ur ON ur.`user_id` = u.`id`
+                                      LEFT JOIN `roles` r ON r.`id` = ur.`role_id` ";
+                    $kondisiRoleWali[] = "LOWER(TRIM(COALESCE(r.`nama_role`, ''))) IN ('wali_murid', 'wali murid', 'wali')";
+                }
+                if (in_array('role', $kolomUsers, true)) {
+                    $kondisiRoleWali[] = "LOWER(TRIM(COALESCE(u.`role`, ''))) IN ('wali_murid', 'wali murid', 'wali')";
+                }
+
+                if ($kondisiRoleWali !== []) {
+                    $sqlUsersWali .= 'WHERE ' . implode(' OR ', $kondisiRoleWali) . ' ORDER BY u.`id` DESC';
+                    $stmtWali = $pdo->query($sqlUsersWali);
+                    if ($stmtWali) {
+                        foreach ($stmtWali->fetchAll(PDO::FETCH_ASSOC) as $uRow) {
+                            $uid = (int) ($uRow['id'] ?? 0);
+                            $key = $uid > 0 ? 'uid_' . $uid : 'usr_' . (string) ($uRow['username'] ?? '');
+                            $waliByKey[$key] = [
+                                'id'           => $uid,
+                                'username'     => (string) ($uRow['username'] ?? '-'),
+                                'nama_lengkap' => (string) ($uRow['nama_lengkap'] ?? '-'),
+                                'status_akun'  => (string) ($uRow['status_akun'] ?? 'aktif'),
+                            ];
+                        }
+                    }
                 }
             }
+
+            if ($hasWaliMurid) {
+                $kolNamaWm = in_array('nama_wali', $kolomWali, true) ? "wm.`nama_wali`" : "''";
+                $kolHpWm   = in_array('no_hp', $kolomWali, true) ? "wm.`no_hp`" : "''";
+                $kolUidWm  = in_array('user_id', $kolomWali, true) ? "wm.`user_id`" : "0";
+
+                if ($hasUsers) {
+                    $sqlWm = "SELECT
+                                wm.`id` AS `wali_id`,
+                                {$kolUidWm} AS `user_id`,
+                                {$kolNamaWm} AS `nama_wali`,
+                                {$kolHpWm} AS `no_hp`,
+                                u.`id` AS `u_id`,
+                                u.`username`,
+                                u.`nama_lengkap`
+                              FROM `wali_murid` wm
+                              LEFT JOIN `users` u ON u.`id` = wm.`user_id`
+                              ORDER BY wm.`id` DESC";
+                } else {
+                    $sqlWm = "SELECT
+                                wm.`id` AS `wali_id`,
+                                {$kolUidWm} AS `user_id`,
+                                {$kolNamaWm} AS `nama_wali`,
+                                {$kolHpWm} AS `no_hp`,
+                                0 AS `u_id`,
+                                '' AS `username`,
+                                '' AS `nama_lengkap`
+                              FROM `wali_murid` wm
+                              ORDER BY wm.`id` DESC";
+                }
+
+                $stmtWm = $pdo->query($sqlWm);
+                if ($stmtWm) {
+                    foreach ($stmtWm->fetchAll(PDO::FETCH_ASSOC) as $wRow) {
+                        $uid      = (int) ($wRow['u_id'] ?? ($wRow['user_id'] ?? 0));
+                        $wid      = (int) ($wRow['wali_id'] ?? 0);
+                        $username = trim((string) ($wRow['username'] ?? ''));
+                        if ($username === '') {
+                            $username = trim((string) ($wRow['no_hp'] ?? ''));
+                        }
+                        if ($username === '') {
+                            $username = '-';
+                        }
+
+                        $nama = trim((string) ($wRow['nama_wali'] ?? ''));
+                        if ($nama === '') {
+                            $nama = trim((string) ($wRow['nama_lengkap'] ?? '-'));
+                        }
+
+                        $key = $uid > 0 ? 'uid_' . $uid : 'wid_' . $wid;
+                        if (!isset($waliByKey[$key])) {
+                            $waliByKey[$key] = [
+                                'id'           => $uid > 0 ? $uid : $wid,
+                                'username'     => $username,
+                                'nama_lengkap' => $nama,
+                                'status_akun'  => 'aktif',
+                            ];
+                        } else {
+                            if (($waliByKey[$key]['nama_lengkap'] === '' || $waliByKey[$key]['nama_lengkap'] === '-') && $nama !== '') {
+                                $waliByKey[$key]['nama_lengkap'] = $nama;
+                            }
+                            if (($waliByKey[$key]['username'] === '' || $waliByKey[$key]['username'] === '-') && $username !== '-') {
+                                $waliByKey[$key]['username'] = $username;
+                            }
+                        }
+                    }
+                }
+            }
+
+            $daftarAkunWaliMurid = array_values($waliByKey);
         }
     } catch (Throwable $e) {
-        // Biarkan array kosong jika struktur tabel berbeda
+        echo '<div class="alert alert-danger small rounded-3">Error memuat data akun: '
+            . $escape($e->getMessage())
+            . '</div>';
     }
 }
 
