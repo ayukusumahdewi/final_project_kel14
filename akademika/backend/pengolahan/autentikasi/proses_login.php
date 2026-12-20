@@ -6,106 +6,147 @@ require_once __DIR__ . '/../bantuan/token_keamanan.php';
 require_once __DIR__ . '/../bantuan/validasi.php';
 require_once __DIR__ . '/../bantuan/functions.php';
 require_once __DIR__ . '/../konfigurasi/Database.php';
+require_once __DIR__ . '/../kelas/User.php';
 require_once __DIR__ . '/../kelas/LogAktivitas.php';
 
 mulaiSessionAman();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    redirectKe('../../../index.php?halaman=guru');
+    redirectKe('../../../login.php');
 }
 
 $token = $_POST['token_keamanan_form'] ?? null;
 if (!validasiTokenKeamanan(is_string($token) ? $token : null)) {
-    setFlashPesan('danger', 'Token keamanan form tidak valid.');
-    redirectKe('../../../index.php?halaman=guru');
+    setFlashPesan('danger', 'Token keamanan form tidak valid. Silakan muat ulang halaman login.');
+    redirectKe('../../../login.php');
 }
 
-$idGuru = isset($_POST['id']) ? (int) $_POST['id'] : 0;
-if ($idGuru <= 0) {
-    setFlashPesan('danger', 'Data guru tidak valid.');
-    redirectKe('../../../index.php?halaman=guru');
+$username = bersihkanTeks($_POST['username'] ?? $_POST['identifier'] ?? '');
+$password = (string) ($_POST['password'] ?? '');
+
+if (!wajibDiisi($username) || $password === '') {
+    setFlashPesan('danger', 'Username dan password wajib diisi.');
+    redirectKe('../../../login.php');
 }
 
-$db  = new Database();
-$pdo = $db->getKoneksi();
+$db        = new Database();
+$pdo       = $db->getKoneksi();
+$userModel = new User($pdo);
+$logModel  = new LogAktivitas($pdo);
 
-try {
-    $pdo->beginTransaction();
-
-    // 1. Ambil data guru (termasuk user_id atau nip jika ada)
-    $stmtGuru = $pdo->prepare('SELECT * FROM `guru` WHERE `id` = :id LIMIT 1');
-    $stmtGuru->execute([':id' => $idGuru]);
-    $guru = $stmtGuru->fetch(PDO::FETCH_ASSOC);
-
-    if (!$guru) {
-        $pdo->rollBack();
-        setFlashPesan('warning', 'Data guru tidak ditemukan.');
-        redirectKe('../../../index.php?halaman=guru');
-    }
-
-    $userId = isset($guru['user_id']) && $guru['user_id'] !== null ? (int) $guru['user_id'] : 0;
-    $nip    = trim((string) ($guru['nip'] ?? ''));
-
-    // Jika kolom user_id belum terisi di tabel guru, coba cocokkan dari username/NIP di tabel users
-    if ($userId <= 0 && $nip !== '') {
-        $stmtCariUser = $pdo->prepare('SELECT `id`, `username` FROM `users` WHERE `username` = :nip LIMIT 1');
-        $stmtCariUser->execute([':nip' => $nip]);
-        $rowUser = $stmtCariUser->fetch(PDO::FETCH_ASSOC);
-        if ($rowUser) {
-            $userId = (int) $rowUser['id'];
-        }
-    }
-
-    // 2. Hapus baris profil guru
-    $stmtHapusGuru = $pdo->prepare('DELETE FROM `guru` WHERE `id` = :id');
-    $stmtHapusGuru->execute([':id' => $idGuru]);
-
-    // 3. Hapus akun login terkait (kecuali akun utama admin id = 1)
-    if ($userId > 0 && $userId !== 1) {
-        // Jika ada tabel relasi peran (misal user_roles), hapus dulu agar tidak bentrok foreign key
-        $cekUserRoles = $pdo->query("SHOW TABLES LIKE 'user_roles'");
-        if ($cekUserRoles && $cekUserRoles->fetchColumn()) {
-            $stmtRole = $pdo->prepare('DELETE FROM `user_roles` WHERE `user_id` = :user_id');
-            $stmtRole->execute([':user_id' => $userId]);
-        }
-
-        // Pastikan user tersebut bukan admin sebelum menghapus akunnya
-        $stmtCekAdmin = $pdo->prepare(
-            "SELECT COUNT(*) FROM `user_roles` ur
-             JOIN `roles` r ON r.`id` = ur.`role_id`
-             WHERE ur.`user_id` = :user_id AND LOWER(r.`nama_role`) = 'admin'"
-        );
-        $cekTabelPeran = $pdo->query("SHOW TABLES LIKE 'roles'");
-        $isAdmin = false;
-        if ($cekUserRoles && $cekUserRoles->fetchColumn() && $cekTabelPeran && $cekTabelPeran->fetchColumn()) {
-            $stmtCekAdmin->execute([':user_id' => $userId]);
-            $isAdmin = (int) $stmtCekAdmin->fetchColumn() > 0;
-        }
-
-        if (!$isAdmin) {
-            $stmtHapusUser = $pdo->prepare('DELETE FROM `users` WHERE `id` = :id');
-            $stmtHapusUser->execute([':id' => $userId]);
-        }
-    }
-
-    $pdo->commit();
-
-    $logModel = new LogAktivitas($pdo);
+$user = $userModel->verifikasiLogin($username, $password);
+if ($user === null) {
     $logModel->catat(
-        isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null,
-        (string) ($_SESSION['nama_lengkap'] ?? 'Admin'),
-        (string) ($_SESSION['role_aktif'] ?? 'admin'),
-        'HAPUS_GURU',
-        'Menghapus data guru ID ' . $idGuru . ($userId > 0 ? ' beserta akun user ID ' . $userId : ''),
-        $nip !== '' ? $nip : (string) $idGuru
+        null,
+        $username,
+        'tamu',
+        'LOGIN_GAGAL',
+        'Percobaan login gagal untuk username: ' . $username,
+        $username
     );
-
-    setFlashPesan('success', 'Data guru dan akun terkait berhasil dihapus.');
-} catch (Throwable $e) {
-    if ($pdo->inTransaction()) {
-        $pdo->rollBack();
-    }
-    setFlashPesan('danger', 'Gagal menghapus data guru: ' . $e->getMessage());
+    setFlashPesan('danger', 'Username atau password salah, atau akun belum aktif.');
+    redirectKe('../../../login.php');
 }
 
-redirectKe('../../../index.php?halaman=guru');
+$statusAkun = strtolower((string) ($user['status_akun'] ?? 'aktif'));
+if ($statusAkun === 'menunggu') {
+    $logModel->catat(
+        isset($user['id']) ? (int) $user['id'] : null,
+        (string) ($user['nama_lengkap'] ?? $username),
+        'tamu',
+        'LOGIN_MENUNGGU_ACC',
+        'Percobaan login akun menunggu ACC admin: ' . $username,
+        $username
+    );
+    setFlashPesan('warning', 'Akun Anda masih menunggu persetujuan (ACC) dari admin.');
+    redirectKe('../../../login.php');
+}
+
+if ($statusAkun === 'ditolak') {
+    $logModel->catat(
+        isset($user['id']) ? (int) $user['id'] : null,
+        (string) ($user['nama_lengkap'] ?? $username),
+        'tamu',
+        'LOGIN_DITOLAK',
+        'Percobaan login akun yang ditolak: ' . $username,
+        $username
+    );
+    setFlashPesan('danger', 'Pengajuan akun Anda telah ditolak oleh admin.');
+    redirectKe('../../../login.php');
+}
+
+$userId           = (int) $user['id'];
+$daftarRole       = $userModel->ambilDaftarRole($userId);
+$namaRoleDimiliki = array_values(array_unique(array_filter(array_map(
+    static fn(array $r): string => strtolower(trim((string) ($r['nama_role'] ?? ''))),
+    $daftarRole
+))));
+
+// Jika tabel role kosong namun username adalah admin atau user_id === 1, fallback ke admin
+if ($namaRoleDimiliki === [] && (strtolower($username) === 'admin' || strtolower((string) ($user['username'] ?? '')) === 'admin' || $userId === 1)) {
+    $namaRoleDimiliki = ['admin'];
+}
+
+$pilihanRole = strtolower(bersihkanTeks($_POST['role_pilihan'] ?? $_POST['login_sebagai'] ?? ''));
+$jalurLogin  = strtolower(bersihkanTeks($_POST['jalur_login'] ?? ''));
+
+$roleTerpilih = null;
+
+if ($jalurLogin === 'wali_murid' || $pilihanRole === 'wali_murid') {
+    if (!in_array('wali_murid', $namaRoleDimiliki, true)) {
+        setFlashPesan('danger', 'Akun ini tidak terdaftar sebagai Wali Murid.');
+        redirectKe('../../../login.php');
+    }
+    $roleTerpilih = 'wali_murid';
+} elseif ($pilihanRole === 'admin') {
+    if (!in_array('admin', $namaRoleDimiliki, true)) {
+        setFlashPesan('danger', 'Akun ini tidak memiliki akses sebagai Admin.');
+        redirectKe('../../../login.php');
+    }
+    $roleTerpilih = 'admin';
+} elseif ($pilihanRole === 'kepala_sekolah') {
+    if (!in_array('kepala_sekolah', $namaRoleDimiliki, true)) {
+        setFlashPesan('danger', 'Akun ini tidak memiliki akses sebagai Kepala Sekolah.');
+        redirectKe('../../../login.php');
+    }
+    $roleTerpilih = 'kepala_sekolah';
+} elseif ($pilihanRole === 'guru') {
+    if (in_array('guru', $namaRoleDimiliki, true)) {
+        $roleTerpilih = 'guru';
+    } elseif (in_array('kepala_sekolah', $namaRoleDimiliki, true)) {
+        $roleTerpilih = 'kepala_sekolah';
+    } else {
+        setFlashPesan('danger', 'Akun ini tidak memiliki akses sebagai Guru.');
+        redirectKe('../../../login.php');
+    }
+} else {
+    // Jika pilihan peran belum dikirim dari form, gunakan peran pertama yang dimiliki akun
+    $roleTerpilih = $namaRoleDimiliki[0] ?? null;
+}
+
+if (!is_string($roleTerpilih) || $roleTerpilih === '') {
+    setFlashPesan('danger', 'Peran aktif akun tidak ditemukan.');
+    redirectKe('../../../login.php');
+}
+
+session_regenerate_id(true);
+
+$_SESSION['user_id']       = $userId;
+$_SESSION['username']      = (string) $user['username'];
+$_SESSION['nama_lengkap']  = (string) $user['nama_lengkap'];
+$_SESSION['daftar_role']   = $namaRoleDimiliki;
+$_SESSION['role_aktif']    = $roleTerpilih;
+$_SESSION['last_activity'] = time();
+
+$userModel->perbaruiTerakhirLogin($userId);
+$logModel->catat(
+    $userId,
+    (string) $user['nama_lengkap'],
+    $roleTerpilih,
+    'LOGIN',
+    'Pengguna berhasil login dengan peran aktif: ' . $roleTerpilih,
+    (string) $user['username']
+);
+
+setFlashPesan('success', 'Selamat datang kembali, ' . (string) $user['nama_lengkap'] . '!');
+redirectKe('../../../index.php');
