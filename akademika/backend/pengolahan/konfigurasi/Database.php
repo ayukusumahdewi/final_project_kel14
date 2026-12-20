@@ -13,15 +13,15 @@ class Database
 
     public function __construct(
         string $host = 'localhost',
-        string $dbName = 'db_akademika',
+        string $dbName = 'akademika',
         string $username = 'root',
-        string $password = 'Aku00',
+        string $password = '',
         string $charset = 'utf8mb4'
     ) {
-        $this->host     = $host;
-        $this->dbName   = $dbName;
-        $this->username = $username;
-        $this->password = $password;
+        $this->host     = (string) ($_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: $host);
+        $this->dbName   = (string) ($_ENV['DB_NAME'] ?? getenv('DB_NAME') ?: $dbName);
+        $this->username = (string) ($_ENV['DB_USER'] ?? getenv('DB_USER') ?: $username);
+        $this->password = (string) ($_ENV['DB_PASS'] ?? getenv('DB_PASS') ?: $password);
         $this->charset  = $charset;
     }
 
