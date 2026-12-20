@@ -126,12 +126,12 @@ $menuAdmin = [
 ];
 
 $menuGuru = [
-    ['halaman' => 'beranda',        'label' => 'Beranda',               'ikon' => 'bi-house-door'],
-    ['halaman' => 'siswa',          'label' => 'Data Siswa',            'ikon' => 'bi-people'],
-    ['halaman' => 'kelas',          'label' => 'Data Wali Kelas',       'ikon' => 'bi-building'],
-    ['halaman' => 'mata_pelajaran', 'label' => 'Mata Pelajaran',        'ikon' => 'bi-journal-bookmark'],
-    ['halaman' => 'bobot_kkm',      'label' => 'Bobot, KKM & Predikat', 'ikon' => 'bi-sliders'],
-    ['halaman' => 'biodata_guru',   'label' => 'Biodata Guru',          'ikon' => 'bi-person-vcard'],
+    ['halaman' => 'beranda',        'label' => 'Beranda',              'ikon' => 'bi-house-door'],
+    ['halaman' => 'biodata',        'label' => 'Biodata Guru',         'ikon' => 'bi-person-vcard'],
+    ['halaman' => 'kelas',          'label' => 'Data Wali Kelas',      'ikon' => 'bi-building'],
+    ['halaman' => 'mata_pelajaran', 'label' => 'Mata Pelajaran',       'ikon' => 'bi-book-half'],
+    ['halaman' => 'input_nilai',    'label' => 'Siswa & Input Nilai',  'ikon' => 'bi-pencil-square'],
+    ['halaman' => 'bobot_kkm',      'label' => 'Bobot, KKM & Predikat','ikon' => 'bi-sliders'],
 ];
 
 $menuWaliMurid = [
@@ -156,6 +156,7 @@ $ruteAdmin = [
     'siswa'            => __DIR__ . '/frontend/halaman/admin/siswa/index.php',
     'siswa_kelas'      => __DIR__ . '/frontend/halaman/admin/siswa/per_kelas.php',
     'guru'             => __DIR__ . '/frontend/halaman/admin/guru/index.php',
+    'daftar_guru'      => __DIR__ . '/frontend/halaman/admin/guru/daftar.php',
     'guru_kelas'       => __DIR__ . '/frontend/halaman/admin/guru/per_kelas.php',
     'wali_murid'       => __DIR__ . '/frontend/halaman/admin/wali_murid/index.php',
     'wali_murid_kelas' => __DIR__ . '/frontend/halaman/admin/wali_murid/per_kelas.php',
@@ -168,12 +169,11 @@ $ruteAdmin = [
 
 $ruteGuru = [
     'beranda'        => __DIR__ . '/frontend/halaman/beranda.php',
-    'dashboard'      => __DIR__ . '/frontend/halaman/beranda.php',
-    'siswa'          => __DIR__ . '/frontend/halaman/guru/siswa/index.php',
+    'biodata'        => __DIR__ . '/frontend/halaman/guru/biodata.php',
     'kelas'          => __DIR__ . '/frontend/halaman/guru/kelas/index.php',
     'mata_pelajaran' => __DIR__ . '/frontend/halaman/guru/mata_pelajaran/index.php',
+    'input_nilai'    => __DIR__ . '/frontend/halaman/guru/input_nilai.php',
     'bobot_kkm'      => __DIR__ . '/frontend/halaman/guru/bobot_kkm/index.php',
-    'biodata_guru'   => __DIR__ . '/frontend/halaman/guru/biodata_guru.php',
     'ganti_password' => __DIR__ . '/frontend/halaman/ganti_password.php',
 ];
 
