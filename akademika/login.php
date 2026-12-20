@@ -21,13 +21,46 @@ $errorLogin = isset($_SESSION['error_login']) && is_string($_SESSION['error_logi
 unset($_SESSION['error_login']);
 
 $opsiPeran = [
-    'admin'          => ['label' => 'Admin', 'ikon' => 'bi-shield-lock', 'placeholder_id' => 'Masukkan username atau NIP Admin', 'label_id' => 'Username / NIP Admin'],
-    'guru'           => ['label' => 'Guru', 'ikon' => 'bi-person-workspace', 'placeholder_id' => 'Masukkan NIP atau username Guru', 'label_id' => 'NIP / Username Guru'],
-    'wali_murid'     => ['label' => 'Wali Murid', 'ikon' => 'bi-person-hearts', 'placeholder_id' => 'Masukkan NIS / username Wali Murid', 'label_id' => 'NIS / Username Wali Murid'],
-    'kepala_sekolah' => ['label' => 'Kepala Sekolah', 'ikon' => 'bi-award', 'placeholder_id' => 'Masukkan NIP atau username Kepala Sekolah', 'label_id' => 'NIP / Username Kepala Sekolah'],
+    'admin' => [
+        'label'          => 'Admin',
+        'ikon'           => 'bi-shield-lock',
+        'jalur_login'    => 'admin_guru',
+        'login_sebagai'  => 'admin',
+        'label_id'       => 'Username / NIP Admin',
+        'placeholder_id' => 'Masukkan username atau NIP Admin',
+    ],
+    'guru' => [
+        'label'          => 'Guru',
+        'ikon'           => 'bi-person-workspace',
+        'jalur_login'    => 'admin_guru',
+        'login_sebagai'  => 'guru',
+        'label_id'       => 'NIP / Username Guru',
+        'placeholder_id' => 'Masukkan NIP atau username Guru',
+    ],
+    'wali_murid' => [
+        'label'          => 'Wali Murid',
+        'ikon'           => 'bi-person-hearts',
+        'jalur_login'    => 'wali_murid',
+        'login_sebagai'  => 'wali_murid',
+        'label_id'       => 'NIS / Username Wali Murid',
+        'placeholder_id' => 'Masukkan NIS / username Wali Murid',
+    ],
+    'kepala_sekolah' => [
+        'label'          => 'Kepala Sekolah',
+        'ikon'           => 'bi-award',
+        'jalur_login'    => 'admin_guru',
+        'login_sebagai'  => 'guru',
+        'label_id'       => 'NIP / Username Kepala Sekolah',
+        'placeholder_id' => 'Masukkan NIP atau username Kepala Sekolah',
+    ],
 ];
 
-$peranDipilih = isset($_POST['role'], $opsiPeran[$_POST['role']]) ? (string) $_POST['role'] : 'admin';
+$peranDipilih = isset($_POST['role_pilihan'], $opsiPeran[$_POST['role_pilihan']])
+    ? (string) $_POST['role_pilihan']
+    : 'admin';
+
+$jalurAwal = $opsiPeran[$peranDipilih]['jalur_login'];
+$kelompokAwal = $opsiPeran[$peranDipilih]['login_sebagai'];
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -150,6 +183,9 @@ $peranDipilih = isset($_POST['role'], $opsiPeran[$_POST['role']]) ? (string) $_P
               <?= inputTokenKeamanan(); ?>
             <?php endif; ?>
 
+            <input type="hidden" id="jalurLogin" name="jalur_login" value="<?= $escape($jalurAwal); ?>">
+            <input type="hidden" id="loginSebagai" name="login_sebagai" value="<?= $escape($kelompokAwal); ?>">
+
             <div>
               <label class="form-label small fw-semibold text-tosca-dark mb-2">Login Sebagai</label>
               <div class="row g-2">
@@ -159,9 +195,11 @@ $peranDipilih = isset($_POST['role'], $opsiPeran[$_POST['role']]) ? (string) $_P
                     <input
                       type="radio"
                       class="btn-check role-pill-input"
-                      name="role"
+                      name="role_pilihan"
                       id="<?= $escape($inputId); ?>"
                       value="<?= $escape($keyRole); ?>"
+                      data-jalur="<?= $escape($infoRole['jalur_login']); ?>"
+                      data-kelompok="<?= $escape($infoRole['login_sebagai']); ?>"
                       data-label-id="<?= $escape($infoRole['label_id']); ?>"
                       data-placeholder-id="<?= $escape($infoRole['placeholder_id']); ?>"
                       <?= $peranDipilih === $keyRole ? 'checked' : ''; ?>
@@ -176,7 +214,7 @@ $peranDipilih = isset($_POST['role'], $opsiPeran[$_POST['role']]) ? (string) $_P
             </div>
 
             <div>
-              <label id="labelIdentifier" for="identifier" class="form-label small fw-semibold text-tosca-dark">
+              <label id="labelIdentifier" for="username" class="form-label small fw-semibold text-tosca-dark">
                 <?= $escape($opsiPeran[$peranDipilih]['label_id']); ?>
               </label>
               <div class="input-group">
@@ -185,8 +223,8 @@ $peranDipilih = isset($_POST['role'], $opsiPeran[$_POST['role']]) ? (string) $_P
                 </span>
                 <input
                   type="text"
-                  id="identifier"
-                  name="identifier"
+                  id="username"
+                  name="username"
                   class="form-control"
                   placeholder="<?= $escape($opsiPeran[$peranDipilih]['placeholder_id']); ?>"
                   required
@@ -226,15 +264,22 @@ $peranDipilih = isset($_POST['role'], $opsiPeran[$_POST['role']]) ? (string) $_P
   <script>
     document.addEventListener('DOMContentLoaded', function () {
       const radios = document.querySelectorAll('.role-pill-input');
+      const jalurInput = document.getElementById('jalurLogin');
+      const kelompokInput = document.getElementById('loginSebagai');
       const labelId = document.getElementById('labelIdentifier');
-      const inputId = document.getElementById('identifier');
+      const inputId = document.getElementById('username');
 
       const sinkronPeran = (radio) => {
-        if (!radio || !labelId || !inputId) return;
+        if (!radio) return;
+        const jalur = radio.getAttribute('data-jalur');
+        const kelompok = radio.getAttribute('data-kelompok');
         const teksLabel = radio.getAttribute('data-label-id');
         const teksPlaceholder = radio.getAttribute('data-placeholder-id');
-        if (teksLabel) labelId.textContent = teksLabel;
-        if (teksPlaceholder) inputId.placeholder = teksPlaceholder;
+
+        if (jalurInput && jalur) jalurInput.value = jalur;
+        if (kelompokInput && kelompok) kelompokInput.value = kelompok;
+        if (labelId && teksLabel) labelId.textContent = teksLabel;
+        if (inputId && teksPlaceholder) inputId.placeholder = teksPlaceholder;
       };
 
       radios.forEach((radio) => {
