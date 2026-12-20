@@ -58,7 +58,7 @@ $renderIsiSidebar = static function () use ($roleAktif, $halamanAktif, $punyaAks
           </li>
           <li class="nav-item">
             <a class="nav-link <?= $halamanAktif === 'kelas' ? 'active' : ''; ?>" href="index.php?halaman=kelas">
-              <i class="bi bi-building me-2"></i> Data Kelas
+              <i class="bi bi-building me-2"></i> Data Wali Kelas
             </a>
           </li>
           <li class="nav-item">
