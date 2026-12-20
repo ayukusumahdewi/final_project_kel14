@@ -57,9 +57,11 @@ $halamanDiizinkan = [
     'akun_pengguna',
     'akun_guru',
     'akun_wali_murid',
+    'akun_kepala_sekolah',
     'siswa',
     'guru',
     'wali_murid',
+    'kepala_sekolah',
     'kelas',
     'mata_pelajaran',
     'penugasan',
@@ -105,7 +107,9 @@ $username     = trim((string) ($_POST['username'] ?? ($_POST['nis'] ?? ($_POST['
 $passwordAwal = (string) ($_POST['password_awal'] ?? ($_POST['password'] ?? ''));
 $roleTujuan   = strtolower(trim((string) ($_POST['role_tujuan'] ?? ($_POST['role'] ?? ($_POST['peran'] ?? 'wali_murid')))));
 
-if (str_contains($roleTujuan, 'wali')) {
+if (str_contains($roleTujuan, 'kepala')) {
+    $roleTujuan = 'kepala_sekolah';
+} elseif (str_contains($roleTujuan, 'wali')) {
     $roleTujuan = 'wali_murid';
 } elseif (str_contains($roleTujuan, 'guru')) {
     $roleTujuan = 'guru';
@@ -129,8 +133,10 @@ if (strlen($passwordAwal) < 6) {
     exit;
 }
 
-if (!in_array($roleTujuan, ['guru', 'wali_murid'], true)) {
-    $roleTujuan = 'wali_murid';
+if (!in_array($roleTujuan, ['guru', 'wali_murid', 'kepala_sekolah'], true)) {
+    $setPesan('danger', 'Peran akun tidak valid.');
+    header('Location: ' . $redirectUrl);
+    exit;
 }
 
 $pdo = null;
@@ -257,12 +263,17 @@ try {
         $roleId = (int) ($stmtRole->fetchColumn() ?: 0);
 
         if ($roleId <= 0) {
+            $keteranganRole = match ($roleTujuan) {
+                'wali_murid'     => 'Akun Wali Murid',
+                'kepala_sekolah' => 'Akun Kepala Sekolah',
+                default          => 'Akun Guru',
+            };
             $stmtInsertRole = $pdo->prepare(
                 'INSERT INTO `roles` (`nama_role`, `keterangan`) VALUES (:nama_role, :keterangan)'
             );
             $stmtInsertRole->execute([
                 ':nama_role'  => $roleTujuan,
-                ':keterangan' => $roleTujuan === 'wali_murid' ? 'Akun Wali Murid' : 'Akun Guru',
+                ':keterangan' => $keteranganRole,
             ]);
             $roleId = (int) $pdo->lastInsertId();
         }
@@ -300,7 +311,7 @@ try {
                 $pdo->prepare("UPDATE `wali_murid` SET `{$namaKolomWm}` = :nama WHERE `id` = :id")
                     ->execute([':nama' => $namaLengkap, ':id' => $wmId]);
             } elseif ($namaKolomWm !== null) {
-                $colsWm = ['user_id', $namaKolomWm];
+                $colsWm   = ['user_id', $namaKolomWm];
                 $paramsWm = [':uid', ':nama'];
                 $valsWm   = [':uid' => $userId, ':nama' => $namaLengkap];
 
@@ -322,7 +333,11 @@ try {
 
     $pdo->commit();
 
-    $labelPeran = $roleTujuan === 'wali_murid' ? 'Wali Murid' : 'Guru';
+    $labelPeran = match ($roleTujuan) {
+        'wali_murid'     => 'Wali Murid',
+        'kepala_sekolah' => 'Kepala Sekolah',
+        default          => 'Guru',
+    };
     $setPesan('success', "Akun {$labelPeran} dengan username/ID \"{$username}\" berhasil disimpan.");
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) {
