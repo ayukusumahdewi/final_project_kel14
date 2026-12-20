@@ -19,7 +19,7 @@ $adaTabel = static function (?PDO $dbConn, string $tabel): bool {
     try {
         $stmt = $dbConn->query('SHOW TABLES LIKE ' . $dbConn->quote($tabel));
         return (bool) ($stmt && $stmt->fetchColumn());
-    } catch (Throwable $e) {
+    } catch (Throwable) {
         return false;
     }
 };
@@ -38,26 +38,14 @@ $ambilKolom = static function (?PDO $dbConn, string $tabel): array {
                 }
             }
         }
-    } catch (Throwable $e) {
+    } catch (Throwable) {
         return [];
     }
     return $kolom;
 };
 
-$pdoKoneksi    = (isset($pdo) && $pdo instanceof PDO) ? $pdo : null;
-$filterKelas   = isset($_GET['kelas_id']) && is_string($_GET['kelas_id']) ? trim($_GET['kelas_id']) : '';
-$filterAbjad   = isset($_GET['abjad']) && is_string($_GET['abjad']) ? strtoupper(trim($_GET['abjad'])) : '';
-$modeKelompok  = isset($_GET['kelompok']) && in_array($_GET['kelompok'], ['kelas', 'abjad', 'semua'], true)
-    ? (string) $_GET['kelompok']
-    : 'kelas';
-$kataKunci     = isset($_GET['cari']) && is_string($_GET['cari']) ? trim($_GET['cari']) : '';
-
-if ($filterAbjad !== '' && !preg_match('/^[A-Z]$/', $filterAbjad)) {
-    $filterAbjad = '';
-}
-
+$pdoKoneksi  = (isset($pdo) && $pdo instanceof PDO) ? $pdo : null;
 $daftarKelas = [];
-$daftarSiswa = [];
 $pesanError  = null;
 
 if ($pdoKoneksi instanceof PDO) {
@@ -77,99 +65,13 @@ if ($pdoKoneksi instanceof PDO) {
             }
         }
 
-        $petaKelas = [];
-        foreach ($daftarKelas as $kls) {
-            $petaKelas[(string) ($kls['id'] ?? '')] = (string) ($kls['nama_kelas'] ?? '-');
-        }
-
-        if ($adaTabel($pdoKoneksi, 'siswa')) {
-            $kolomSiswa = $ambilKolom($pdoKoneksi, 'siswa');
-            $orderBy    = in_array('id', $kolomSiswa, true) ? 'ORDER BY `id` DESC' : '';
-            $stmtSiswa  = $pdoKoneksi->query("SELECT * FROM `siswa` {$orderBy}");
-            $rawSiswa   = $stmtSiswa ? ($stmtSiswa->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
-
-            foreach ($rawSiswa as $row) {
-                $nama = (string) ($row['nama_siswa'] ?? ($row['nama'] ?? ($row['nama_lengkap'] ?? '-')));
-                $nis  = (string) ($row['nis'] ?? '-');
-                $nisn = (string) ($row['nisn'] ?? '-');
-                $jk   = strtoupper((string) ($row['jenis_kelamin'] ?? ($row['jk'] ?? '-')));
-                $tgl  = (string) ($row['tanggal_lahir'] ?? ($row['tgl_lahir'] ?? '-'));
-                $kId  = (string) ($row['kelas_id'] ?? '');
-                $klsLabel = (string) ($row['nama_kelas'] ?? ($petaKelas[$kId] ?? ($kId !== '' && $kId !== '0' ? 'Kelas #' . $kId : 'Belum Ada Kelas')));
-
-                $hurufPertama = '#';
-                $namaTrim = trim($nama);
-                if ($namaTrim !== '') {
-                    $charPertama = function_exists('mb_substr') ? mb_substr($namaTrim, 0, 1) : substr($namaTrim, 0, 1);
-                    $charUpper   = function_exists('mb_strtoupper') ? mb_strtoupper($charPertama) : strtoupper($charPertama);
-                    if (preg_match('/^[A-Z]$/', $charUpper)) {
-                        $hurufPertama = $charUpper;
-                    }
-                }
-
-                $daftarSiswa[] = [
-                    'id'            => (string) ($row['id'] ?? ''),
-                    'nis'           => $nis,
-                    'nisn'          => $nisn,
-                    'nama_siswa'    => $nama,
-                    'jenis_kelamin' => $jk,
-                    'tanggal_lahir' => $tgl,
-                    'kelas_id'      => $kId,
-                    'nama_kelas'    => $klsLabel,
-                    'abjad'         => $hurufPertama,
-                ];
-            }
-        } else {
-            $pesanError = 'Tabel siswa belum ditemukan di database.';
-        }
+        usort($daftarKelas, static fn(array $a, array $b): int => strnatcasecmp(
+            (string) ($a['nama_kelas'] ?? ''),
+            (string) ($b['nama_kelas'] ?? '')
+        ));
     } catch (Throwable $e) {
         $pesanError = $e->getMessage();
     }
-}
-
-$siswaTersaring = array_values(array_filter(
-    $daftarSiswa,
-    static function (array $s) use ($filterKelas, $filterAbjad, $kataKunci): bool {
-        if ($filterKelas !== '') {
-            if ($filterKelas === 'tanpa_kelas') {
-                if ($s['kelas_id'] !== '' && $s['kelas_id'] !== '0') {
-                    return false;
-                }
-            } elseif ($s['kelas_id'] !== $filterKelas) {
-                return false;
-            }
-        }
-
-        if ($filterAbjad !== '' && $s['abjad'] !== $filterAbjad) {
-            return false;
-        }
-
-        if ($kataKunci !== '') {
-            $haystack = strtolower($s['nis'] . ' ' . $s['nisn'] . ' ' . $s['nama_siswa'] . ' ' . $s['nama_kelas']);
-            if (!str_contains($haystack, strtolower($kataKunci))) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-));
-
-$kelompokData = [];
-if ($modeKelompok === 'abjad') {
-    foreach ($siswaTersaring as $s) {
-        $grp = $s['abjad'] !== '' ? $s['abjad'] : '#';
-        $kelompokData['Abjad ' . $grp][] = $s;
-    }
-    ksort($kelompokData);
-} elseif ($modeKelompok === 'kelas') {
-    foreach ($siswaTersaring as $s) {
-        $grp = $s['nama_kelas'] !== '' ? $s['nama_kelas'] : 'Belum Ada Kelas';
-        $kelompokData[$grp][] = $s;
-    }
-    ksort($kelompokData);
-} else {
-    $kelompokData['Semua Siswa'] = $siswaTersaring;
 }
 
 $tokenCsrf = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
@@ -178,7 +80,7 @@ $tokenCsrf = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
 <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2 ak-reveal">
   <div>
     <h1 class="h4 fw-bold text-tosca-dark mb-1">Data Siswa</h1>
-    <p class="text-muted small mb-0">Kelola data siswa, pembagian per kelas atau abjad (A-Z), serta pembuatan otomatis akun wali murid (NIS + DDMMYYYY).</p>
+    <p class="text-muted small mb-0">Tambah data siswa baru dan buka halaman data siswa per kelas (1–6).</p>
   </div>
   <a href="index.php?halaman=beranda" class="btn btn-outline-tosca btn-sm">
     <i class="bi bi-arrow-left me-1"></i> Kembali ke Beranda
@@ -188,11 +90,11 @@ $tokenCsrf = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
 <?php if ($pesanError !== null): ?>
   <div class="alert alert-warning rounded-3 ak-reveal" role="alert">
     <i class="bi bi-exclamation-triangle-fill me-2"></i>
-    Kendala memuat data siswa: <?= $escape($pesanError); ?>
+    Kendala memuat data kelas: <?= $escape($pesanError); ?>
   </div>
 <?php endif; ?>
 
-<!-- Form Tambah Siswa -->
+<!-- Form Tambah Data Siswa -->
 <div class="card akademika-card mb-4 ak-reveal">
   <div class="card-body p-4">
     <div class="mb-3 pb-2 border-bottom">
@@ -259,110 +161,40 @@ $tokenCsrf = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
   </div>
 </div>
 
-<!-- Filter Kelas, Abjad A-Z & Mode Pembagian -->
-<div class="card akademika-card mb-4 ak-reveal">
-  <div class="card-body p-3 p-md-4">
-    <form action="index.php" method="GET" class="row g-2 align-items-end mb-3">
-      <input type="hidden" name="halaman" value="siswa">
-      <?php if ($filterAbjad !== ''): ?>
-        <input type="hidden" name="abjad" value="<?= $escape($filterAbjad); ?>">
-      <?php endif; ?>
+<!-- Kotak Pilihan Data Siswa Per Kelas (1, 2, 3, 4, 5, 6) -->
+<div class="card akademika-card ak-reveal">
+  <div class="card-body p-4">
+    <div class="mb-3 pb-2 border-bottom">
+      <h2 class="h5 fw-bold text-tosca-dark mb-0">Data Siswa Per Kelas</h2>
+      <small class="text-muted">Klik salah satu kotak kelas untuk membuka halaman siswa kelas tersebut beserta rombel A, B, C</small>
+    </div>
 
-      <div class="col-12 col-md-4">
-        <label for="filterKelas" class="form-label small fw-semibold mb-1">Filter Kelas</label>
-        <select id="filterKelas" name="kelas_id" class="form-select">
-          <option value="">Semua Kelas</option>
-          <option value="tanpa_kelas" <?= $filterKelas === 'tanpa_kelas' ? 'selected' : ''; ?>>Belum Ada Kelas</option>
-          <?php foreach ($daftarKelas as $kls): ?>
-            <?php $kid = (string) ($kls['id'] ?? ''); ?>
-            <option value="<?= $escape($kid); ?>" <?= $filterKelas === $kid ? 'selected' : ''; ?>>
-              <?= $escape((string) ($kls['nama_kelas'] ?? '')); ?>
-            </option>
-          <?php endforeach; ?>
-        </select>
-      </div>
-
-      <div class="col-12 col-md-3">
-        <label for="modeKelompok" class="form-label small fw-semibold mb-1">Bagi Tampilan Per</label>
-        <select id="modeKelompok" name="kelompok" class="form-select">
-          <option value="kelas" <?= $modeKelompok === 'kelas' ? 'selected' : ''; ?>>Per Kelas</option>
-          <option value="abjad" <?= $modeKelompok === 'abjad' ? 'selected' : ''; ?>>Per Abjad (A - Z)</option>
-          <option value="semua" <?= $modeKelompok === 'semua' ? 'selected' : ''; ?>>Satu Tabel Semua</option>
-        </select>
-      </div>
-
-      <div class="col-12 col-md-3">
-        <label for="cariSiswa" class="form-label small fw-semibold mb-1">Cari NIS / Nama</label>
-        <input type="text" id="cariSiswa" name="cari" class="form-control" value="<?= $escape($kataKunci); ?>" placeholder="Ketik NIS atau nama...">
-      </div>
-
-      <div class="col-12 col-md-2 d-flex gap-2">
-        <button type="submit" class="btn btn-tosca w-100"><i class="bi bi-funnel me-1"></i> Terapkan</button>
-        <a href="index.php?halaman=siswa" class="btn btn-light border" title="Reset"><i class="bi bi-arrow-counterclockwise"></i></a>
-      </div>
-    </form>
-
-    <!-- Pilihan Cepat Abjad A - Z -->
-    <div class="d-flex flex-wrap align-items-center gap-1 pt-2 border-top">
-      <span class="small text-muted me-1">Abjad:</span>
-      <a href="index.php?halaman=siswa&amp;kelompok=<?= $escape($modeKelompok); ?>&amp;kelas_id=<?= $escape($filterKelas); ?>"
-         class="btn btn-sm <?= $filterAbjad === '' ? 'btn-tosca' : 'btn-outline-secondary'; ?>">Semua</a>
-      <?php foreach (range('A', 'Z') as $huruf): ?>
-        <a href="index.php?halaman=siswa&amp;kelompok=<?= $escape($modeKelompok); ?>&amp;kelas_id=<?= $escape($filterKelas); ?>&amp;abjad=<?= $huruf; ?>"
-           class="btn btn-sm <?= $filterAbjad === $huruf ? 'btn-tosca' : 'btn-light border'; ?>" style="min-width: 32px;">
-          <?= $huruf; ?>
-        </a>
+    <div class="row g-3">
+      <?php foreach (['1', '2', '3', '4', '5', '6'] as $tgkAngka): ?>
+        <div class="col-6 col-md-4 col-lg-2">
+          <a href="index.php?halaman=siswa_kelas&amp;tingkat=<?= $tgkAngka; ?>"
+             class="card akademika-card akademika-card-hover text-decoration-none h-100 border">
+            <div class="card-body p-3 text-center">
+              <div class="fw-bold text-tosca-dark fs-5 mb-1">Kelas <?= $tgkAngka; ?></div>
+              <div class="small text-muted">Rombel A – C</div>
+            </div>
+          </a>
+        </div>
       <?php endforeach; ?>
+
+      <div class="col-12 col-md-6">
+        <a href="index.php?halaman=siswa_kelas&amp;tingkat=tanpa_kelas"
+           class="btn btn-outline-secondary w-100 py-2">
+          <i class="bi bi-folder-x me-1"></i> Lihat Siswa Belum Ada Kelas
+        </a>
+      </div>
+
+      <div class="col-12 col-md-6">
+        <a href="index.php?halaman=siswa_kelas&amp;tingkat=semua"
+           class="btn btn-outline-tosca w-100 py-2">
+          <i class="bi bi-people me-1"></i> Lihat Semua Data Siswa
+        </a>
+      </div>
     </div>
   </div>
 </div>
-
-<!-- Daftar Siswa Terbagi -->
-<?php if ($siswaTersaring === []): ?>
-  <div class="card akademika-card ak-reveal">
-    <div class="card-body p-4 text-center text-muted">
-      <i class="bi bi-people fs-2 d-block mb-2"></i>
-      Belum ada data siswa yang cocok dengan filter saat ini (Total tersimpan di database: <?= count($daftarSiswa); ?>).
-    </div>
-  </div>
-<?php else: ?>
-  <?php foreach ($kelompokData as $judulKelompok => $anggotaKelompok): ?>
-    <div class="card akademika-card mb-4 ak-reveal">
-      <div class="card-body p-4">
-        <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
-          <h2 class="h6 fw-bold text-tosca-dark mb-0">
-            <i class="bi bi-collection me-2 text-tosca-primary"></i><?= $escape((string) $judulKelompok); ?>
-          </h2>
-          <span class="badge rounded-pill bg-tosca-gradient"><?= count($anggotaKelompok); ?> siswa</span>
-        </div>
-
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0">
-            <thead class="table-light">
-              <tr>
-                <th style="width: 55px;">No</th>
-                <th>NIS</th>
-                <th>Nama Siswa</th>
-                <th>Kelas</th>
-                <th>JK</th>
-                <th>Tgl Lahir</th>
-              </tr>
-            </thead>
-            <tbody>
-              <?php foreach ($anggotaKelompok as $idx => $s): ?>
-                <tr>
-                  <td><?= $idx + 1; ?></td>
-                  <td><span class="badge text-bg-light border text-tosca-primary"><?= $escape($s['nis']); ?></span></td>
-                  <td class="fw-semibold"><?= $escape($s['nama_siswa']); ?></td>
-                  <td><?= $escape($s['nama_kelas']); ?></td>
-                  <td><?= $escape($s['jenis_kelamin']); ?></td>
-                  <td><?= $escape($s['tanggal_lahir'] !== '' ? $s['tanggal_lahir'] : '-'); ?></td>
-                </tr>
-              <?php endforeach; ?>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  <?php endforeach; ?>
-<?php endif; ?>

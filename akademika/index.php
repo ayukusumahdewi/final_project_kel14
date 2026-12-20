@@ -89,6 +89,7 @@ $ruteAdmin = [
     'bobot_kkm'        => __DIR__ . '/frontend/halaman/admin/bobot_kkm/index.php',
     'laporan'          => __DIR__ . '/frontend/halaman/admin/laporan/index.php',
     'ganti_password'   => __DIR__ . '/frontend/halaman/ganti_password.php',
+    'siswa_kelas' => __DIR__ . '/frontend/halaman/admin/siswa/per_kelas.php',
 ];
 
 $ruteUmum = [
