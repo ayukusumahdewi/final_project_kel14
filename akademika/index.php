@@ -39,9 +39,11 @@ $escape = static function (string $teks): string {
     return function_exists('escapeHtml') ? escapeHtml($teks) : htmlspecialchars($teks, ENT_QUOTES, 'UTF-8');
 };
 
-$teksSambutanNavbar = $roleAktif === 'admin'
-    ? '👋 Selamat datang Admin !'
-    : '👋 Selamat datang !';
+$teksSambutanNavbar = match ($roleAktif) {
+    'admin' => '👋 Selamat datang Admin !',
+    'guru'  => '👋 Selamat datang Guru !',
+    default => '👋 Selamat datang !',
+};
 
 $jumlahMenungguAcc = 0;
 if ($pdo instanceof PDO && $roleAktif === 'admin') {
@@ -78,6 +80,21 @@ $menuAdmin = [
     ['halaman' => 'bobot_kkm',        'label' => 'Bobot, KKM & Predikat',       'ikon' => 'bi-sliders'],
 ];
 
+$menuGuru = [
+    ['halaman' => 'beranda',        'label' => 'Beranda',               'ikon' => 'bi-house-door'],
+    ['halaman' => 'siswa',          'label' => 'Data Siswa',            'ikon' => 'bi-people'],
+    ['halaman' => 'kelas',          'label' => 'Data Wali Kelas',       'ikon' => 'bi-building'],
+    ['halaman' => 'mata_pelajaran', 'label' => 'Mata Pelajaran',        'ikon' => 'bi-journal-bookmark'],
+    ['halaman' => 'bobot_kkm',      'label' => 'Bobot, KKM & Predikat', 'ikon' => 'bi-sliders'],
+    ['halaman' => 'biodata_guru',   'label' => 'Biodata Guru',          'ikon' => 'bi-person-vcard'],
+];
+
+$daftarMenuSidebar = match ($roleAktif) {
+    'admin' => $menuAdmin,
+    'guru'  => $menuGuru,
+    default => [],
+};
+
 $ruteAdmin = [
     'beranda'          => __DIR__ . '/frontend/halaman/beranda.php',
     'persetujuan_akun' => __DIR__ . '/frontend/halaman/admin/persetujuan/persetujuan_akun.php',
@@ -96,6 +113,17 @@ $ruteAdmin = [
     'ganti_password'   => __DIR__ . '/frontend/halaman/ganti_password.php',
 ];
 
+$ruteGuru = [
+    'beranda'        => __DIR__ . '/frontend/halaman/beranda.php',
+    'dashboard'      => __DIR__ . '/frontend/halaman/beranda.php',
+    'siswa'          => __DIR__ . '/frontend/halaman/guru/siswa/index.php',
+    'kelas'          => __DIR__ . '/frontend/halaman/guru/kelas/index.php',
+    'mata_pelajaran' => __DIR__ . '/frontend/halaman/guru/mata_pelajaran/index.php',
+    'bobot_kkm'      => __DIR__ . '/frontend/halaman/guru/bobot_kkm/index.php',
+    'biodata_guru'   => __DIR__ . '/frontend/halaman/guru/biodata_guru.php',
+    'ganti_password' => __DIR__ . '/frontend/halaman/ganti_password.php',
+];
+
 $ruteUmum = [
     'beranda'        => __DIR__ . '/frontend/halaman/beranda.php',
     'ganti_password' => __DIR__ . '/frontend/halaman/ganti_password.php',
@@ -112,21 +140,36 @@ $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link href="frontend/aset/css/akademika.css" rel="stylesheet">
+  <style>
+    #sidebarUtama {
+      width: 260px;
+      min-height: 100vh;
+      transition: width 0.2s ease, opacity 0.2s ease;
+    }
+    body.sidebar-tertutup #sidebarUtama {
+      width: 0;
+      min-width: 0;
+      padding-left: 0 !important;
+      padding-right: 0 !important;
+      overflow: hidden;
+      opacity: 0;
+    }
+  </style>
 </head>
 <body class="akademika-body min-vh-100 d-flex">
 
-  <?php if ($roleAktif === 'admin'): ?>
-    <aside class="akademika-sidebar d-none d-lg-flex flex-column p-3" style="width: 260px; min-height: 100vh;">
-      <a href="index.php?halaman=beranda" class="d-flex align-items-center gap-2 text-white text-decoration-none fw-bold fs-5 px-2 py-2 mb-3">
+  <?php if ($daftarMenuSidebar !== []): ?>
+    <aside id="sidebarUtama" class="akademika-sidebar d-flex flex-column p-3 flex-shrink-0">
+      <a href="index.php?halaman=beranda" class="d-flex align-items-center gap-2 text-white text-decoration-none fw-bold fs-5 px-2 py-2 mb-3 text-nowrap">
         <i class="bi bi-mortarboard-fill"></i>
         <span>AKADEMIKA</span>
       </a>
 
       <ul class="nav nav-pills flex-column gap-1">
-        <?php foreach ($menuAdmin as $item): ?>
+        <?php foreach ($daftarMenuSidebar as $item): ?>
           <?php $aktif = $halaman === $item['halaman']; ?>
           <li class="nav-item">
-            <a class="nav-link d-flex align-items-center justify-content-between <?= $aktif ? 'active fw-semibold' : ''; ?>" href="index.php?halaman=<?= $escape($item['halaman']); ?>">
+            <a class="nav-link d-flex align-items-center justify-content-between text-nowrap <?= $aktif ? 'active fw-semibold' : ''; ?>" href="index.php?halaman=<?= $escape($item['halaman']); ?>">
               <span>
                 <i class="bi <?= $escape($item['ikon']); ?> me-2"></i>
                 <?= $escape($item['label']); ?>
@@ -139,47 +182,24 @@ $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
         <?php endforeach; ?>
       </ul>
     </aside>
-
-    <div class="offcanvas offcanvas-start akademika-sidebar d-lg-none" tabindex="-1" id="sidebarOffcanvas" aria-labelledby="sidebarOffcanvasLabel">
-      <div class="offcanvas-header">
-        <h5 class="offcanvas-title fw-bold" id="sidebarOffcanvasLabel">
-          <i class="bi bi-mortarboard-fill me-2"></i>AKADEMIKA
-        </h5>
-        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Tutup"></button>
-      </div>
-      <div class="offcanvas-body p-3">
-        <ul class="nav nav-pills flex-column gap-1">
-          <?php foreach ($menuAdmin as $item): ?>
-            <?php $aktif = $halaman === $item['halaman']; ?>
-            <li class="nav-item">
-              <a class="nav-link d-flex align-items-center justify-content-between <?= $aktif ? 'active fw-semibold' : ''; ?>" href="index.php?halaman=<?= $escape($item['halaman']); ?>">
-                <span>
-                  <i class="bi <?= $escape($item['ikon']); ?> me-2"></i>
-                  <?= $escape($item['label']); ?>
-                </span>
-                <?php if (!empty($item['badge']) && (int) $item['badge'] > 0): ?>
-                  <span class="badge rounded-pill text-bg-warning text-dark"><?= (int) $item['badge']; ?></span>
-                <?php endif; ?>
-              </a>
-            </li>
-          <?php endforeach; ?>
-        </ul>
-      </div>
-    </div>
   <?php endif; ?>
 
   <div class="flex-grow-1 d-flex flex-column min-w-0">
     <nav class="navbar navbar-expand-lg bg-white border-bottom sticky-top px-3 px-lg-4 py-2 shadow-sm">
       <div class="container-fluid px-0 d-flex align-items-center justify-content-between gap-2">
         <div class="d-flex align-items-center gap-2 gap-lg-3">
-          <?php if ($roleAktif === 'admin'): ?>
-            <button class="btn btn-outline-tosca d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarOffcanvas" aria-controls="sidebarOffcanvas" aria-label="Buka Menu">
+          <?php if ($daftarMenuSidebar !== []): ?>
+            <button
+              id="btnToggleSidebar"
+              class="btn btn-outline-tosca rounded-3 px-2.5 py-1.5"
+              type="button"
+              aria-label="Buka atau Tutup Menu"
+              title="Buka / Tutup Menu"
+            >
               <i class="bi bi-list fs-5"></i>
             </button>
           <?php endif; ?>
-          <a href="index.php?halaman=beranda" class="fw-bold text-tosca-dark text-decoration-none <?= $roleAktif === 'admin' ? 'd-lg-none' : ''; ?>">
-            AKADEMIKA
-          </a>
+
           <div class="bg-light border rounded-3 px-3 py-1.5 fw-semibold text-tosca-dark fs-6 mb-0" style="white-space: nowrap;">
             <?= $escape($teksSambutanNavbar); ?>
           </div>
@@ -241,65 +261,44 @@ $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
         </div>
       <?php endif; ?>
 
-      <?php if ($roleAktif === 'admin'): ?>
-        <?php $targetAdmin = $ruteAdmin[$halaman] ?? null; ?>
-        <?php if (is_string($targetAdmin) && is_file($targetAdmin)): ?>
-          <?php
-          try {
-              require_once $targetAdmin;
-          } catch (Throwable $e) {
-              ?>
-              <div class="card akademika-card ak-reveal">
-                <div class="card-body p-4">
-                  <div class="alert alert-danger mb-0 rounded-3" role="alert">
-                    <i class="bi bi-exclamation-octagon-fill me-2"></i>
-                    Kendala memuat modul <strong><?= $escape($halaman); ?></strong>: <?= $escape($e->getMessage()); ?>
-                  </div>
+      <?php
+      $petaRuteAktif = match ($roleAktif) {
+          'admin' => $ruteAdmin,
+          'guru'  => $ruteGuru,
+          default => $ruteUmum,
+      };
+      $targetHalaman = $petaRuteAktif[$halaman] ?? null;
+      ?>
+
+      <?php if (is_string($targetHalaman) && is_file($targetHalaman)): ?>
+        <?php
+        try {
+            require_once $targetHalaman;
+        } catch (Throwable $e) {
+            ?>
+            <div class="card akademika-card ak-reveal">
+              <div class="card-body p-4">
+                <div class="alert alert-danger mb-0 rounded-3" role="alert">
+                  <i class="bi bi-exclamation-octagon-fill me-2"></i>
+                  Kendala memuat modul <strong><?= $escape($halaman); ?></strong>: <?= $escape($e->getMessage()); ?>
                 </div>
               </div>
-              <?php
-          }
-          ?>
-        <?php else: ?>
-          <div class="card akademika-card ak-reveal">
-            <div class="card-body p-4">
-              <div class="alert alert-warning mb-3 rounded-3" role="alert">
-                <i class="bi bi-exclamation-triangle-fill me-2"></i>
-                Halaman <strong><?= $escape($halaman); ?></strong> belum tersedia atau filenya belum dibuat.
-              </div>
-              <a href="index.php?halaman=beranda" class="btn btn-tosca btn-sm fw-semibold">
-                <i class="bi bi-house-door me-1"></i>Kembali ke Beranda
-              </a>
             </div>
-          </div>
-        <?php endif; ?>
+            <?php
+        }
+        ?>
       <?php else: ?>
-        <?php $targetUmum = $ruteUmum[$halaman] ?? null; ?>
-        <?php if (is_string($targetUmum) && is_file($targetUmum)): ?>
-          <?php
-          try {
-              require_once $targetUmum;
-          } catch (Throwable $e) {
-              ?>
-              <div class="card akademika-card ak-reveal">
-                <div class="card-body p-4">
-                  <div class="alert alert-danger mb-0 rounded-3" role="alert">
-                    <i class="bi bi-exclamation-octagon-fill me-2"></i>
-                    Kendala memuat halaman <strong><?= $escape($halaman); ?></strong>: <?= $escape($e->getMessage()); ?>
-                  </div>
-                </div>
-              </div>
-              <?php
-          }
-          ?>
-        <?php else: ?>
-          <div class="card akademika-card akademika-card-hover ak-reveal">
-            <div class="card-body p-4">
-              <h1 class="h4 fw-bold text-tosca-dark mb-1">Selamat Datang, <?= $escape($namaLengkap); ?></h1>
-              <p class="text-muted small mb-0">Sistem Informasi Pengelolaan Nilai Akademik Siswa</p>
+        <div class="card akademika-card ak-reveal">
+          <div class="card-body p-4">
+            <div class="alert alert-warning mb-3 rounded-3" role="alert">
+              <i class="bi bi-exclamation-triangle-fill me-2"></i>
+              Halaman <strong><?= $escape($halaman); ?></strong> belum tersedia atau filenya belum dibuat.
             </div>
+            <a href="index.php?halaman=beranda" class="btn btn-tosca btn-sm fw-semibold">
+              <i class="bi bi-house-door me-1"></i>Kembali ke Beranda
+            </a>
           </div>
-        <?php endif; ?>
+        </div>
       <?php endif; ?>
     </main>
 
@@ -312,5 +311,15 @@ $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="frontend/aset/js/animasi.js" defer></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      const btnToggle = document.getElementById('btnToggleSidebar');
+      if (!btnToggle) return;
+
+      btnToggle.addEventListener('click', function () {
+        document.body.classList.toggle('sidebar-tertutup');
+      });
+    });
+  </script>
 </body>
 </html>
