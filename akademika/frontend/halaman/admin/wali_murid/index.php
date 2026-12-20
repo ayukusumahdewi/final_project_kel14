@@ -2,127 +2,110 @@
 
 declare(strict_types=1);
 
-$roleCek = strtolower((string) ($roleAktif ?? ($_SESSION['role_aktif'] ?? ($_SESSION['role'] ?? ''))));
-if ($roleCek !== 'admin') {
-    echo '<div class="alert alert-danger rounded-3">Akses ditolak. Halaman ini khusus Admin.</div>';
-    return;
-}
-
-$escape = static function (string $teks): string {
-    return function_exists('escapeHtml') ? escapeHtml($teks) : htmlspecialchars($teks, ENT_QUOTES, 'UTF-8');
+$escape = static function (?string $teks): string {
+    return function_exists('escapeHtml')
+        ? escapeHtml($teks)
+        : htmlspecialchars((string) $teks, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 };
 
-$tokenCsrf = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
+$daftarWaliMurid = [];
+
+if (isset($pdo) && $pdo instanceof PDO) {
+    try {
+        $stmtWm = $pdo->query('SELECT * FROM `wali_murid` ORDER BY `id` DESC');
+        if ($stmtWm) {
+            foreach ($stmtWm->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $daftarWaliMurid[] = [
+                    'id'           => (int) ($row['id'] ?? 0),
+                    'user_id'      => (int) ($row['user_id'] ?? 0),
+                    'nama_wali'    => (string) ($row['nama_wali'] ?? ($row['nama_lengkap'] ?? ($row['nama'] ?? '-'))),
+                    'username'     => (string) ($row['username'] ?? ($row['no_hp'] ?? '-')),
+                    'status_aktif' => ((int) ($row['status_aktif'] ?? 1)) === 1 ? 'Aktif' : 'Nonaktif',
+                ];
+            }
+        }
+    } catch (Throwable $e) {
+        $daftarWaliMurid = [];
+    }
+
+    try {
+        $stmtUsersWm = $pdo->query(
+            "SELECT DISTINCT u.`id`, u.`username`, u.`nama_lengkap`
+             FROM `users` u
+             INNER JOIN `user_roles` ur ON ur.`user_id` = u.`id`
+             INNER JOIN `roles` r ON r.`id` = ur.`role_id`
+             WHERE LOWER(TRIM(r.`nama_role`)) IN ('wali_murid', 'wali murid', 'wali')
+             ORDER BY u.`id` DESC"
+        );
+        if ($stmtUsersWm) {
+            $userIdsSudahAda = array_filter(array_map(
+                static fn(array $item): int => (int) ($item['user_id'] ?? 0),
+                $daftarWaliMurid
+            ));
+            foreach ($stmtUsersWm->fetchAll(PDO::FETCH_ASSOC) as $uRow) {
+                $uid = (int) ($uRow['id'] ?? 0);
+                if ($uid > 0 && !in_array($uid, $userIdsSudahAda, true)) {
+                    $daftarWaliMurid[] = [
+                        'id'           => 0,
+                        'user_id'      => $uid,
+                        'nama_wali'    => (string) ($uRow['nama_lengkap'] ?? ($uRow['username'] ?? '-')),
+                        'username'     => (string) ($uRow['username'] ?? '-'),
+                        'status_aktif' => 'Aktif',
+                    ];
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        // Abaikan jika struktur kolom berbeda
+    }
+}
 ?>
 
-<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2 ak-reveal">
-  <div>
-    <h1 class="h4 fw-bold text-tosca-dark mb-1">Data Wali Murid</h1>
-    <p class="text-muted small mb-0">Tambah data wali murid baru dan buka halaman data wali murid per kelas (1–6).</p>
-  </div>
-  <a href="index.php?halaman=beranda" class="btn btn-outline-tosca btn-sm">
-    <i class="bi bi-arrow-left me-1"></i> Kembali ke Beranda
-  </a>
-</div>
-
-<!-- Form Tambah Data Wali Murid -->
-<div class="card akademika-card mb-4 ak-reveal">
-  <div class="card-body p-4">
-    <div class="mb-3 pb-2 border-bottom">
-      <h2 class="h5 fw-bold text-tosca-dark mb-0">Tambah Data Wali Murid</h2>
-      <small class="text-muted">Isi data wali murid baru lalu klik Simpan</small>
+<div class="d-flex flex-column gap-4 ak-reveal">
+  <section class="card akademika-card border-0 shadow-sm rounded-4">
+    <div class="card-header bg-tosca-gradient text-white py-3 px-4 rounded-top-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <div>
+        <h1 class="h5 fw-bold mb-0">
+          <i class="bi bi-person-hearts me-2"></i>Data Wali Murid
+        </h1>
+        <small class="text-white-50">Daftar akun dan profil wali murid yang terdaftar</small>
+      </div>
+      <span class="badge rounded-pill bg-light text-tosca-dark px-3 py-2">
+        Total: <?= count($daftarWaliMurid); ?> Wali Murid
+      </span>
     </div>
 
-    <form action="backend/pengolahan/pengendali/admin/WaliMuridController.php" method="POST" class="row g-3">
-      <?= $tokenCsrf; ?>
-      <input type="hidden" name="aksi" value="tambah">
-
-      <div class="col-12 col-md-6 col-lg-4">
-        <label for="namaWali" class="form-label small fw-semibold">Nama Lengkap Wali Murid <span class="text-danger">*</span></label>
-        <input type="text" id="namaWali" name="nama_wali" class="form-control" placeholder="Nama lengkap wali murid" required>
-      </div>
-
-      <div class="col-12 col-md-6 col-lg-2">
-        <label for="jkWali" class="form-label small fw-semibold">Jenis Kelamin <span class="text-danger">*</span></label>
-        <select id="jkWali" name="jenis_kelamin" class="form-select" required>
-          <option value="L">Laki-laki (L)</option>
-          <option value="P">Perempuan (P)</option>
-        </select>
-      </div>
-
-      <div class="col-12 col-md-6 col-lg-2">
-        <label for="kelasWali" class="form-label small fw-semibold">Kelas Anak (1–6)</label>
-        <select id="kelasWali" name="kelas_id" class="form-select">
-          <option value="">-- Pilih Kelas --</option>
-          <?php foreach (['1', '2', '3', '4', '5', '6'] as $tgkOpt): ?>
-            <option value="<?= $tgkOpt; ?>">Kelas <?= $tgkOpt; ?></option>
-          <?php endforeach; ?>
-        </select>
-      </div>
-
-      <div class="col-12 col-md-6 col-lg-4">
-        <label for="pekerjaanWali" class="form-label small fw-semibold">Pekerjaan</label>
-        <input type="text" id="pekerjaanWali" name="pekerjaan" class="form-control" placeholder="Contoh: Wiraswasta / Karyawan">
-      </div>
-
-      <div class="col-12 col-md-6 col-lg-3">
-        <label for="noHpWali" class="form-label small fw-semibold">No. HP / Telepon</label>
-        <input type="text" id="noHpWali" name="no_hp" class="form-control" placeholder="08xxxxxxxxxx">
-      </div>
-
-      <div class="col-12 col-md-6 col-lg-3">
-        <label for="emailWali" class="form-label small fw-semibold">Email</label>
-        <input type="email" id="emailWali" name="email" class="form-control" placeholder="opsional@email.com">
-      </div>
-
-      <div class="col-12 col-lg-4">
-        <label for="alamatWali" class="form-label small fw-semibold">Alamat</label>
-        <input type="text" id="alamatWali" name="alamat" class="form-control" placeholder="Alamat wali murid (opsional)">
-      </div>
-
-      <div class="col-12 col-lg-2 d-flex align-items-end">
-        <button type="submit" class="btn btn-tosca w-100 fw-semibold">
-          <i class="bi bi-plus-circle me-1"></i> Simpan
-        </button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- Kotak Pilihan Data Wali Murid Per Kelas (1, 2, 3, 4, 5, 6) -->
-<div class="card akademika-card ak-reveal">
-  <div class="card-body p-4">
-    <div class="mb-3 pb-2 border-bottom">
-      <h2 class="h5 fw-bold text-tosca-dark mb-0">Data Wali Murid Per Kelas</h2>
-      <small class="text-muted">Klik salah satu kotak kelas untuk membuka halaman data wali murid kelas tersebut</small>
-    </div>
-
-    <div class="row g-3">
-      <?php foreach (['1', '2', '3', '4', '5', '6'] as $tgkAngka): ?>
-        <div class="col-6 col-md-4 col-lg-2">
-          <a href="index.php?halaman=wali_murid_kelas&amp;tingkat=<?= $tgkAngka; ?>"
-             class="card akademika-card akademika-card-hover text-decoration-none h-100 border">
-            <div class="card-body p-3 text-center">
-              <div class="fw-bold text-tosca-dark fs-5 mb-1">Kelas <?= $tgkAngka; ?></div>
-              <div class="small text-muted">Data Wali Murid</div>
-            </div>
-          </a>
-        </div>
-      <?php endforeach; ?>
-
-      <div class="col-12 col-md-6">
-        <a href="index.php?halaman=wali_murid_kelas&amp;tingkat=tanpa_kelas"
-           class="btn btn-outline-secondary w-100 py-2">
-          <i class="bi bi-folder-x me-1"></i> Lihat Wali Murid Belum Diatur Kelas
-        </a>
-      </div>
-
-      <div class="col-12 col-md-6">
-        <a href="index.php?halaman=wali_murid_kelas&amp;tingkat=semua"
-           class="btn btn-outline-tosca w-100 py-2">
-          <i class="bi bi-people me-1"></i> Lihat Semua Data Wali Murid
-        </a>
+    <div class="card-body p-4">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+          <thead class="table-light">
+            <tr>
+              <th>#</th>
+              <th>Username / ID</th>
+              <th>Nama Wali Murid</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <?php if ($daftarWaliMurid === []): ?>
+              <tr>
+                <td colspan="4" class="text-center text-muted py-4">Belum ada data wali murid.</td>
+              </tr>
+            <?php else: ?>
+              <?php foreach ($daftarWaliMurid as $idx => $wali): ?>
+                <tr>
+                  <td><?= $idx + 1; ?></td>
+                  <td class="fw-semibold"><?= $escape($wali['username']); ?></td>
+                  <td class="fw-medium"><?= $escape($wali['nama_wali']); ?></td>
+                  <td>
+                    <span class="badge rounded-pill text-bg-success"><?= $escape($wali['status_aktif']); ?></span>
+                  </td>
+                </tr>
+              <?php endforeach; ?>
+            <?php endif; ?>
+          </tbody>
+        </table>
       </div>
     </div>
-  </div>
+  </section>
 </div>

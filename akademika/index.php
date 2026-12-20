@@ -2,14 +2,45 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/backend/pengolahan/bantuan/token_keamanan.php';
-require_once __DIR__ . '/backend/pengolahan/bantuan/functions.php';
-require_once __DIR__ . '/backend/pengolahan/konfigurasi/Database.php';
-require_once __DIR__ . '/backend/pengolahan/perantara/PerantaraAutentikasi.php';
+$muatFilePertama = static function (array $kandidatFile): bool {
+    foreach ($kandidatFile as $file) {
+        if (is_string($file) && $file !== '' && is_file($file)) {
+            require_once $file;
+            return true;
+        }
+    }
+    return false;
+};
 
-mulaiSessionAman();
+$muatFilePertama([
+    __DIR__ . '/backend/bantuan/token_keamanan.php',
+    __DIR__ . '/backend/bantuan/token.php',
+    __DIR__ . '/backend/bantuan/keamanan.php',
+    __DIR__ . '/backend/bantuan/csrf.php',
+]);
 
-if (method_exists('PerantaraAutentikasi', 'wajibLogin')) {
+$muatFilePertama([
+    __DIR__ . '/backend/bantuan/functions.php',
+    __DIR__ . '/backend/bantuan/fungsi.php',
+]);
+
+$muatFilePertama([
+    __DIR__ . '/backend/konfigurasi/Database.php',
+    __DIR__ . '/backend/konfigurasi/database.php',
+]);
+
+$muatFilePertama([
+    __DIR__ . '/backend/perantara/PerantaraAutentikasi.php',
+    __DIR__ . '/backend/perantara/perantara_autentikasi.php',
+]);
+
+if (function_exists('mulaiSessionAman')) {
+    mulaiSessionAman();
+} elseif (session_status() !== PHP_SESSION_ACTIVE) {
+    session_start();
+}
+
+if (class_exists('PerantaraAutentikasi') && method_exists('PerantaraAutentikasi', 'wajibLogin')) {
     PerantaraAutentikasi::wajibLogin('login.php');
 } elseif (empty($_SESSION['user_id'])) {
     header('Location: login.php');
@@ -25,6 +56,8 @@ if (class_exists('Database')) {
         if ($conn instanceof PDO) {
             $pdo = $conn;
         }
+    } elseif (property_exists($db, 'koneksi') && $db->koneksi instanceof PDO) {
+        $pdo = $db->koneksi;
     }
 }
 
@@ -36,7 +69,7 @@ $halamanInput = isset($_GET['halaman']) && is_string($_GET['halaman']) ? trim($_
 $halaman      = $halamanInput !== '' ? $halamanInput : 'beranda';
 
 $escape = static function (string $teks): string {
-    return function_exists('escapeHtml') ? escapeHtml($teks) : htmlspecialchars($teks, ENT_QUOTES, 'UTF-8');
+    return function_exists('escapeHtml') ? escapeHtml($teks) : htmlspecialchars($teks, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 };
 
 $teksSambutanNavbar = match ($roleAktif) {

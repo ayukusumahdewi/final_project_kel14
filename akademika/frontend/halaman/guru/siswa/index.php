@@ -94,7 +94,7 @@ if (isset($pdo) && $pdo instanceof PDO) {
                 $daftarKelasId[] = (int) $kId;
             }
         } catch (Throwable $e) {
-            // Abaikan bila gagal
+            // Abaikan bila tabel belum ada atau gagal
         }
 
         try {
@@ -106,7 +106,7 @@ if (isset($pdo) && $pdo instanceof PDO) {
                 $daftarKelasId[] = (int) $kId;
             }
         } catch (Throwable $e) {
-            // Abaikan bila gagal
+            // Abaikan bila tabel belum ada atau gagal
         }
 
         $daftarKelasId = array_values(array_unique(array_filter(
