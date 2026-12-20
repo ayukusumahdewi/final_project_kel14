@@ -20,13 +20,101 @@ if ($pdoKoneksi instanceof PDO) {
     try {
         $cekTabel = $pdoKoneksi->query("SHOW TABLES LIKE 'users'");
         if ($cekTabel && $cekTabel->fetchColumn()) {
-            $stmt = $pdoKoneksi->query("
-                SELECT id, username, nama_lengkap, role, status_akun, dibuat_pada
-                FROM users
-                WHERE role IN ('guru', 'wali_murid')
-                ORDER BY id DESC
-                LIMIT 50
-            ");
+            $kolomUsers = [];
+            $stmtKolom  = $pdoKoneksi->query('SHOW COLUMNS FROM `users`');
+            if ($stmtKolom) {
+                foreach ($stmtKolom->fetchAll(PDO::FETCH_ASSOC) as $rowKolom) {
+                    if (!empty($rowKolom['Field'])) {
+                        $kolomUsers[] = (string) $rowKolom['Field'];
+                    }
+                }
+            }
+
+            $kolomNama = 'username';
+            foreach (['nama_lengkap', 'nama', 'full_name', 'username'] as $kNama) {
+                if (in_array($kNama, $kolomUsers, true)) {
+                    $kolomNama = $kNama;
+                    break;
+                }
+            }
+
+            $kolomPeran = null;
+            foreach (['role', 'peran', 'level', 'role_aktif'] as $kPeran) {
+                if (in_array($kPeran, $kolomUsers, true)) {
+                    $kolomPeran = $kPeran;
+                    break;
+                }
+            }
+
+            $kolomStatus = null;
+            foreach (['status_akun', 'status', 'aktif'] as $kStatus) {
+                if (in_array($kStatus, $kolomUsers, true)) {
+                    $kolomStatus = $kStatus;
+                    break;
+                }
+            }
+
+            $selectParts = ['u.id', 'u.username'];
+            $selectParts[] = ($kolomNama !== 'username')
+                ? "u.`{$kolomNama}` AS nama_lengkap"
+                : 'u.username AS nama_lengkap';
+
+            $pakaiUserRoles = false;
+            if ($kolomPeran !== null) {
+                $selectParts[] = "u.`{$kolomPeran}` AS peran_akun";
+            } else {
+                $cekUr = $pdoKoneksi->query("SHOW TABLES LIKE 'user_roles'");
+                if ($cekUr && $cekUr->fetchColumn()) {
+                    $kolomUr = [];
+                    $stmtUr  = $pdoKoneksi->query('SHOW COLUMNS FROM `user_roles`');
+                    if ($stmtUr) {
+                        foreach ($stmtUr->fetchAll(PDO::FETCH_ASSOC) as $rUr) {
+                            if (!empty($rUr['Field'])) {
+                                $kolomUr[] = (string) $rUr['Field'];
+                            }
+                        }
+                    }
+                    if (in_array('user_id', $kolomUr, true)) {
+                        foreach (['role', 'peran', 'nama_role', 'role_name'] as $kUrPeran) {
+                            if (in_array($kUrPeran, $kolomUr, true)) {
+                                $pakaiUserRoles = true;
+                                $selectParts[]  = "ur.`{$kUrPeran}` AS peran_akun";
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!$pakaiUserRoles && $kolomPeran === null) {
+                $selectParts[] = "'' AS peran_akun";
+            }
+
+            if ($kolomStatus !== null) {
+                $selectParts[] = "u.`{$kolomStatus}` AS status_akun";
+            } else {
+                $selectParts[] = "'aktif' AS status_akun";
+            }
+
+            $sql = 'SELECT ' . implode(', ', $selectParts) . ' FROM `users` u';
+            if ($pakaiUserRoles) {
+                $sql .= ' LEFT JOIN `user_roles` ur ON ur.user_id = u.id';
+            }
+
+            $where = [];
+            if ($kolomPeran !== null) {
+                $where[] = "LOWER(u.`{$kolomPeran}`) IN ('guru', 'wali_murid', 'wali')";
+            } elseif ($pakaiUserRoles) {
+                $where[] = "(ur.user_id IS NULL OR LOWER(ur.`" . ($kUrPeran ?? 'role') . "`) IN ('guru', 'wali_murid', 'wali'))";
+            }
+
+            if ($where !== []) {
+                $sql .= ' WHERE ' . implode(' AND ', $where);
+            }
+
+            $sql .= ' ORDER BY u.id DESC LIMIT 50';
+
+            $stmt = $pdoKoneksi->query($sql);
             if ($stmt) {
                 $daftarAkun = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
             }
@@ -131,13 +219,14 @@ if ($pdoKoneksi instanceof PDO) {
                 <td><span class="badge text-bg-light border text-tosca-primary"><?= $escape((string) ($ak['username'] ?? '-')); ?></span></td>
                 <td class="fw-semibold"><?= $escape((string) ($ak['nama_lengkap'] ?? '-')); ?></td>
                 <td>
-                  <?php $r = strtolower((string) ($ak['role'] ?? '')); ?>
+                  <?php $r = strtolower((string) ($ak['peran_akun'] ?? '')); ?>
                   <span class="badge rounded-pill <?= $r === 'guru' ? 'text-bg-info text-dark' : 'text-bg-secondary'; ?>">
-                    <?= $escape($r === 'guru' ? 'Guru (NIP)' : 'Wali Murid (NIS)'); ?>
+                    <?= $escape($r === 'guru' ? 'Guru (NIP)' : ($r !== '' ? $r : 'Wali Murid (NIS)')); ?>
                   </span>
                 </td>
                 <td>
-                  <?php $st = strtolower((string) ($ak['status_akun'] ?? 'aktif')); ?>
+                  <?php $stRaw = $ak['status_akun'] ?? 'aktif'; ?>
+                  <?php $st = is_numeric($stRaw) ? ((int) $stRaw === 1 ? 'aktif' : 'nonaktif') : strtolower((string) $stRaw); ?>
                   <span class="badge rounded-pill <?= $st === 'aktif' ? 'text-bg-success' : 'text-bg-danger'; ?>">
                     <?= $escape(ucfirst($st)); ?>
                   </span>
