@@ -134,10 +134,17 @@ $menuGuru = [
     ['halaman' => 'biodata_guru',   'label' => 'Biodata Guru',          'ikon' => 'bi-person-vcard'],
 ];
 
+$menuWaliMurid = [
+    ['halaman' => 'beranda',     'label' => 'Beranda Wali Murid', 'ikon' => 'bi-house-door'],
+    ['halaman' => 'profil_anak', 'label' => 'Profil & Data Anak', 'ikon' => 'bi-person-lines-fill'],
+    ['halaman' => 'nilai_anak',  'label' => 'Nilai & Predikat',   'ikon' => 'bi-journal-check'],
+];
+
 $daftarMenuSidebar = match ($roleAktif) {
-    'admin' => $menuAdmin,
-    'guru'  => $menuGuru,
-    default => [],
+    'admin'      => $menuAdmin,
+    'guru'       => $menuGuru,
+    'wali_murid' => $menuWaliMurid,
+    default      => [],
 };
 
 $ruteAdmin = [
@@ -167,6 +174,13 @@ $ruteGuru = [
     'mata_pelajaran' => __DIR__ . '/frontend/halaman/guru/mata_pelajaran/index.php',
     'bobot_kkm'      => __DIR__ . '/frontend/halaman/guru/bobot_kkm/index.php',
     'biodata_guru'   => __DIR__ . '/frontend/halaman/guru/biodata_guru.php',
+    'ganti_password' => __DIR__ . '/frontend/halaman/ganti_password.php',
+];
+
+$ruteWaliMurid = [
+    'beranda'        => __DIR__ . '/frontend/halaman/beranda.php',
+    'profil_anak'    => __DIR__ . '/frontend/halaman/wali_murid/profil_anak.php',
+    'nilai_anak'     => __DIR__ . '/frontend/halaman/wali_murid/nilai_anak.php',
     'ganti_password' => __DIR__ . '/frontend/halaman/ganti_password.php',
 ];
 
@@ -312,6 +326,7 @@ $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
       $petaRuteAktif = match ($roleAktif) {
           'admin' => $ruteAdmin,
           'guru'  => $ruteGuru,
+          'wali_murid' => $ruteWaliMurid,
           default => $ruteUmum,
       };
       $targetHalaman = $petaRuteAktif[$halaman] ?? null;
