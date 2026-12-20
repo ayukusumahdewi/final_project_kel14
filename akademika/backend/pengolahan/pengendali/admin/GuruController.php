@@ -83,6 +83,60 @@ $pilihKolom = static function (array $kolomTersedia, array $kandidat): ?string {
     return null;
 };
 
+$selesaikanKelasId = static function (PDO $dbConn, array $kolomKelas, string $kelasInput): ?int {
+    if ($kelasInput === '') {
+        return null;
+    }
+
+    if ($kolomKelas === []) {
+        return ctype_digit($kelasInput) ? (int) $kelasInput : null;
+    }
+
+    $kolNamaKls = 'nama_kelas';
+    foreach (['nama_kelas', 'nama', 'kelas'] as $cand) {
+        if (in_array($cand, $kolomKelas, true)) {
+            $kolNamaKls = $cand;
+            break;
+        }
+    }
+
+    if (preg_match('/^[1-6]$/', $kelasInput)) {
+        if (in_array('tingkat', $kolomKelas, true)) {
+            $stmtTgk = $dbConn->prepare('SELECT `id` FROM `kelas` WHERE `tingkat` = :tgk ORDER BY `id` ASC LIMIT 1');
+            $stmtTgk->execute(['tgk' => $kelasInput]);
+            $idTgk = $stmtTgk->fetchColumn();
+            if ($idTgk !== false) {
+                return (int) $idTgk;
+            }
+        }
+
+        $stmtLike = $dbConn->prepare("SELECT `id` FROM `kelas` WHERE `{$kolNamaKls}` LIKE :awal ORDER BY `id` ASC LIMIT 1");
+        $stmtLike->execute(['awal' => $kelasInput . '%']);
+        $idLike = $stmtLike->fetchColumn();
+        if ($idLike !== false) {
+            return (int) $idLike;
+        }
+
+        $stmtId = $dbConn->prepare('SELECT `id` FROM `kelas` WHERE `id` = :id LIMIT 1');
+        $stmtId->execute(['id' => (int) $kelasInput]);
+        $idExact = $stmtId->fetchColumn();
+        if ($idExact !== false) {
+            return (int) $idExact;
+        }
+
+        return null;
+    }
+
+    if (ctype_digit($kelasInput)) {
+        $stmtId = $dbConn->prepare('SELECT `id` FROM `kelas` WHERE `id` = :id LIMIT 1');
+        $stmtId->execute(['id' => (int) $kelasInput]);
+        $idExact = $stmtId->fetchColumn();
+        return $idExact !== false ? (int) $idExact : null;
+    }
+
+    return null;
+};
+
 $siapkanUserIdGuru = static function (PDO $dbConn, string $namaGuru, string $nip, ?int $sessionUserId): int {
     $kolomUsers = [];
     $cekUsers   = $dbConn->query("SHOW TABLES LIKE 'users'");
@@ -190,6 +244,8 @@ try {
         throw new RuntimeException('Tabel guru tidak ditemukan di database.');
     }
 
+    $kolomKelas = $ambilKolomTabel($pdo, 'kelas');
+
     $kolUserId  = $pilihKolom($kolomGuru, ['user_id', 'id_user']);
     $kolNip     = $pilihKolom($kolomGuru, ['nip', 'nuptk', 'kode_guru']);
     $kolNama    = $pilihKolom($kolomGuru, ['nama_guru', 'nama_lengkap', 'nama']);
@@ -208,6 +264,9 @@ try {
     }
 
     $susunPayload = static function (array $post) use (
+        $pdo,
+        $kolomKelas,
+        $selesaikanKelasId,
         $kolNip,
         $kolNama,
         $kolJk,
@@ -260,7 +319,7 @@ try {
             $payload[$kolMapelId] = ($mapelInput !== '' && ctype_digit($mapelInput)) ? (int) $mapelInput : null;
         }
         if ($kolKelasId !== null) {
-            $payload[$kolKelasId] = ($kelasInput !== '' && ctype_digit($kelasInput)) ? (int) $kelasInput : null;
+            $payload[$kolKelasId] = $selesaikanKelasId($pdo, $kolomKelas, $kelasInput);
         }
         if ($kolTingkat !== null) {
             $payload[$kolTingkat] = $kelasInput !== '' ? $kelasInput : null;

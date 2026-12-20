@@ -81,7 +81,9 @@ $ruteAdmin = [
     'persetujuan_akun' => __DIR__ . '/frontend/halaman/admin/persetujuan/persetujuan_akun.php',
     'akun_pengguna'    => __DIR__ . '/frontend/halaman/admin/akun_pengguna/index.php',
     'siswa'            => __DIR__ . '/frontend/halaman/admin/siswa/index.php',
+    'siswa_kelas'      => __DIR__ . '/frontend/halaman/admin/siswa/per_kelas.php',
     'guru'             => __DIR__ . '/frontend/halaman/admin/guru/index.php',
+    'guru_kelas'       => __DIR__ . '/frontend/halaman/admin/guru/per_kelas.php',
     'wali_murid'       => __DIR__ . '/frontend/halaman/admin/wali_murid/index.php',
     'kelas'            => __DIR__ . '/frontend/halaman/admin/kelas/index.php',
     'mata_pelajaran'   => __DIR__ . '/frontend/halaman/admin/mata_pelajaran/index.php',
@@ -89,7 +91,6 @@ $ruteAdmin = [
     'bobot_kkm'        => __DIR__ . '/frontend/halaman/admin/bobot_kkm/index.php',
     'laporan'          => __DIR__ . '/frontend/halaman/admin/laporan/index.php',
     'ganti_password'   => __DIR__ . '/frontend/halaman/ganti_password.php',
-    'siswa_kelas' => __DIR__ . '/frontend/halaman/admin/siswa/per_kelas.php',
 ];
 
 $ruteUmum = [
