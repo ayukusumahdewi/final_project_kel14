@@ -72,7 +72,6 @@ $menuAdmin = [
     ['halaman' => 'kelas',            'label' => 'Data Wali Kelas',                  'ikon' => 'bi-building'],
     ['halaman' => 'mata_pelajaran',   'label' => 'Mata Pelajaran',              'ikon' => 'bi-journal-bookmark'],
     ['halaman' => 'bobot_kkm',        'label' => 'Bobot, KKM & Predikat',       'ikon' => 'bi-sliders'],
-    ['halaman' => 'laporan',          'label' => 'Laporan Akademik',            'ikon' => 'bi-file-earmark-bar-graph'],
 ];
 
 $ruteAdmin = [
@@ -88,7 +87,6 @@ $ruteAdmin = [
     'kelas'            => __DIR__ . '/frontend/halaman/admin/kelas/index.php',
     'mata_pelajaran'   => __DIR__ . '/frontend/halaman/admin/mata_pelajaran/index.php',
     'bobot_kkm'        => __DIR__ . '/frontend/halaman/admin/bobot_kkm/index.php',
-    'laporan'          => __DIR__ . '/frontend/halaman/admin/laporan/index.php',
     'ganti_password'   => __DIR__ . '/frontend/halaman/ganti_password.php',
 ];
 

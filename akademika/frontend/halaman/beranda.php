@@ -2,23 +2,14 @@
 
 declare(strict_types=1);
 
-$roleAktif   = strtolower((string) ($roleAktif ?? ($_SESSION['role_aktif'] ?? ($_SESSION['role'] ?? 'user'))));
-$namaLengkap = (string) ($namaLengkap ?? ($_SESSION['nama_lengkap'] ?? ($_SESSION['username'] ?? 'Pengguna')));
-
-$escape = static function (string $teks): string {
-    return function_exists('escapeHtml') ? escapeHtml($teks) : htmlspecialchars($teks, ENT_QUOTES, 'UTF-8');
-};
-
-$pdoKoneksi = (isset($pdo) && $pdo instanceof PDO) ? $pdo : null;
-
 $adaTabel = static function (?PDO $dbConn, string $tabel): bool {
     if (!($dbConn instanceof PDO) || !preg_match('/^[a-zA-Z0-9_]+$/', $tabel)) {
         return false;
     }
     try {
-        $stmt = $dbConn->query("SHOW TABLES LIKE " . $dbConn->quote($tabel));
+        $stmt = $dbConn->query('SHOW TABLES LIKE ' . $dbConn->quote($tabel));
         return (bool) ($stmt && $stmt->fetchColumn());
-    } catch (Throwable $e) {
+    } catch (Throwable) {
         return false;
     }
 };
@@ -27,9 +18,9 @@ $ambilKolom = static function (?PDO $dbConn, string $tabel): array {
     if (!($dbConn instanceof PDO) || !preg_match('/^[a-zA-Z0-9_]+$/', $tabel)) {
         return [];
     }
+    $kolom = [];
     try {
-        $kolom = [];
-        $stmt  = $dbConn->query("SHOW COLUMNS FROM `{$tabel}`");
+        $stmt = $dbConn->query("SHOW COLUMNS FROM `{$tabel}`");
         if ($stmt) {
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 if (!empty($row['Field'])) {
@@ -37,202 +28,262 @@ $ambilKolom = static function (?PDO $dbConn, string $tabel): array {
                 }
             }
         }
-        return $kolom;
-    } catch (Throwable $e) {
+    } catch (Throwable) {
         return [];
     }
+    return $kolom;
 };
 
-$hitungBarisAman = static function (?PDO $dbConn, array $kandidatTabel, string $whereSql = '') use ($adaTabel): ?int {
-    if (!($dbConn instanceof PDO)) {
-        return null;
-    }
-    foreach ($kandidatTabel as $tabel) {
-        if ($adaTabel($dbConn, $tabel)) {
-            try {
-                $sql  = "SELECT COUNT(*) FROM `{$tabel}`" . ($whereSql !== '' ? " WHERE {$whereSql}" : '');
-                $stmt = $dbConn->query($sql);
-                if ($stmt) {
-                    return (int) $stmt->fetchColumn();
-                }
-            } catch (Throwable $e) {
-                // Coba kandidat berikutnya
-            }
+$pilihKolom = static function (array $kolom, array $kandidat): ?string {
+    foreach ($kandidat as $k) {
+        if (in_array($k, $kolom, true)) {
+            return $k;
         }
     }
     return null;
 };
 
-// Hitung antrean persetujuan akun (status_akun = 'menunggu') atau reset password bila ada
-$jmlAntreanAcc = 0;
-if ($pdoKoneksi instanceof PDO && $adaTabel($pdoKoneksi, 'users')) {
-    $kolomUsers = $ambilKolom($pdoKoneksi, 'users');
-    if (in_array('status_akun', $kolomUsers, true)) {
-        $val = $hitungBarisAman($pdoKoneksi, ['users'], "status_akun = 'menunggu'");
-        if ($val !== null) {
-            $jmlAntreanAcc += $val;
-        }
+$ekstrakTingkat = static function (string $teks): string {
+    $teks = trim($teks);
+    if ($teks === '') {
+        return '';
     }
-}
-
-$jmlResetMenunggu = null;
-if ($pdoKoneksi instanceof PDO && $adaTabel($pdoKoneksi, 'permintaan_reset_password')) {
-    $kolomReset = $ambilKolom($pdoKoneksi, 'permintaan_reset_password');
-    if (in_array('status_verifikasi', $kolomReset, true)) {
-        $jmlResetMenunggu = $hitungBarisAman($pdoKoneksi, ['permintaan_reset_password'], "status_verifikasi = 'menunggu'") ?? 0;
+    if (preg_match('/^(?:kelas\s*)?([1-6])(?:\b|[^0-9]|$)/i', $teks, $m)) {
+        return $m[1];
     }
-}
-
-$jmlTotalUsers = $hitungBarisAman($pdoKoneksi, ['users']);
-$jmlSiswa      = $hitungBarisAman($pdoKoneksi, ['siswa', 'data_siswa', 'students']);
-$jmlGuru       = $hitungBarisAman($pdoKoneksi, ['guru', 'data_guru', 'teachers']);
-$jmlWaliMurid  = $hitungBarisAman($pdoKoneksi, ['wali_murid', 'data_wali_murid', 'orang_tua']);
-$jmlKelas      = $hitungBarisAman($pdoKoneksi, ['kelas', 'data_kelas', 'rombel']);
-$jmlMapel      = $hitungBarisAman($pdoKoneksi, ['mata_pelajaran', 'mapel', 'subjects']);
-$jmlPenugasan  = $hitungBarisAman($pdoKoneksi, ['penugasan_guru', 'penugasan', 'pengajaran', 'guru_kelas']);
-$jmlNilai      = $hitungBarisAman($pdoKoneksi, ['nilai', 'nilai_siswa', 'laporan_akademik', 'rapor']);
-
-$formatJumlah = static function (?int $angka, string $kosongLabel = 'Belum ada tabel'): string {
-    if ($angka === null) {
-        return $kosongLabel;
-    }
-    return number_format($angka, 0, ',', '.');
+    return '';
 };
 
-$kartuStatistik = [
-    [
-        'judul'     => 'Antrean Persetujuan (ACC)',
-        'nilai'     => $formatJumlah($jmlAntreanAcc, '0'),
-        'satuan'    => 'akun menunggu',
-        'ikon'      => 'bi-person-check',
-        'aksen'     => 'text-warning',
-        'url'       => 'index.php?halaman=persetujuan_akun',
-        'teks_link' => 'Kelola Persetujuan',
-    ],
-    [
-        'judul'     => 'Total Akun Pengguna',
-        'nilai'     => $formatJumlah($jmlTotalUsers),
-        'satuan'    => 'akun terdaftar',
-        'ikon'      => 'bi-person-lines-fill',
-        'aksen'     => 'text-tosca-primary',
-        'url'       => 'index.php?halaman=persetujuan_akun',
-        'teks_link' => 'Lihat Akun',
-    ],
-    [
-        'judul'     => 'Data Siswa',
-        'nilai'     => $formatJumlah($jmlSiswa),
-        'satuan'    => 'siswa tercatat',
-        'ikon'      => 'bi-people',
-        'aksen'     => 'text-tosca-primary',
-        'url'       => 'index.php?halaman=siswa',
-        'teks_link' => 'Buka Data Siswa',
-    ],
-    [
-        'judul'     => 'Data Guru',
-        'nilai'     => $formatJumlah($jmlGuru),
-        'satuan'    => 'guru tercatat',
-        'ikon'      => 'bi-person-badge',
-        'aksen'     => 'text-tosca-primary',
-        'url'       => 'index.php?halaman=guru',
-        'teks_link' => 'Buka Data Guru',
-    ],
-    [
-        'judul'     => 'Data Wali Murid',
-        'nilai'     => $formatJumlah($jmlWaliMurid),
-        'satuan'    => 'wali murid',
-        'ikon'      => 'bi-person-hearts',
-        'aksen'     => 'text-tosca-primary',
-        'url'       => 'index.php?halaman=wali_murid',
-        'teks_link' => 'Buka Wali Murid',
-    ],
-    [
-        'judul'     => 'Data Kelas',
-        'nilai'     => $formatJumlah($jmlKelas),
-        'satuan'    => 'kelas / rombel',
-        'ikon'      => 'bi-building',
-        'aksen'     => 'text-tosca-primary',
-        'url'       => 'index.php?halaman=kelas',
-        'teks_link' => 'Buka Data Kelas',
-    ],
-    [
-        'judul'     => 'Mata Pelajaran',
-        'nilai'     => $formatJumlah($jmlMapel),
-        'satuan'    => 'mapel aktif',
-        'ikon'      => 'bi-journal-bookmark',
-        'aksen'     => 'text-tosca-primary',
-        'url'       => 'index.php?halaman=mata_pelajaran',
-        'teks_link' => 'Buka Mapel',
-    ],
-    [
-        'judul'     => 'Penugasan & Nilai',
-        'nilai'     => $formatJumlah($jmlNilai ?? $jmlPenugasan, '0'),
-        'satuan'    => $jmlNilai !== null ? 'catatan nilai' : 'penugasan aktif',
-        'ikon'      => 'bi-file-earmark-bar-graph',
-        'aksen'     => 'text-tosca-primary',
-        'url'       => 'index.php?halaman=laporan',
-        'teks_link' => 'Buka Laporan',
-    ],
+$pdoKoneksi = (isset($pdo) && $pdo instanceof PDO) ? $pdo : null;
+
+$jumlahSiswa = 0;
+$jumlahGuru  = 0;
+$bobotRingkas = [
+    'tugas' => 20,
+    'uh'    => 20,
+    'uts'   => 30,
+    'uas'   => 30,
 ];
+$totalBobotAktif = 100;
+
+$siswaPerKelas = ['1' => 0, '2' => 0, '3' => 0, '4' => 0, '5' => 0, '6' => 0];
+
+if ($pdoKoneksi instanceof PDO) {
+    try {
+        $petaKelasTingkat = [];
+        if ($adaTabel($pdoKoneksi, 'kelas')) {
+            $kolKelas = $ambilKolom($pdoKoneksi, 'kelas');
+            $colNamaK = $pilihKolom($kolKelas, ['nama_kelas', 'nama', 'kelas']) ?? 'nama_kelas';
+            $colTgkK  = $pilihKolom($kolKelas, ['tingkat']);
+            $sqlK     = $colTgkK !== null
+                ? "SELECT `id`, `{$colNamaK}` AS nama_kelas, `{$colTgkK}` AS tingkat FROM `kelas`"
+                : "SELECT `id`, `{$colNamaK}` AS nama_kelas FROM `kelas`";
+            $stmtK = $pdoKoneksi->query($sqlK);
+            if ($stmtK) {
+                foreach ($stmtK->fetchAll(PDO::FETCH_ASSOC) ?: [] as $rk) {
+                    $kid = (string) ($rk['id'] ?? '');
+                    $knm = trim((string) ($rk['nama_kelas'] ?? ''));
+                    $tgk = trim((string) ($rk['tingkat'] ?? ''));
+                    if ($tgk === '') {
+                        $tgk = $ekstrakTingkat($knm);
+                    }
+                    $petaKelasTingkat[$kid] = $tgk;
+                }
+            }
+        }
+
+        if ($adaTabel($pdoKoneksi, 'siswa')) {
+            $kolSiswa = $ambilKolom($pdoKoneksi, 'siswa');
+            $colKidS  = $pilihKolom($kolSiswa, ['kelas_id', 'id_kelas']);
+            $colTgkS  = $pilihKolom($kolSiswa, ['tingkat', 'kelas']);
+
+            $stmtS = $pdoKoneksi->query('SELECT * FROM `siswa`');
+            $rowsS = $stmtS ? ($stmtS->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+            $jumlahSiswa = count($rowsS);
+
+            foreach ($rowsS as $rs) {
+                $kidRaw = ($colKidS !== null && isset($rs[$colKidS])) ? trim((string) $rs[$colKidS]) : '';
+                $tgkRaw = ($colTgkS !== null && isset($rs[$colTgkS])) ? trim((string) $rs[$colTgkS]) : '';
+                $tgk    = $ekstrakTingkat($tgkRaw);
+                if ($tgk === '' && $kidRaw !== '' && isset($petaKelasTingkat[$kidRaw])) {
+                    $tgk = $petaKelasTingkat[$kidRaw];
+                }
+                if ($tgk === '' && preg_match('/^[1-6]$/', $kidRaw)) {
+                    $tgk = $kidRaw;
+                }
+                if (isset($siswaPerKelas[$tgk])) {
+                    $siswaPerKelas[$tgk]++;
+                }
+            }
+        }
+
+        if ($adaTabel($pdoKoneksi, 'guru')) {
+            $stmtG      = $pdoKoneksi->query('SELECT COUNT(*) FROM `guru`');
+            $jumlahGuru = $stmtG ? (int) $stmtG->fetchColumn() : 0;
+        }
+
+        foreach (['bobot_kkm', 'bobot_nilai', 'pengaturan_nilai'] as $candBobot) {
+            if ($adaTabel($pdoKoneksi, $candBobot)) {
+                $kolB   = $ambilKolom($pdoKoneksi, $candBobot);
+                $colTgs = $pilihKolom($kolB, ['bobot_tugas', 'tugas', 'pr']);
+                $colUh  = $pilihKolom($kolB, ['bobot_uh', 'bobot_harian', 'uh', 'ulangan_harian']);
+                $colUts = $pilihKolom($kolB, ['bobot_uts', 'bobot_sts', 'uts', 'sts']);
+                $colUas = $pilihKolom($kolB, ['bobot_uas', 'bobot_sas', 'uas', 'sas']);
+
+                $stmtB = $pdoKoneksi->query("SELECT * FROM `{$candBobot}` ORDER BY `id` ASC LIMIT 1");
+                $rowB  = $stmtB ? ($stmtB->fetch(PDO::FETCH_ASSOC) ?: null) : null;
+                if (is_array($rowB)) {
+                    if ($colTgs !== null && isset($rowB[$colTgs])) {
+                        $bobotRingkas['tugas'] = (int) $rowB[$colTgs];
+                    }
+                    if ($colUh !== null && isset($rowB[$colUh])) {
+                        $bobotRingkas['uh'] = (int) $rowB[$colUh];
+                    }
+                    if ($colUts !== null && isset($rowB[$colUts])) {
+                        $bobotRingkas['uts'] = (int) $rowB[$colUts];
+                    }
+                    if ($colUas !== null && isset($rowB[$colUas])) {
+                        $bobotRingkas['uas'] = (int) $rowB[$colUas];
+                    }
+                }
+                break;
+            }
+        }
+    } catch (Throwable) {
+        // Biarkan nilai ringkasan tetap aman bila ada kendala query
+    }
+}
+
+$totalBobotAktif = $bobotRingkas['tugas'] + $bobotRingkas['uh'] + $bobotRingkas['uts'] + $bobotRingkas['uas'];
 ?>
 
-<div class="card akademika-card ak-reveal mb-4">
-  <div class="card-body p-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-      <div>
-        <h1 class="h4 fw-bold text-tosca-dark mb-1">Selamat Datang, <?= $escape($namaLengkap); ?></h1>
-        <p class="text-muted small mb-0">Ringkasan informasi sistem berdasarkan data yang tersimpan di AKADEMIKA</p>
+<!-- Kartu Total Siswa, Total Guru, Bobot Nilai -->
+<div class="row g-3 mb-4 ak-reveal">
+  <div class="col-12 col-md-4">
+    <div class="card akademika-card h-100">
+      <div class="card-body p-4">
+        <div class="small text-muted">Total Siswa</div>
+        <div class="h3 fw-bold text-tosca-dark mb-0 mt-1"><?= (int) $jumlahSiswa; ?></div>
       </div>
-      <span class="badge rounded-pill text-bg-light border text-tosca-primary px-3 py-2">
-        Peran Aktif: <?= $escape($roleAktif); ?>
-      </span>
     </div>
+  </div>
 
-    <?php if ($roleAktif === 'admin'): ?>
-      <div class="p-3 rounded-3 bg-light border d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div>
-          <div class="fw-semibold text-tosca-dark">Status Antrean Sistem</div>
-          <div class="small text-muted">
-            Terdapat <strong><?= (int) $jmlAntreanAcc; ?></strong> akun berstatus menunggu persetujuan<?php if ($jmlResetMenunggu !== null): ?> dan <strong><?= (int) $jmlResetMenunggu; ?></strong> pengajuan lupa password menunggu verifikasi<?php endif; ?>.
-          </div>
-        </div>
-        <a href="index.php?halaman=persetujuan_akun" class="btn btn-tosca btn-sm px-3 py-2 fw-semibold">
-          <i class="bi bi-person-check me-1"></i>Buka Halaman ACC
-        </a>
+  <div class="col-12 col-md-4">
+    <div class="card akademika-card h-100">
+      <div class="card-body p-4">
+        <div class="small text-muted">Total Guru</div>
+        <div class="h3 fw-bold text-tosca-dark mb-0 mt-1"><?= (int) $jumlahGuru; ?></div>
       </div>
-    <?php else: ?>
-      <p class="text-muted mb-0">
-        Akun Anda telah aktif dan siap digunakan sesuai peran <strong><?= $escape($roleAktif); ?></strong>.
-      </p>
-    <?php endif; ?>
+    </div>
+  </div>
+
+  <div class="col-12 col-md-4">
+    <div class="card akademika-card h-100">
+      <div class="card-body p-4">
+        <div class="small text-muted">Bobot Nilai</div>
+        <div class="h3 fw-bold text-tosca-dark mb-1 mt-1"><?= (int) $totalBobotAktif; ?>%</div>
+        <div class="small text-muted">
+          Tgs <?= (int) $bobotRingkas['tugas']; ?>% · UH <?= (int) $bobotRingkas['uh']; ?>% · UTS <?= (int) $bobotRingkas['uts']; ?>% · UAS <?= (int) $bobotRingkas['uas']; ?>%
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 
-<div class="card akademika-card ak-reveal">
-  <div class="card-body p-4">
-    <div class="mb-3 pb-2 border-bottom">
-      <h2 class="h5 fw-bold text-tosca-dark mb-0">Sekumpulan Informasi Data Sistem</h2>
-      <small class="text-muted">Angka diambil otomatis dari data sistem yang tersedia</small>
-    </div>
-
-    <div class="row g-3">
-      <?php foreach ($kartuStatistik as $kartu): ?>
-        <div class="col-12 col-sm-6 col-xl-3">
-          <div class="p-3 rounded-3 border bg-white akademika-card-hover h-100 d-flex flex-column justify-content-between">
-            <div>
-              <div class="d-flex align-items-center justify-content-between mb-2">
-                <span class="small fw-semibold text-muted"><?= $escape($kartu['judul']); ?></span>
-                <i class="bi <?= $escape($kartu['ikon']); ?> fs-5 <?= $escape($kartu['aksen']); ?>"></i>
-              </div>
-              <div class="fs-4 fw-bold text-tosca-dark lh-sm"><?= $escape($kartu['nilai']); ?></div>
-              <div class="small text-muted mb-3"><?= $escape($kartu['satuan']); ?></div>
-            </div>
-
-            <a href="<?= $escape($kartu['url']); ?>" class="small fw-semibold text-tosca-primary text-decoration-none">
-              <?= $escape($kartu['teks_link']); ?> <i class="bi bi-arrow-right-short"></i>
-            </a>
-          </div>
+<!-- Diagram Data Siswa & Total Guru -->
+<div class="row g-4 ak-reveal">
+  <div class="col-12 col-lg-7">
+    <div class="card akademika-card h-100">
+      <div class="card-body p-4">
+        <div class="mb-3 pb-2 border-bottom">
+          <h2 class="h6 fw-bold text-tosca-dark mb-0">Diagram Data Siswa Per Kelas (1–6)</h2>
+          <small class="text-muted">Jumlah data siswa pada tiap tingkat kelas</small>
         </div>
-      <?php endforeach; ?>
+        <div style="position: relative; height: 280px;">
+          <canvas id="diagramPerKelas"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-lg-5">
+    <div class="card akademika-card h-100">
+      <div class="card-body p-4">
+        <div class="mb-3 pb-2 border-bottom">
+          <h2 class="h6 fw-bold text-tosca-dark mb-0">Diagram Proporsi Total Siswa &amp; Total Guru</h2>
+          <small class="text-muted">Perbandingan jumlah total siswa dan total guru</small>
+        </div>
+        <div style="position: relative; height: 280px;">
+          <canvas id="diagramProporsi"></canvas>
+        </div>
+      </div>
     </div>
   </div>
 </div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  if (typeof Chart === 'undefined') return;
+
+  const labelKelas = ['Kelas 1', 'Kelas 2', 'Kelas 3', 'Kelas 4', 'Kelas 5', 'Kelas 6'];
+  const dataSiswaPerKelas = <?= json_encode(array_values($siswaPerKelas), JSON_THROW_ON_ERROR); ?>;
+
+  const ctxKelas = document.getElementById('diagramPerKelas');
+  if (ctxKelas) {
+    new Chart(ctxKelas, {
+      type: 'bar',
+      data: {
+        labels: labelKelas,
+        datasets: [
+          {
+            label: 'Data Siswa',
+            data: dataSiswaPerKelas,
+            borderWidth: 1,
+            borderRadius: 6
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          y: {
+            beginAtZero: true,
+            ticks: {
+              precision: 0
+            }
+          }
+        }
+      }
+    });
+  }
+
+  const ctxProporsi = document.getElementById('diagramProporsi');
+  if (ctxProporsi) {
+    new Chart(ctxProporsi, {
+      type: 'doughnut',
+      data: {
+        labels: ['Total Siswa', 'Total Guru'],
+        datasets: [{
+          label: 'Jumlah Data',
+          data: [
+            <?= (int) $jumlahSiswa; ?>,
+            <?= (int) $jumlahGuru; ?>
+          ],
+          borderWidth: 1
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            position: 'bottom'
+          }
+        }
+      }
+    });
+  }
+});
+</script>
