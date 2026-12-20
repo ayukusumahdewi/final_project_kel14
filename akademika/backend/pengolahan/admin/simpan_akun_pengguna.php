@@ -25,8 +25,9 @@ $muatFilePertama([
 ]);
 
 $muatFilePertama([
+    __DIR__ . '/../konfigurasi/Database.php',
     __DIR__ . '/../../konfigurasi/Database.php',
-    __DIR__ . '/../../konfigurasi/database.php',
+    __DIR__ . '/../../pengolahan/konfigurasi/Database.php',
 ]);
 
 $muatFilePertama([
@@ -40,23 +41,15 @@ if (function_exists('mulaiSessionAman')) {
     session_start();
 }
 
-if (class_exists('PerantaraAutentikasi') && method_exists('PerantaraAutentikasi', 'wajibLogin')) {
-    PerantaraAutentikasi::wajibLogin('../../../login.php');
-} elseif (empty($_SESSION['user_id'])) {
-    header('Location: ../../../login.php');
-    exit;
-}
-
-$roleAktif = strtolower((string) ($_SESSION['role_aktif'] ?? ($_SESSION['role'] ?? '')));
-if ($roleAktif !== 'admin') {
+$setPesan = static function (string $tipe, string $teks): void {
     if (function_exists('setFlashPesan')) {
-        setFlashPesan('danger', 'Akses ditolak. Hanya Admin yang dapat membuat akun.');
+        setFlashPesan($tipe, $teks);
+    } else {
+        $_SESSION['flash_pesan'] = ['tipe' => $tipe, 'pesan' => $teks];
     }
-    header('Location: ../../../index.php?halaman=beranda');
-    exit;
-}
+};
 
-$redirectDefault  = '../../../index.php?halaman=akun_wali_murid';
+$redirectDefault  = '../../../index.php?halaman=akun_pengguna';
 $redirectInput    = isset($_POST['redirect_ke']) && is_string($_POST['redirect_ke']) ? trim($_POST['redirect_ke']) : '';
 $halamanDiizinkan = [
     'beranda',
@@ -102,62 +95,36 @@ if (function_exists('validasiTokenKeamanan')) {
 }
 
 if (!$tokenValid) {
-    if (function_exists('setFlashPesan')) {
-        setFlashPesan('danger', 'Token keamanan tidak valid. Silakan coba lagi.');
-    }
+    $setPesan('danger', 'Token keamanan tidak valid. Silakan coba lagi.');
     header('Location: ' . $redirectUrl);
     exit;
 }
 
-$formatTanggalLahir = static function (string $tanggal): string {
-    $bersih = trim($tanggal);
-    if ($bersih === '') {
-        return '';
-    }
-
-    $dt = DateTimeImmutable::createFromFormat('Y-m-d', $bersih);
-    if ($dt instanceof DateTimeImmutable) {
-        return $dt->format('dmY');
-    }
-
-    $ts = strtotime($bersih);
-    if ($ts !== false) {
-        return date('dmY', $ts);
-    }
-
-    return preg_replace('/\D+/', '', $bersih) ?? '';
-};
-
 $namaLengkap  = trim((string) ($_POST['nama_lengkap'] ?? ($_POST['nama_wali'] ?? ($_POST['nama'] ?? ''))));
-$username     = trim((string) ($_POST['username'] ?? ($_POST['nis'] ?? ($_POST['id_pengguna'] ?? ''))));
+$username     = trim((string) ($_POST['username'] ?? ($_POST['nis'] ?? ($_POST['nip'] ?? ($_POST['id_pengguna'] ?? '')))));
 $passwordAwal = (string) ($_POST['password_awal'] ?? ($_POST['password'] ?? ''));
-$tanggalLahir = trim((string) ($_POST['tanggal_lahir'] ?? ''));
-$roleTujuan   = strtolower(trim((string) ($_POST['role_tujuan'] ?? 'wali_murid')));
+$roleTujuan   = strtolower(trim((string) ($_POST['role_tujuan'] ?? ($_POST['role'] ?? ($_POST['peran'] ?? 'wali_murid')))));
 
-if ($passwordAwal === '' && $tanggalLahir !== '') {
-    $passwordAwal = $formatTanggalLahir($tanggalLahir);
+if (str_contains($roleTujuan, 'wali')) {
+    $roleTujuan = 'wali_murid';
+} elseif (str_contains($roleTujuan, 'guru')) {
+    $roleTujuan = 'guru';
 }
 
 if ($namaLengkap === '' || $username === '' || $passwordAwal === '') {
-    if (function_exists('setFlashPesan')) {
-        setFlashPesan('danger', 'Nama lengkap, username/ID, dan password awal atau tanggal lahir wajib diisi.');
-    }
+    $setPesan('danger', 'Peran, NIP/NIS (Username), Nama Lengkap, dan Password wajib diisi.');
     header('Location: ' . $redirectUrl);
     exit;
 }
 
 if (!preg_match('/^[a-zA-Z0-9_.-]{3,60}$/', $username)) {
-    if (function_exists('setFlashPesan')) {
-        setFlashPesan('danger', 'Username / ID hanya boleh berisi huruf, angka, titik, strip, atau underscore (3-60 karakter).');
-    }
+    $setPesan('danger', 'Username / ID hanya boleh berisi huruf, angka, titik, strip, atau underscore (3-60 karakter).');
     header('Location: ' . $redirectUrl);
     exit;
 }
 
 if (strlen($passwordAwal) < 6) {
-    if (function_exists('setFlashPesan')) {
-        setFlashPesan('danger', 'Password awal minimal 6 karakter (atau tanggal lahir 8 digit DDMMYYYY).');
-    }
+    $setPesan('danger', 'Password awal minimal 6 karakter.');
     header('Location: ' . $redirectUrl);
     exit;
 }
@@ -180,9 +147,7 @@ if (class_exists('Database')) {
 }
 
 if (!($pdo instanceof PDO)) {
-    if (function_exists('setFlashPesan')) {
-        setFlashPesan('danger', 'Koneksi database gagal.');
-    }
+    $setPesan('danger', 'Koneksi database gagal.');
     header('Location: ' . $redirectUrl);
     exit;
 }
@@ -239,6 +204,10 @@ try {
             ':id'           => $existingUserId,
         ];
 
+        if (in_array('role', $kolomUsers, true)) {
+            $setBagian[]                 = '`role` = :role_val';
+            $paramsUpdate[':role_val'] = $roleTujuan;
+        }
         if (in_array('status_akun', $kolomUsers, true)) {
             $setBagian[] = "`status_akun` = 'aktif'";
         }
@@ -252,11 +221,15 @@ try {
     } else {
         $kolomInsert = ['username', $kolomNama, $kolomPassword];
         $nilaiInsert = [
-            ':username'     => $username,
-            ':' . $kolomNama => $namaLengkap,
+            ':username'          => $username,
+            ':' . $kolomNama     => $namaLengkap,
             ':' . $kolomPassword => $hashPassword,
         ];
 
+        if (in_array('role', $kolomUsers, true)) {
+            $kolomInsert[]       = 'role';
+            $nilaiInsert[':role'] = $roleTujuan;
+        }
         if (in_array('status_akun', $kolomUsers, true)) {
             $kolomInsert[]             = 'status_akun';
             $nilaiInsert[':status_akun'] = 'aktif';
@@ -312,82 +285,6 @@ try {
         }
     }
 
-    if ($userId > 0 && $roleTujuan === 'guru' && $adaTabel($pdo, 'guru')) {
-        $kolomGuru  = $ambilKolom($pdo, 'guru');
-        $nipBersih  = preg_replace('/_\d+$/', '', $username);
-        $nipBersih  = is_string($nipBersih) && $nipBersih !== '' ? $nipBersih : $username;
-        $jkInput    = strtoupper(trim((string) ($_POST['jenis_kelamin'] ?? 'L')));
-        $jkValid    = in_array($jkInput, ['L', 'P'], true) ? $jkInput : 'L';
-        $mapelInput = trim((string) ($_POST['mata_pelajaran'] ?? ''));
-
-        $stmtCekGuru = $pdo->prepare(
-            'SELECT `id` FROM `guru` WHERE `user_id` = :user_id OR (`nip` <> \'\' AND `nip` = :nip) LIMIT 1'
-        );
-        $stmtCekGuru->execute([':user_id' => $userId, ':nip' => $nipBersih]);
-        $guruIdAda = (int) ($stmtCekGuru->fetchColumn() ?: 0);
-
-        if ($guruIdAda > 0) {
-            $setGuru    = [];
-            $paramsGuru = [':id' => $guruIdAda];
-            if (in_array('user_id', $kolomGuru, true)) {
-                $setGuru[]            = '`user_id` = :user_id';
-                $paramsGuru[':user_id'] = $userId;
-            }
-            if (in_array('nip', $kolomGuru, true)) {
-                $setGuru[]        = '`nip` = :nip';
-                $paramsGuru[':nip'] = $nipBersih;
-            }
-            if (in_array('nama_guru', $kolomGuru, true)) {
-                $setGuru[]              = '`nama_guru` = :nama_guru';
-                $paramsGuru[':nama_guru'] = $namaLengkap;
-            }
-            if ($mapelInput !== '' && in_array('mata_pelajaran', $kolomGuru, true)) {
-                $setGuru[]                   = '`mata_pelajaran` = :mata_pelajaran';
-                $paramsGuru[':mata_pelajaran'] = $mapelInput;
-            }
-            if ($setGuru !== []) {
-                $pdo->prepare('UPDATE `guru` SET ' . implode(', ', $setGuru) . ' WHERE `id` = :id')
-                    ->execute($paramsGuru);
-            }
-        } else {
-            $kolGuruInsert   = [];
-            $nilaiGuruInsert = [];
-            if (in_array('user_id', $kolomGuru, true)) {
-                $kolGuruInsert[]            = 'user_id';
-                $nilaiGuruInsert[':user_id'] = $userId;
-            }
-            if (in_array('nip', $kolomGuru, true)) {
-                $kolGuruInsert[]        = 'nip';
-                $nilaiGuruInsert[':nip'] = $nipBersih;
-            }
-            if (in_array('nama_guru', $kolomGuru, true)) {
-                $kolGuruInsert[]              = 'nama_guru';
-                $nilaiGuruInsert[':nama_guru'] = $namaLengkap;
-            }
-            if (in_array('mata_pelajaran', $kolomGuru, true)) {
-                $kolGuruInsert[]                   = 'mata_pelajaran';
-                $nilaiGuruInsert[':mata_pelajaran'] = $mapelInput !== '' ? $mapelInput : null;
-            }
-            if (in_array('jenis_kelamin', $kolomGuru, true)) {
-                $kolGuruInsert[]                  = 'jenis_kelamin';
-                $nilaiGuruInsert[':jenis_kelamin'] = $jkValid;
-            }
-            if (in_array('status_aktif', $kolomGuru, true)) {
-                $kolGuruInsert[]                 = 'status_aktif';
-                $nilaiGuruInsert[':status_aktif'] = 1;
-            }
-            if ($kolGuruInsert !== []) {
-                $placeholdersGuru = array_map(static fn(string $c): string => ':' . $c, $kolGuruInsert);
-                $sqlInsertGuru    = sprintf(
-                    'INSERT INTO `guru` (%s) VALUES (%s)',
-                    implode(', ', array_map(static fn(string $c): string => "`{$c}`", $kolGuruInsert)),
-                    implode(', ', $placeholdersGuru)
-                );
-                $pdo->prepare($sqlInsertGuru)->execute($nilaiGuruInsert);
-            }
-        }
-    }
-
     if ($userId > 0 && $roleTujuan === 'wali_murid' && $adaTabel($pdo, 'wali_murid')) {
         $kolomWm = $ambilKolom($pdo, 'wali_murid');
         if (in_array('user_id', $kolomWm, true)) {
@@ -403,28 +300,35 @@ try {
                 $pdo->prepare("UPDATE `wali_murid` SET `{$namaKolomWm}` = :nama WHERE `id` = :id")
                     ->execute([':nama' => $namaLengkap, ':id' => $wmId]);
             } elseif ($namaKolomWm !== null) {
-                $pdo->prepare("INSERT INTO `wali_murid` (`user_id`, `{$namaKolomWm}`) VALUES (:uid, :nama)")
-                    ->execute([':uid' => $userId, ':nama' => $namaLengkap]);
+                $colsWm = ['user_id', $namaKolomWm];
+                $paramsWm = [':uid', ':nama'];
+                $valsWm   = [':uid' => $userId, ':nama' => $namaLengkap];
+
+                if (in_array('hubungan', $kolomWm, true)) {
+                    $colsWm[]             = 'hubungan';
+                    $paramsWm[]           = ':hubungan';
+                    $valsWm[':hubungan'] = 'Wali';
+                }
+
+                $sqlWm = sprintf(
+                    'INSERT INTO `wali_murid` (%s) VALUES (%s)',
+                    implode(', ', array_map(static fn(string $c): string => "`{$c}`", $colsWm)),
+                    implode(', ', $paramsWm)
+                );
+                $pdo->prepare($sqlWm)->execute($valsWm);
             }
         }
     }
 
     $pdo->commit();
 
-    if (function_exists('setFlashPesan')) {
-        $labelPeran = $roleTujuan === 'wali_murid' ? 'Wali Murid' : 'Guru';
-        setFlashPesan(
-            'success',
-            "Akun {$labelPeran} dengan username/ID \"{$username}\" berhasil disimpan (password awal: {$passwordAwal})."
-        );
-    }
+    $labelPeran = $roleTujuan === 'wali_murid' ? 'Wali Murid' : 'Guru';
+    $setPesan('success', "Akun {$labelPeran} dengan username/ID \"{$username}\" berhasil disimpan.");
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) {
         $pdo->rollBack();
     }
-    if (function_exists('setFlashPesan')) {
-        setFlashPesan('danger', 'Gagal menyimpan akun: ' . $e->getMessage());
-    }
+    $setPesan('danger', 'Gagal menyimpan akun: ' . $e->getMessage());
 }
 
 header('Location: ' . $redirectUrl);
