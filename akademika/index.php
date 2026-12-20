@@ -178,7 +178,7 @@ $ruteGuru = [
 ];
 
 $ruteWaliMurid = [
-    'beranda'        => __DIR__ . '/frontend/halaman/wali_murid/beranda.php',
+    'beranda'        => __DIR__ . '/frontend/halaman/beranda.php',
     'profil_anak'    => __DIR__ . '/frontend/halaman/wali_murid/profil_anak.php',
     'nilai_anak'     => __DIR__ . '/frontend/halaman/wali_murid/nilai_anak.php',
     'ganti_password' => __DIR__ . '/frontend/halaman/ganti_password.php',
