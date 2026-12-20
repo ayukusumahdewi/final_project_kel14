@@ -1,11 +1,11 @@
 -- Database: akademika
 -- Sistem Informasi Pengelolaan Nilai Akademik Siswa Berbasis Web
 
-CREATE DATABASE IF NOT EXISTS `akademika`
+CREATE DATABASE IF NOT EXISTS `db_akademika`
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
-USE `akademika`;
+USE `db_akademika`;
 
 CREATE TABLE `roles` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,

@@ -2,38 +2,83 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/backend/pengolahan/bantuan/token_keamanan.php';
-require_once __DIR__ . '/backend/pengolahan/bantuan/functions.php';
-require_once __DIR__ . '/backend/pengolahan/konfigurasi/Database.php';
-require_once __DIR__ . '/backend/pengolahan/perantara/PerantaraAutentikasi.php';
+$muatFile = static function (array $kandidat): void {
+    foreach ($kandidat as $path) {
+        if (is_file($path)) {
+            require_once $path;
+            return;
+        }
+    }
+};
 
-mulaiSessionAman();
+$muatFile([
+    __DIR__ . '/backend/bantuan/token_keamanan.php',
+    __DIR__ . '/backend/bantuan/token.php',
+    __DIR__ . '/backend/bantuan/keamanan.php',
+    __DIR__ . '/backend/bantuan/csrf.php',
+]);
 
-if (method_exists('PerantaraAutentikasi', 'wajibLogin')) {
+$muatFile([
+    __DIR__ . '/backend/bantuan/functions.php',
+    __DIR__ . '/backend/bantuan/fungsi.php',
+]);
+
+$muatFile([
+    __DIR__ . '/backend/pengolahan/konfigurasi/Database.php',
+    __DIR__ . '/backend/konfigurasi/database.php',
+]);
+
+$muatFile([
+    __DIR__ . '/backend/perantara/PerantaraAutentikasi.php',
+    __DIR__ . '/backend/perantara/perantara_autentikasi.php',
+]);
+
+if (function_exists('mulaiSessionAman')) {
+    mulaiSessionAman();
+} elseif (session_status() !== PHP_SESSION_ACTIVE) {
+    session_start();
+}
+
+if (class_exists('PerantaraAutentikasi') && method_exists('PerantaraAutentikasi', 'wajibLogin')) {
     PerantaraAutentikasi::wajibLogin('login.php');
 } elseif (empty($_SESSION['user_id'])) {
     header('Location: login.php');
     exit;
 }
 
-$db  = null;
-$pdo = null;
+$pdo          = null;
+$errorKoneksi = null;
+
 if (class_exists('Database')) {
-    $db = new Database();
-    if (method_exists($db, 'getKoneksi')) {
-        $conn = $db->getKoneksi();
-        if ($conn instanceof PDO) {
-            $pdo = $conn;
+    try {
+        $db = new Database();
+        if (method_exists($db, 'getKoneksi')) {
+            $koneksi = $db->getKoneksi();
+            if ($koneksi instanceof PDO) {
+                $pdo = $koneksi;
+            }
+        } elseif (property_exists($db, 'koneksi') && $db->koneksi instanceof PDO) {
+            $pdo = $db->koneksi;
         }
+        if (!($pdo instanceof PDO)) {
+            $errorKoneksi = 'Objek koneksi PDO tidak tersedia.';
+        }
+    } catch (Throwable $e) {
+        $errorKoneksi = $e->getMessage();
     }
+} else {
+    $errorKoneksi = 'Kelas Database tidak ditemukan.';
 }
 
 $roleAktif   = strtolower((string) ($_SESSION['role_aktif'] ?? ($_SESSION['role'] ?? 'user')));
 $namaLengkap = (string) ($_SESSION['nama_lengkap'] ?? ($_SESSION['username'] ?? 'Pengguna'));
-$daftarRole  = is_array($_SESSION['daftar_role'] ?? null) ? $_SESSION['daftar_role'] : [$roleAktif];
+$daftarRole  = is_array($_SESSION['daftar_role'] ?? null) && $_SESSION['daftar_role'] !== []
+    ? $_SESSION['daftar_role']
+    : [$roleAktif];
 
-$halamanInput = isset($_GET['halaman']) && is_string($_GET['halaman']) ? trim($_GET['halaman']) : '';
-$halaman      = $halamanInput !== '' ? $halamanInput : 'beranda';
+$halaman = isset($_GET['halaman']) && is_string($_GET['halaman']) && trim($_GET['halaman']) !== ''
+    ? trim($_GET['halaman'])
+    : 'beranda';
 
 $escape = static function (string $teks): string {
     return function_exists('escapeHtml') ? escapeHtml($teks) : htmlspecialchars($teks, ENT_QUOTES, 'UTF-8');
@@ -63,21 +108,21 @@ if ($pdo instanceof PDO && $roleAktif === 'admin') {
                 }
             }
         }
-    } catch (Throwable $e) {
+    } catch (Throwable) {
         $jumlahMenungguAcc = 0;
     }
 }
 
 $menuAdmin = [
-    ['halaman' => 'beranda',          'label' => 'Beranda',                     'ikon' => 'bi-house-door'],
-    ['halaman' => 'persetujuan_akun', 'label' => 'Persetujuan Password (ACC)',  'ikon' => 'bi-person-check', 'badge' => $jumlahMenungguAcc],
-    ['halaman' => 'akun_pengguna',    'label' => 'Buat Akun NIP / NIS',         'ikon' => 'bi-person-plus'],
-    ['halaman' => 'siswa',            'label' => 'Data Siswa',                  'ikon' => 'bi-people'],
-    ['halaman' => 'guru',             'label' => 'Data Guru',                   'ikon' => 'bi-person-badge'],
-    ['halaman' => 'wali_murid',       'label' => 'Data Wali Murid',             'ikon' => 'bi-person-hearts'],
-    ['halaman' => 'kelas',            'label' => 'Data Wali Kelas',             'ikon' => 'bi-building'],
-    ['halaman' => 'mata_pelajaran',   'label' => 'Mata Pelajaran',              'ikon' => 'bi-journal-bookmark'],
-    ['halaman' => 'bobot_kkm',        'label' => 'Bobot, KKM & Predikat',       'ikon' => 'bi-sliders'],
+    ['halaman' => 'beranda',          'label' => 'Beranda',                    'ikon' => 'bi-house-door'],
+    ['halaman' => 'persetujuan_akun', 'label' => 'Persetujuan Password (ACC)', 'ikon' => 'bi-person-check', 'badge' => $jumlahMenungguAcc],
+    ['halaman' => 'akun_pengguna',    'label' => 'Buat Akun NIP / NIS',        'ikon' => 'bi-person-plus'],
+    ['halaman' => 'siswa',            'label' => 'Data Siswa',                 'ikon' => 'bi-people'],
+    ['halaman' => 'guru',             'label' => 'Data Guru',                  'ikon' => 'bi-person-badge'],
+    ['halaman' => 'wali_murid',       'label' => 'Data Wali Murid',            'ikon' => 'bi-person-hearts'],
+    ['halaman' => 'kelas',            'label' => 'Data Wali Kelas',            'ikon' => 'bi-building'],
+    ['halaman' => 'mata_pelajaran',   'label' => 'Mata Pelajaran',             'ikon' => 'bi-journal-bookmark'],
+    ['halaman' => 'bobot_kkm',        'label' => 'Bobot, KKM & Predikat',      'ikon' => 'bi-sliders'],
 ];
 
 $menuGuru = [
@@ -107,7 +152,8 @@ $ruteAdmin = [
     'guru_kelas'       => __DIR__ . '/frontend/halaman/admin/guru/per_kelas.php',
     'wali_murid'       => __DIR__ . '/frontend/halaman/admin/wali_murid/index.php',
     'wali_murid_kelas' => __DIR__ . '/frontend/halaman/admin/wali_murid/per_kelas.php',
-    'kelas'            => __DIR__ . '/frontend/halaman/admin/kelas/index.php',
+    'kelas'            => __DIR__ . '/frontend/halaman/admin/wali_kelas/index.php',
+    'wali_kelas'       => __DIR__ . '/frontend/halaman/admin/wali_kelas/index.php',
     'mata_pelajaran'   => __DIR__ . '/frontend/halaman/admin/mata_pelajaran/index.php',
     'bobot_kkm'        => __DIR__ . '/frontend/halaman/admin/bobot_kkm/index.php',
     'ganti_password'   => __DIR__ . '/frontend/halaman/ganti_password.php',
@@ -189,13 +235,7 @@ $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
       <div class="container-fluid px-0 d-flex align-items-center justify-content-between gap-2">
         <div class="d-flex align-items-center gap-2 gap-lg-3">
           <?php if ($daftarMenuSidebar !== []): ?>
-            <button
-              id="btnToggleSidebar"
-              class="btn btn-outline-tosca rounded-3 px-2.5 py-1.5"
-              type="button"
-              aria-label="Buka atau Tutup Menu"
-              title="Buka / Tutup Menu"
-            >
+            <button id="btnToggleSidebar" class="btn btn-outline-tosca rounded-3 px-2.5 py-1.5" type="button" aria-label="Buka atau Tutup Menu" title="Buka / Tutup Menu">
               <i class="bi bi-list fs-5"></i>
             </button>
           <?php endif; ?>
@@ -253,6 +293,13 @@ $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
     </nav>
 
     <main class="container-fluid py-4 px-3 px-lg-4 flex-grow-1">
+      <?php if ($errorKoneksi !== null): ?>
+        <div class="alert alert-danger rounded-3 shadow-sm mb-4" role="alert">
+          <i class="bi bi-database-exclamation me-2"></i>
+          <strong>Koneksi database gagal:</strong> <?= $escape($errorKoneksi); ?>
+        </div>
+      <?php endif; ?>
+
       <?php if ($flash !== null): ?>
         <div class="alert alert-<?= $escape((string) $flash['tipe']); ?> alert-dismissible fade show rounded-3 shadow-sm ak-reveal" role="alert">
           <i class="bi bi-info-circle-fill me-2"></i>
@@ -315,7 +362,6 @@ $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
     document.addEventListener('DOMContentLoaded', function () {
       const btnToggle = document.getElementById('btnToggleSidebar');
       if (!btnToggle) return;
-
       btnToggle.addEventListener('click', function () {
         document.body.classList.toggle('sidebar-tertutup');
       });
