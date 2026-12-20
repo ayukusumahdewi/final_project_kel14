@@ -39,6 +39,10 @@ $escape = static function (string $teks): string {
     return function_exists('escapeHtml') ? escapeHtml($teks) : htmlspecialchars($teks, ENT_QUOTES, 'UTF-8');
 };
 
+$teksSambutanNavbar = $roleAktif === 'admin'
+    ? '👋 Selamat datang Admin !'
+    : '👋 Selamat datang !';
+
 $jumlahMenungguAcc = 0;
 if ($pdo instanceof PDO && $roleAktif === 'admin') {
     try {
@@ -69,7 +73,7 @@ $menuAdmin = [
     ['halaman' => 'siswa',            'label' => 'Data Siswa',                  'ikon' => 'bi-people'],
     ['halaman' => 'guru',             'label' => 'Data Guru',                   'ikon' => 'bi-person-badge'],
     ['halaman' => 'wali_murid',       'label' => 'Data Wali Murid',             'ikon' => 'bi-person-hearts'],
-    ['halaman' => 'kelas',            'label' => 'Data Wali Kelas',                  'ikon' => 'bi-building'],
+    ['halaman' => 'kelas',            'label' => 'Data Wali Kelas',             'ikon' => 'bi-building'],
     ['halaman' => 'mata_pelajaran',   'label' => 'Mata Pelajaran',              'ikon' => 'bi-journal-bookmark'],
     ['halaman' => 'bobot_kkm',        'label' => 'Bobot, KKM & Predikat',       'ikon' => 'bi-sliders'],
 ];
@@ -164,8 +168,8 @@ $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
 
   <div class="flex-grow-1 d-flex flex-column min-w-0">
     <nav class="navbar navbar-expand-lg bg-white border-bottom sticky-top px-3 px-lg-4 py-2 shadow-sm">
-      <div class="container-fluid px-0">
-        <div class="d-flex align-items-center gap-2">
+      <div class="container-fluid px-0 d-flex align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2 gap-lg-3">
           <?php if ($roleAktif === 'admin'): ?>
             <button class="btn btn-outline-tosca d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarOffcanvas" aria-controls="sidebarOffcanvas" aria-label="Buka Menu">
               <i class="bi bi-list fs-5"></i>
@@ -174,6 +178,9 @@ $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
           <a href="index.php?halaman=beranda" class="fw-bold text-tosca-dark text-decoration-none <?= $roleAktif === 'admin' ? 'd-lg-none' : ''; ?>">
             AKADEMIKA
           </a>
+          <div class="bg-light border rounded-3 px-3 py-1.5 fw-semibold text-tosca-dark fs-6 mb-0" style="white-space: nowrap;">
+            <?= $escape($teksSambutanNavbar); ?>
+          </div>
         </div>
 
         <div class="d-flex align-items-center gap-2 gap-md-3 ms-auto">
