@@ -85,6 +85,7 @@ $ruteAdmin = [
     'guru'             => __DIR__ . '/frontend/halaman/admin/guru/index.php',
     'guru_kelas'       => __DIR__ . '/frontend/halaman/admin/guru/per_kelas.php',
     'wali_murid'       => __DIR__ . '/frontend/halaman/admin/wali_murid/index.php',
+    'wali_murid_kelas' => __DIR__ . '/frontend/halaman/admin/wali_murid/per_kelas.php',
     'kelas'            => __DIR__ . '/frontend/halaman/admin/kelas/index.php',
     'mata_pelajaran'   => __DIR__ . '/frontend/halaman/admin/mata_pelajaran/index.php',
     'penugasan'        => __DIR__ . '/frontend/halaman/admin/penugasan/index.php',
