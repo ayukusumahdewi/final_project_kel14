@@ -25,8 +25,8 @@ if ($roleAktif !== 'admin') {
     exit;
 }
 
-$redirectDefault = '../../../../index.php?halaman=persetujuan_akun';
-$redirectInput   = isset($_POST['redirect_ke']) && is_string($_POST['redirect_ke']) ? trim($_POST['redirect_ke']) : '';
+$redirectDefault  = '../../../../index.php?halaman=persetujuan_akun';
+$redirectInput    = isset($_POST['redirect_ke']) && is_string($_POST['redirect_ke']) ? trim($_POST['redirect_ke']) : '';
 $halamanDiizinkan = [
     'beranda',
     'persetujuan_akun',
@@ -88,7 +88,6 @@ $passwordAwal = (string) ($_POST['password_awal'] ?? '');
 $tanggalLahir = trim((string) ($_POST['tanggal_lahir'] ?? ''));
 $roleTujuan   = strtolower(trim((string) ($_POST['role_tujuan'] ?? '')));
 
-// Jika password_awal kosong tetapi tanggal_lahir diisi, gunakan format DDMMYYYY
 if ($passwordAwal === '' && $tanggalLahir !== '') {
     $passwordAwal = $formatTanggalLahir($tanggalLahir);
 }
@@ -217,11 +216,11 @@ try {
         }
 
         if (in_array('role', $kolomUsers, true)) {
-            $setBagian[]          = '`role` = :role_val';
+            $setBagian[]              = '`role` = :role_val';
             $paramsUpdate['role_val'] = $roleTujuan;
         } elseif (in_array('peran', $kolomUsers, true)) {
-            $setBagian[]           = '`peran` = :role_val';
-            $paramsUpdate['role_val']  = $roleTujuan;
+            $setBagian[]              = '`peran` = :role_val';
+            $paramsUpdate['role_val'] = $roleTujuan;
         }
 
         $sqlUpdate = 'UPDATE `users` SET ' . implode(', ', $setBagian) . ' WHERE `id` = :id';
@@ -240,7 +239,7 @@ try {
             $kolomInsert[]              = 'status_akun';
             $nilaiInsert['status_akun'] = 'aktif';
         } elseif (in_array('status', $kolomUsers, true)) {
-            $kolomInsert[]           = 'status';
+            $kolomInsert[]         = 'status';
             $nilaiInsert['status'] = 'aktif';
         }
 
@@ -327,6 +326,91 @@ try {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // Sinkronisasi otomatis ke tabel `guru` saat peran yang dibuat adalah `guru`
+    if ($userId > 0 && $roleTujuan === 'guru' && $adaTabel($pdo, 'guru')) {
+        $kolomGuru  = $ambilKolom($pdo, 'guru');
+        $nipBersih  = preg_replace('/_\d+$/', '', $username);
+        $nipBersih  = is_string($nipBersih) && $nipBersih !== '' ? $nipBersih : $username;
+        $jkInput    = strtoupper(trim((string) ($_POST['jenis_kelamin'] ?? 'L')));
+        $jkValid    = in_array($jkInput, ['L', 'P'], true) ? $jkInput : 'L';
+        $mapelInput = trim((string) ($_POST['mata_pelajaran'] ?? ''));
+
+        $stmtCekGuru = $pdo->prepare(
+            'SELECT `id` FROM `guru` WHERE `user_id` = :user_id OR (`nip` <> \'\' AND `nip` = :nip) LIMIT 1'
+        );
+        $stmtCekGuru->execute([
+            'user_id' => $userId,
+            'nip'     => $nipBersih,
+        ]);
+        $guruIdAda = (int) ($stmtCekGuru->fetchColumn() ?: 0);
+
+        if ($guruIdAda > 0) {
+            $setGuru    = [];
+            $paramsGuru = ['id' => $guruIdAda];
+
+            if (in_array('user_id', $kolomGuru, true)) {
+                $setGuru[]           = '`user_id` = :user_id';
+                $paramsGuru['user_id'] = $userId;
+            }
+            if (in_array('nip', $kolomGuru, true)) {
+                $setGuru[]       = '`nip` = :nip';
+                $paramsGuru['nip'] = $nipBersih;
+            }
+            if (in_array('nama_guru', $kolomGuru, true)) {
+                $setGuru[]             = '`nama_guru` = :nama_guru';
+                $paramsGuru['nama_guru'] = $namaLengkap;
+            }
+            if ($mapelInput !== '' && in_array('mata_pelajaran', $kolomGuru, true)) {
+                $setGuru[]                  = '`mata_pelajaran` = :mata_pelajaran';
+                $paramsGuru['mata_pelajaran'] = $mapelInput;
+            }
+
+            if ($setGuru !== []) {
+                $stmtUpdGuru = $pdo->prepare('UPDATE `guru` SET ' . implode(', ', $setGuru) . ' WHERE `id` = :id');
+                $stmtUpdGuru->execute($paramsGuru);
+            }
+        } else {
+            $kolGuruInsert   = [];
+            $nilaiGuruInsert = [];
+
+            if (in_array('user_id', $kolomGuru, true)) {
+                $kolGuruInsert[]           = 'user_id';
+                $nilaiGuruInsert['user_id'] = $userId;
+            }
+            if (in_array('nip', $kolomGuru, true)) {
+                $kolGuruInsert[]       = 'nip';
+                $nilaiGuruInsert['nip'] = $nipBersih;
+            }
+            if (in_array('nama_guru', $kolomGuru, true)) {
+                $kolGuruInsert[]             = 'nama_guru';
+                $nilaiGuruInsert['nama_guru'] = $namaLengkap;
+            }
+            if (in_array('mata_pelajaran', $kolomGuru, true)) {
+                $kolGuruInsert[]                  = 'mata_pelajaran';
+                $nilaiGuruInsert['mata_pelajaran'] = $mapelInput !== '' ? $mapelInput : null;
+            }
+            if (in_array('jenis_kelamin', $kolomGuru, true)) {
+                $kolGuruInsert[]                 = 'jenis_kelamin';
+                $nilaiGuruInsert['jenis_kelamin'] = $jkValid;
+            }
+            if (in_array('status_aktif', $kolomGuru, true)) {
+                $kolGuruInsert[]                = 'status_aktif';
+                $nilaiGuruInsert['status_aktif'] = 1;
+            }
+
+            if ($kolGuruInsert !== []) {
+                $placeholdersGuru = array_map(static fn(string $c): string => ':' . $c, $kolGuruInsert);
+                $sqlInsertGuru    = sprintf(
+                    'INSERT INTO `guru` (%s) VALUES (%s)',
+                    implode(', ', array_map(static fn(string $c): string => "`{$c}`", $kolGuruInsert)),
+                    implode(', ', $placeholdersGuru)
+                );
+                $stmtInsGuru = $pdo->prepare($sqlInsertGuru);
+                $stmtInsGuru->execute($nilaiGuruInsert);
             }
         }
     }
