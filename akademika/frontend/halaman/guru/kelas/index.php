@@ -31,8 +31,6 @@ $namaLogin     = trim((string) ($namaLengkap ?? ($_SESSION['nama_lengkap'] ?? ($
 $guruIdLogin   = 0;
 $namaGuruLogin = $namaLogin;
 $guruById      = [];
-$guruByUserId  = [];
-$guruByNama    = [];
 
 try {
     $stmtAllG = $pdo->query('SELECT `id`, `user_id`, `nip`, `nama_guru`, `mata_pelajaran` FROM `guru` ORDER BY `id` ASC');
@@ -52,12 +50,6 @@ try {
 
         if ($gid > 0) {
             $guruById[$gid] = $infoG;
-        }
-        if ($uidG > 0) {
-            $guruByUserId[$uidG] = $infoG;
-        }
-        if ($namaBaris !== '') {
-            $guruByNama[$normNama($namaBaris)] = $infoG;
         }
 
         $cocokUid  = ($userIdLogin > 0 && $uidG > 0 && $uidG === $userIdLogin);
@@ -81,13 +73,13 @@ $daftarKelasDiampu = [];
 try {
     $stmtK = $pdo->query('SELECT `id`, `kode_kelas`, `nama_kelas`, `tingkat`, `tahun_ajaran_id`, `wali_kelas_guru_id` FROM `kelas` ORDER BY `id` ASC');
     foreach ($stmtK ? ($stmtK->fetchAll(PDO::FETCH_ASSOC) ?: []) : [] as $rk) {
-        $kid       = (int) ($rk['id'] ?? 0);
-        $kodeK     = trim((string) ($rk['kode_kelas'] ?? ''));
-        $namaK     = trim((string) ($rk['nama_kelas'] ?? ($kodeK !== '' ? $kodeK : "Kelas #{$kid}")));
-        $wkGuruId  = (int) ($rk['wali_kelas_guru_id'] ?? 0);
-        $guruWali  = $wkGuruId > 0 ? ($guruById[$wkGuruId] ?? null) : null;
-        $wkTampil  = ($guruWali !== null && $guruWali['nama_guru'] !== '') ? (string) $guruWali['nama_guru'] : '-';
-        $nipWk     = ($guruWali !== null && $guruWali['nip'] !== '') ? (string) $guruWali['nip'] : '-';
+        $kid      = (int) ($rk['id'] ?? 0);
+        $kodeK    = trim((string) ($rk['kode_kelas'] ?? ''));
+        $namaK    = trim((string) ($rk['nama_kelas'] ?? ($kodeK !== '' ? $kodeK : "Kelas #{$kid}")));
+        $wkGuruId = (int) ($rk['wali_kelas_guru_id'] ?? 0);
+        $guruWali = $wkGuruId > 0 ? ($guruById[$wkGuruId] ?? null) : null;
+        $wkTampil = ($guruWali !== null && $guruWali['nama_guru'] !== '') ? (string) $guruWali['nama_guru'] : '-';
+        $nipWk    = ($guruWali !== null && $guruWali['nip'] !== '') ? (string) $guruWali['nip'] : '-';
 
         $itemKelas = [
             'id'                 => $kid,
@@ -113,7 +105,6 @@ try {
     echo '<div class="alert alert-warning rounded-3 small">Info data kelas: ' . $escape($e->getMessage()) . '</div>';
 }
 
-// Jika role guru dan tidak kebagian wali kelas: tampilkan Kelas, NIP, dan Nama Wali Kelas saja
 if ($roleCek === 'guru' && $daftarKelasDiampu === []) {
     $daftarWaliKelasTampil = array_filter(
         $daftarSemuaKelas,
@@ -195,7 +186,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $kelasAktifId > 0 && in_array($role
     }
 }
 
-// Ambil daftar siswa kelas
 $daftarSiswaKelas = [];
 try {
     if ($kelasAktifId > 0) {
@@ -212,7 +202,6 @@ try {
     echo '<div class="alert alert-warning rounded-3 small">Info siswa kelas: ' . $escape($e->getMessage()) . '</div>';
 }
 
-// Ambil daftar mata pelajaran & KKM
 $daftarMapel = [];
 $kkmDefault  = 75.0;
 try {
@@ -222,7 +211,6 @@ try {
     $daftarMapel = [];
 }
 
-// Ambil nilai akhir per siswa & mapel
 $nilaiSiswaMapel = [];
 $jumlahNilaiTerisi = 0;
 try {
