@@ -78,6 +78,28 @@ if ($adaTabel($pdo, 'mata_pelajaran')) {
     }
 }
 
+$daftarKelas = [];
+if ($adaTabel($pdo, 'kelas')) {
+    try {
+        $kolKls = $ambilKolom($pdo, 'kelas');
+        $kolNamaKls = in_array('nama_kelas', $kolKls, true)
+            ? '`nama_kelas`'
+            : (in_array('nama', $kolKls, true) ? '`nama`' : (in_array('kelas', $kolKls, true) ? '`kelas`' : null));
+        if ($kolNamaKls !== null) {
+            $stmtKls = $pdo->query("SELECT `id`, {$kolNamaKls} AS `nama_kelas` FROM `kelas` ORDER BY {$kolNamaKls} ASC");
+            if ($stmtKls) {
+                $daftarKelas = $stmtKls->fetchAll(PDO::FETCH_ASSOC) ?: [];
+                usort($daftarKelas, static fn(array $a, array $b): int => strnatcasecmp(
+                    (string) ($a['nama_kelas'] ?? ''),
+                    (string) ($b['nama_kelas'] ?? '')
+                ));
+            }
+        }
+    } catch (Throwable) {
+        $daftarKelas = [];
+    }
+}
+
 $pesanAksi = null;
 $tipePesan = 'info';
 
@@ -94,13 +116,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
         $pesanAksi = 'Token keamanan tidak valid. Silakan muat ulang halaman dan coba lagi.';
         $tipePesan = 'danger';
     } else {
-        $nipInput      = trim((string) ($_POST['nip'] ?? ''));
+        $idGuruMentah  = trim((string) ($_POST['id_guru'] ?? ($_POST['nip'] ?? '')));
+        $idGuruInput   = preg_replace('/\s+/', '', $idGuruMentah) ?? '';
         $namaInput     = trim((string) ($_POST['nama_guru'] ?? ''));
         $mapelInput    = trim((string) ($_POST['mata_pelajaran'] ?? ''));
         $jkInput       = strtoupper(trim((string) ($_POST['jenis_kelamin'] ?? '')));
         $noHpInput     = trim((string) ($_POST['no_hp'] ?? ''));
         $alamatInput   = trim((string) ($_POST['alamat'] ?? ''));
         $passwordInput = (string) ($_POST['password'] ?? '');
+        $kelasInput    = trim((string) ($_POST['kelas_id'] ?? ''));
 
         if ($namaInput === '' || !in_array($jkInput, ['L', 'P'], true)) {
             $pesanAksi = 'Nama guru dan jenis kelamin (L/P) wajib diisi.';
@@ -116,9 +140,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
                 $userIdBaru = null;
 
                 if ($adaTabel($pdo, 'users') && in_array('user_id', $kolGuru, true)) {
-                    $usernameAkun = $nipInput !== ''
-                        ? $nipInput
-                        : strtolower(preg_replace('/[^a-zA-Z0-9_]+/', '_', $namaInput) ?? 'guru') . '_' . random_int(10, 99);
+                    $usernameAkun = $idGuruInput !== ''
+                        ? $idGuruInput
+                        : ('guru_' . strtolower(preg_replace('/[^a-zA-Z0-9_]+/', '_', $namaInput) ?? 'akun') . '_' . random_int(10, 99));
 
                     $kolUsers = $ambilKolom($pdo, 'users');
                     $stmtCekU = $pdo->prepare('SELECT `id` FROM `users` WHERE `username` = :u LIMIT 1');
@@ -128,7 +152,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
                     if ($existingUser) {
                         $userIdBaru = (int) $existingUser['id'];
                     } else {
-                        $pwMentah = $passwordInput !== '' ? $passwordInput : ($nipInput !== '' ? $nipInput : '123456');
+                        $pwMentah = $passwordInput !== '' ? $passwordInput : ($idGuruInput !== '' ? $idGuruInput : '123456');
                         $pwHash   = password_hash($pwMentah, PASSWORD_DEFAULT);
 
                         $kolInsertU = [];
@@ -189,15 +213,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
                     $valInsertG[] = ':user_id';
                     $paramG[':user_id'] = $userIdBaru;
                 }
-                if ($nipInput !== '') {
+                if ($idGuruInput !== '') {
                     if (in_array('nip', $kolGuru, true)) {
                         $kolInsertG[] = '`nip`';
                         $valInsertG[] = ':nip';
-                        $paramG[':nip'] = $nipInput;
+                        $paramG[':nip'] = $idGuruInput;
                     } elseif (in_array('nip_guru', $kolGuru, true)) {
                         $kolInsertG[] = '`nip_guru`';
                         $valInsertG[] = ':nip_guru';
-                        $paramG[':nip_guru'] = $nipInput;
+                        $paramG[':nip_guru'] = $idGuruInput;
+                    } elseif (in_array('kode_guru', $kolGuru, true)) {
+                        $kolInsertG[] = '`kode_guru`';
+                        $valInsertG[] = ':kode_guru';
+                        $paramG[':kode_guru'] = $idGuruInput;
                     }
                 }
 
@@ -246,6 +274,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
                     }
                 }
 
+                if ($kelasInput !== '' && ctype_digit($kelasInput) && (int) $kelasInput > 0) {
+                    if (in_array('kelas_id', $kolGuru, true)) {
+                        $kolInsertG[] = '`kelas_id`';
+                        $valInsertG[] = ':kelas_id';
+                        $paramG[':kelas_id'] = (int) $kelasInput;
+                    } elseif (in_array('id_kelas', $kolGuru, true)) {
+                        $kolInsertG[] = '`id_kelas`';
+                        $valInsertG[] = ':id_kelas';
+                        $paramG[':id_kelas'] = (int) $kelasInput;
+                    }
+                }
+
                 if (in_array('no_hp', $kolGuru, true)) {
                     $kolInsertG[] = '`no_hp`';
                     $valInsertG[] = ':no_hp';
@@ -284,91 +324,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
     }
 }
 
-$daftarGuru = [];
-if ($adaTabel($pdo, 'guru')) {
-    try {
-        $kolGuru = $ambilKolom($pdo, 'guru');
-        $hasUsers = $adaTabel($pdo, 'users');
-        $kolUsers = $hasUsers ? $ambilKolom($pdo, 'users') : [];
-
-        $selectParts = ['g.`id`'];
-        if (in_array('user_id', $kolGuru, true)) {
-            $selectParts[] = 'g.`user_id`';
-        }
-        if (in_array('nip', $kolGuru, true)) {
-            $selectParts[] = 'g.`nip`';
-        } elseif (in_array('nip_guru', $kolGuru, true)) {
-            $selectParts[] = 'g.`nip_guru` AS `nip`';
-        } else {
-            $selectParts[] = "'' AS `nip`";
-        }
-
-        if ($hasUsers && in_array('username', $kolUsers, true) && in_array('user_id', $kolGuru, true)) {
-            $selectParts[] = 'u.`username`';
-        } else {
-            $selectParts[] = "'' AS `username`";
-        }
-
-        if (in_array('nama_guru', $kolGuru, true)) {
-            $selectParts[] = 'g.`nama_guru`';
-        } elseif ($hasUsers && in_array('nama_lengkap', $kolUsers, true) && in_array('user_id', $kolGuru, true)) {
-            $selectParts[] = 'u.`nama_lengkap` AS `nama_guru`';
-        } else {
-            $selectParts[] = "'' AS `nama_guru`";
-        }
-
-        if (in_array('jenis_kelamin', $kolGuru, true)) {
-            $selectParts[] = 'g.`jenis_kelamin`';
-        } elseif (in_array('jk', $kolGuru, true)) {
-            $selectParts[] = 'g.`jk` AS `jenis_kelamin`';
-        } else {
-            $selectParts[] = "'' AS `jenis_kelamin`";
-        }
-
-        if (in_array('no_hp', $kolGuru, true)) {
-            $selectParts[] = 'g.`no_hp`';
-        } elseif (in_array('telepon', $kolGuru, true)) {
-            $selectParts[] = 'g.`telepon` AS `no_hp`';
-        } else {
-            $selectParts[] = "'' AS `no_hp`";
-        }
-
-        if (in_array('alamat', $kolGuru, true)) {
-            $selectParts[] = 'g.`alamat`';
-        } else {
-            $selectParts[] = "'' AS `alamat`";
-        }
-
-        if (in_array('mata_pelajaran', $kolGuru, true)) {
-            $selectParts[] = 'g.`mata_pelajaran`';
-        } elseif (in_array('mapel', $kolGuru, true)) {
-            $selectParts[] = 'g.`mapel` AS `mata_pelajaran`';
-        } else {
-            $selectParts[] = "'' AS `mata_pelajaran`";
-        }
-
-        if (in_array('mata_pelajaran_id', $kolGuru, true)) {
-            $selectParts[] = 'g.`mata_pelajaran_id`';
-        } elseif (in_array('mapel_id', $kolGuru, true)) {
-            $selectParts[] = 'g.`mapel_id` AS `mata_pelajaran_id`';
-        } else {
-            $selectParts[] = '0 AS `mata_pelajaran_id`';
-        }
-
-        $sql = 'SELECT ' . implode(', ', $selectParts) . ' FROM `guru` g';
-        if ($hasUsers && in_array('user_id', $kolGuru, true)) {
-            $sql .= ' LEFT JOIN `users` u ON u.`id` = g.`user_id`';
-        }
-        $sql .= ' ORDER BY g.`id` ASC';
-
-        $stmt = $pdo->query($sql);
-        $daftarGuru = $stmt ? ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
-    } catch (Throwable $e) {
-        echo '<div class="alert alert-danger rounded-3 small">Gagal memuat data guru: ' . $escape($e->getMessage()) . '</div>';
-        $daftarGuru = [];
-    }
-}
-
 $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
 ?>
 
@@ -392,8 +347,17 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
         <input type="hidden" name="aksi" value="tambah_guru">
 
         <div class="col-12 col-md-4">
-          <label for="nipGuru" class="form-label small fw-semibold">NIP / Username</label>
-          <input type="text" id="nipGuru" name="nip" class="form-control" placeholder="Contoh: 113234">
+          <label for="idGuruInput" class="form-label small fw-semibold">ID Guru</label>
+          <input
+            type="text"
+            id="idGuruInput"
+            name="id_guru"
+            class="form-control"
+            placeholder="Contoh: G001"
+          >
+          <div class="form-text" style="font-size: 0.72rem;">
+            Dipakai juga sebagai username akun login guru (opsional).
+          </div>
         </div>
 
         <div class="col-12 col-md-5">
@@ -423,16 +387,28 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
         </div>
 
         <div class="col-12 col-md-4">
+          <label for="kelasGuru" class="form-label small fw-semibold">Kelas / Rombel</label>
+          <select id="kelasGuru" name="kelas_id" class="form-select">
+            <option value="">-- Belum Ditentukan --</option>
+            <?php foreach ($daftarKelas as $kls): ?>
+              <option value="<?= $escape((string) ($kls['id'] ?? '')); ?>">
+                <?= $escape((string) ($kls['nama_kelas'] ?? '')); ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+
+        <div class="col-12 col-md-4">
           <label for="noHpGuru" class="form-label small fw-semibold">No. HP</label>
           <input type="text" id="noHpGuru" name="no_hp" class="form-control" placeholder="08xxxxxxxxxx">
         </div>
 
-        <div class="col-12 col-md-4">
+        <div class="col-12 col-md-6">
           <label for="passwordGuru" class="form-label small fw-semibold">Password Awal Akun (Opsional)</label>
-          <input type="password" id="passwordGuru" name="password" class="form-control" placeholder="Default: sama dengan NIP">
+          <input type="password" id="passwordGuru" name="password" class="form-control" placeholder="Default: sama dengan ID Guru">
         </div>
 
-        <div class="col-12">
+        <div class="col-12 col-md-6">
           <label for="alamatGuru" class="form-label small fw-semibold">Alamat</label>
           <input type="text" id="alamatGuru" name="alamat" class="form-control" placeholder="Masukkan alamat">
         </div>
@@ -446,80 +422,41 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
     </div>
   </section>
 
-  <section class="card akademika-card border-0 shadow-sm rounded-4 overflow-hidden">
-    <div class="card-header bg-tosca-gradient text-white py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
-      <h1 class="h5 fw-bold mb-0">
-        <i class="bi bi-person-badge me-2"></i>Data Guru Terdaftar
-      </h1>
-      <span class="badge rounded-pill bg-light text-tosca-dark px-3 py-2 fw-semibold">
-        <?= count($daftarGuru); ?> Guru
-      </span>
-    </div>
+  <!-- Kotak Pilihan Data Guru Per Kelas (1, 2, 3, 4, 5, 6) -->
+  <div class="card akademika-card">
+    <div class="card-body p-4">
+      <div class="mb-3 pb-2 border-bottom">
+        <h2 class="h5 fw-bold text-tosca-dark mb-0">Data Guru Per Kelas</h2>
+        <small class="text-muted">Klik salah satu kotak kelas untuk membuka halaman data guru kelas tersebut beserta rombel A, B, C</small>
+      </div>
 
-    <div class="card-body p-0">
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-          <thead class="table-light">
-            <tr>
-              <th class="ps-4" style="width: 60px;">No</th>
-              <th>NIP / Username</th>
-              <th>Nama Guru</th>
-              <th>Mata Pelajaran</th>
-              <th>Jenis Kelamin</th>
-              <th>No. HP</th>
-              <th class="pe-4">Alamat</th>
-            </tr>
-          </thead>
-          <tbody>
-            <?php if ($daftarGuru === []): ?>
-              <tr>
-                <td colspan="7" class="text-center text-muted py-4">Belum ada data guru terdaftar.</td>
-              </tr>
-            <?php else: ?>
-              <?php foreach ($daftarGuru as $i => $g): ?>
-                <?php
-                $identitas = trim((string) ($g['nip'] ?? ''));
-                if ($identitas === '') {
-                    $identitas = trim((string) ($g['username'] ?? ''));
-                }
-                if ($identitas === '') {
-                    $identitas = '-';
-                }
+      <div class="row g-3">
+        <?php foreach (['1', '2', '3', '4', '5', '6'] as $tgkAngka): ?>
+          <div class="col-6 col-md-4 col-lg-2">
+            <a href="index.php?halaman=guru_kelas&amp;tingkat=<?= $tgkAngka; ?>"
+               class="card akademika-card akademika-card-hover text-decoration-none h-100 border">
+              <div class="card-body p-3 text-center">
+                <div class="fw-bold text-tosca-dark fs-5 mb-1">Kelas <?= $tgkAngka; ?></div>
+                <div class="small text-muted">Rombel A – C</div>
+              </div>
+            </a>
+          </div>
+        <?php endforeach; ?>
 
-                $namaGuru = trim((string) ($g['nama_guru'] ?? ''));
-                if ($namaGuru === '') {
-                    $namaGuru = '-';
-                }
+        <div class="col-12 col-md-6">
+          <a href="index.php?halaman=guru_kelas&amp;tingkat=tanpa_kelas"
+             class="btn btn-outline-secondary w-100 py-2">
+            <i class="bi bi-folder-x me-1"></i> Lihat Guru Belum Ada Kelas
+          </a>
+        </div>
 
-                $mapelTampil = trim((string) ($g['mata_pelajaran'] ?? ''));
-                $mpId = (int) ($g['mata_pelajaran_id'] ?? 0);
-                if ($mapelTampil === '' && $mpId > 0 && isset($mapelById[$mpId]) && $mapelById[$mpId] !== '') {
-                    $mapelTampil = $mapelById[$mpId];
-                } elseif ($mapelTampil !== '' && ctype_digit($mapelTampil) && isset($mapelById[(int) $mapelTampil]) && $mapelById[(int) $mapelTampil] !== '') {
-                    $mapelTampil = $mapelById[(int) $mapelTampil];
-                }
-                if ($mapelTampil === '') {
-                    $mapelTampil = '-';
-                }
-
-                $jk = trim((string) ($g['jenis_kelamin'] ?? ''));
-                $noHp = trim((string) ($g['no_hp'] ?? ''));
-                $alamat = trim((string) ($g['alamat'] ?? ''));
-                ?>
-                <tr>
-                  <td class="ps-4"><?= $i + 1; ?></td>
-                  <td class="fw-bold"><?= $escape($identitas); ?></td>
-                  <td class="fw-semibold text-tosca-dark"><?= $escape($namaGuru); ?></td>
-                  <td><?= $escape($mapelTampil); ?></td>
-                  <td><?= $escape($jk !== '' ? $jk : '-'); ?></td>
-                  <td><?= $escape($noHp !== '' ? $noHp : '-'); ?></td>
-                  <td class="pe-4"><?= $escape($alamat !== '' ? $alamat : '-'); ?></td>
-                </tr>
-              <?php endforeach; ?>
-            <?php endif; ?>
-          </tbody>
-        </table>
+        <div class="col-12 col-md-6">
+          <a href="index.php?halaman=guru_kelas&amp;tingkat=semua"
+             class="btn btn-outline-tosca w-100 py-2">
+            <i class="bi bi-person-badge me-1"></i> Lihat Semua Data Guru
+          </a>
+        </div>
       </div>
     </div>
-  </section>
+  </div>
 </div>
