@@ -106,7 +106,7 @@ try {
         ':id'       => $userId,
     ]);
 
-    $setFlash('success', 'Password berhasil diperbarui.');
+    $setFlash('success', 'Password berhasil di ganti.');
 } catch (Throwable $e) {
     $setFlash('danger', 'Gagal memperbarui password: ' . $e->getMessage());
 }

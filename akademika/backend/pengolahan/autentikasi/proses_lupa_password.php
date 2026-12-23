@@ -149,7 +149,7 @@ try {
         $pdo->commit();
 
         unset($_SESSION['lupa_pw_state']);
-        $setFlash('success', 'Password berhasil diperbarui. Silakan masuk dengan password baru Anda.');
+        $setFlash('success', 'Password berhasil di ganti. Silakan masuk dengan password baru Anda.');
         header('Location: ' . $redirectUrl);
         exit;
     }
