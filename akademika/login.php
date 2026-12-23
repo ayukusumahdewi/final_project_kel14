@@ -109,6 +109,15 @@ $kelompokAwal = $opsiPeran[$peranDipilih]['login_sebagai'];
       border-color: #20b2aa;
       background-color: #e6f7f6;
     }
+    .forgot-link {
+      color: #006666;
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .forgot-link:hover {
+      color: #004444;
+      text-decoration: underline;
+    }
   </style>
 </head>
 <body class="akademika-body login-shell d-flex align-items-center py-4 px-3">
@@ -234,7 +243,12 @@ $kelompokAwal = $opsiPeran[$peranDipilih]['login_sebagai'];
             </div>
 
             <div>
-              <label for="password" class="form-label small fw-semibold text-tosca-dark">Password</label>
+              <div class="d-flex align-items-center justify-content-between mb-1">
+                <label for="password" class="form-label small fw-semibold text-tosca-dark mb-0">Password</label>
+                <a href="#" class="small forgot-link" data-bs-toggle="modal" data-bs-target="#modalLupaPassword">
+                  Lupa password?
+                </a>
+              </div>
               <div class="input-group">
                 <span class="input-group-text bg-white text-tosca-primary">
                   <i class="bi bi-lock"></i>
@@ -254,7 +268,40 @@ $kelompokAwal = $opsiPeran[$peranDipilih]['login_sebagai'];
             <button type="submit" class="btn btn-tosca fw-semibold py-2.5 mt-1 rounded-3">
               <i class="bi bi-box-arrow-in-right me-1"></i> Masuk
             </button>
+
+            <div class="text-center pt-1 small text-muted">
+              Lupa password akun Anda?
+              <a href="#" class="forgot-link" data-bs-toggle="modal" data-bs-target="#modalLupaPassword">
+                Ajukan reset password
+              </a>
+            </div>
           </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Lupa Password -->
+  <div class="modal fade" id="modalLupaPassword" tabindex="-1" aria-labelledby="modalLupaPasswordLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content rounded-4 border-0 shadow">
+        <div class="modal-header bg-tosca-gradient text-white rounded-top-4">
+          <h5 class="modal-title fw-bold" id="modalLupaPasswordLabel">
+            <i class="bi bi-key me-2"></i>Lupa Password
+          </h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+        </div>
+        <div class="modal-body p-4">
+          <p class="small text-muted mb-3">
+            Jika Anda lupa password akun <strong>AKADEMIKA</strong>, silakan hubungi <strong>Admin Sekolah</strong> dengan menyertakan <strong>Username / NIP / NIS</strong> dan peran akun Anda untuk dilakukan reset password.
+          </p>
+          <div class="alert alert-info small rounded-3 mb-0">
+            <i class="bi bi-info-circle me-1"></i>
+            Admin dapat memperbarui atau mereset password akun langsung melalui menu manajemen pengguna di dashboard Admin.
+          </div>
+        </div>
+        <div class="modal-footer border-0 pt-0 px-4 pb-4">
+          <button type="button" class="btn btn-tosca fw-semibold rounded-3 px-4" data-bs-dismiss="modal">Mengerti</button>
         </div>
       </div>
     </div>
