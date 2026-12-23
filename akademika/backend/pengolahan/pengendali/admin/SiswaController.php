@@ -21,6 +21,21 @@ if (function_exists('mulaiSessionAman')) {
     session_start();
 }
 
+// Sesuaikan awalan khusus lokal sekolah (NIS) dan nasional (NISN)
+$awalanNis  = 'NIS-';
+$awalanNisn = '00';
+
+$terapkanAwalan = static function (string $nilai, string $awalan): string {
+    $bersih = trim($nilai);
+    if ($bersih === '' || $awalan === '') {
+        return $bersih;
+    }
+    if (str_starts_with(strtoupper($bersih), strtoupper($awalan))) {
+        return $bersih;
+    }
+    return $awalan . ltrim($bersih, '-');
+};
+
 $redirectDefault = '../../../../index.php?halaman=siswa';
 $tentukanTujuanRedirect = static function (string $defaultUrl): string {
     $raw = isset($_POST['redirect_ke']) && is_string($_POST['redirect_ke']) ? trim($_POST['redirect_ke']) : '';
@@ -221,9 +236,11 @@ $nisDiproses  = '';
 
 try {
     if ($aksi === 'tambah') {
-        $nis          = bersihkanTeks($_POST['nis'] ?? '');
+        $nisRaw       = bersihkanTeks($_POST['nis'] ?? '');
+        $nisnRaw      = bersihkanTeks($_POST['nisn'] ?? '');
+        $nis          = $nisRaw !== '' ? $terapkanAwalan($nisRaw, $awalanNis) : '';
+        $nisn         = $nisnRaw !== '' ? $terapkanAwalan($nisnRaw, $awalanNisn) : '';
         $nisDiproses  = $nis;
-        $nisn         = bersihkanTeks($_POST['nisn'] ?? '');
         $namaSiswa    = bersihkanTeks($_POST['nama_siswa'] ?? '');
         $jenisKelamin = strtoupper(bersihkanTeks($_POST['jenis_kelamin'] ?? ''));
         $tanggalLahir = bersihkanTeks($_POST['tanggal_lahir'] ?? '');
@@ -270,8 +287,9 @@ try {
         $id           = (int) ($_POST['id'] ?? 0);
         $dataLama     = $id > 0 ? $siswaModel->cariBerdasarkanId($id) : null;
         $nis          = $dataLama !== null ? trim((string) ($dataLama['nis'] ?? '')) : bersihkanTeks($_POST['nis'] ?? '');
+        $nisnRaw      = bersihkanTeks($_POST['nisn'] ?? '');
+        $nisn         = $nisnRaw !== '' ? $terapkanAwalan($nisnRaw, $awalanNisn) : '';
         $nisDiproses  = $nis;
-        $nisn         = bersihkanTeks($_POST['nisn'] ?? '');
         $namaSiswa    = bersihkanTeks($_POST['nama_siswa'] ?? '');
         $jenisKelamin = strtoupper(bersihkanTeks($_POST['jenis_kelamin'] ?? ''));
         $tanggalLahir = bersihkanTeks($_POST['tanggal_lahir'] ?? '');
