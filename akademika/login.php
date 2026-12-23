@@ -20,6 +20,15 @@ $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
 $errorLogin = isset($_SESSION['error_login']) && is_string($_SESSION['error_login']) ? $_SESSION['error_login'] : '';
 unset($_SESSION['error_login']);
 
+$lupaState = isset($_SESSION['lupa_pw_state']) && is_array($_SESSION['lupa_pw_state']) ? $_SESSION['lupa_pw_state'] : null;
+unset($_SESSION['lupa_pw_state']);
+
+$lupaUsername = (string) ($lupaState['username'] ?? '');
+$lupaStatus   = (string) ($lupaState['status'] ?? '');
+$lupaExpires  = (string) ($lupaState['expires'] ?? '');
+$lupaCatatan  = (string) ($lupaState['catatan'] ?? '');
+$bukaModalPw  = $lupaStatus !== '';
+
 $opsiPeran = [
     'admin' => [
         'label'          => 'Admin',
@@ -108,6 +117,15 @@ $kelompokAwal = $opsiPeran[$peranDipilih]['login_sebagai'];
     .role-pill-label:hover {
       border-color: #20b2aa;
       background-color: #e6f7f6;
+    }
+    .forgot-link {
+      color: #006666;
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .forgot-link:hover {
+      color: #004444;
+      text-decoration: underline;
     }
   </style>
 </head>
@@ -254,7 +272,99 @@ $kelompokAwal = $opsiPeran[$peranDipilih]['login_sebagai'];
             <button type="submit" class="btn btn-tosca fw-semibold py-2.5 mt-1 rounded-3">
               <i class="bi bi-box-arrow-in-right me-1"></i> Masuk
             </button>
+
+            <div class="text-center pt-1 small text-muted">
+              Lupa password akun Anda?
+              <a href="#" class="forgot-link" data-bs-toggle="modal" data-bs-target="#modalLupaPassword">
+                Ajukan reset password
+              </a>
+            </div>
           </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Lupa Password -->
+  <div class="modal fade" id="modalLupaPassword" tabindex="-1" aria-labelledby="modalLupaPasswordLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content rounded-4 border-0 shadow">
+        <div class="modal-header bg-tosca-gradient text-white rounded-top-4">
+          <h5 class="modal-title fw-bold" id="modalLupaPasswordLabel">
+            <i class="bi bi-key me-2"></i>Lupa Password &amp; Persetujuan Admin
+          </h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+        </div>
+        <div class="modal-body p-4 d-flex flex-column gap-3">
+          <?php if ($lupaUsername !== ''): ?>
+            <div class="border rounded-3 p-3 bg-light small">
+              <div><strong>Username:</strong> <?= $escape($lupaUsername); ?></div>
+              <div class="mt-1">
+                <strong>Persetujuan Admin:</strong>
+                <?php if ($lupaStatus === 'disetujui'): ?>
+                  <span class="badge bg-success">Disetujui</span>
+                  <?php if ($lupaExpires !== ''): ?>
+                    <div class="text-muted mt-1">Berlaku maksimal 8 jam (hingga: <strong><?= $escape($lupaExpires); ?></strong>).</div>
+                  <?php endif; ?>
+                <?php elseif ($lupaStatus === 'menunggu'): ?>
+                  <span class="badge bg-warning text-dark">Menunggu Persetujuan Admin</span>
+                  <div class="text-muted mt-1">Setelah disetujui Admin, Anda memiliki waktu maksimal 8 jam untuk mengganti password.</div>
+                <?php else: ?>
+                  <span class="badge bg-secondary">Belum Disetujui / Kedaluwarsa</span>
+                <?php endif; ?>
+              </div>
+              <?php if ($lupaCatatan !== ''): ?>
+                <div class="text-muted mt-1"><strong>Catatan Admin:</strong> <?= $escape($lupaCatatan); ?></div>
+              <?php endif; ?>
+            </div>
+          <?php endif; ?>
+
+          <form action="backend/pengolahan/autentikasi/proses_lupa_password.php" method="POST" class="d-flex flex-column gap-3">
+            <?php if (function_exists('inputTokenKeamanan')): ?>
+              <?= inputTokenKeamanan(); ?>
+            <?php endif; ?>
+            <input type="hidden" name="aksi" value="ajukan">
+
+            <div>
+              <label for="lupaUsername" class="form-label small fw-semibold text-tosca-dark">Username</label>
+              <input
+                type="text"
+                id="lupaUsername"
+                name="username"
+                class="form-control"
+                value="<?= $escape($lupaUsername); ?>"
+                placeholder="Masukkan username akun Anda"
+                required
+              >
+            </div>
+
+            <button type="submit" class="btn btn-outline-tosca fw-semibold rounded-3">
+              <i class="bi bi-send me-1"></i> Cek Status / Ajukan ke Admin
+            </button>
+          </form>
+
+          <?php if ($lupaStatus === 'disetujui' && $lupaUsername !== ''): ?>
+            <hr class="my-1">
+            <form action="backend/pengolahan/autentikasi/proses_lupa_password.php" method="POST" class="d-flex flex-column gap-3">
+              <?php if (function_exists('inputTokenKeamanan')): ?>
+                <?= inputTokenKeamanan(); ?>
+              <?php endif; ?>
+              <input type="hidden" name="aksi" value="reset_password">
+              <input type="hidden" name="username" value="<?= $escape($lupaUsername); ?>">
+
+              <div>
+                <label for="passwordBaruReset" class="form-label small fw-semibold text-tosca-dark">Password Baru</label>
+                <input type="password" id="passwordBaruReset" name="password_baru" class="form-control" minlength="6" required>
+              </div>
+              <div>
+                <label for="konfirmasiPasswordReset" class="form-label small fw-semibold text-tosca-dark">Konfirmasi Password Baru</label>
+                <input type="password" id="konfirmasiPasswordReset" name="konfirmasi_password" class="form-control" minlength="6" required>
+              </div>
+              <button type="submit" class="btn btn-tosca fw-semibold rounded-3">
+                <i class="bi bi-check2-circle me-1"></i> Simpan Password Baru
+              </button>
+            </form>
+          <?php endif; ?>
         </div>
       </div>
     </div>
@@ -286,6 +396,13 @@ $kelompokAwal = $opsiPeran[$peranDipilih]['login_sebagai'];
         radio.addEventListener('change', () => sinkronPeran(radio));
         if (radio.checked) sinkronPeran(radio);
       });
+
+      <?php if ($bukaModalPw): ?>
+      const modalEl = document.getElementById('modalLupaPassword');
+      if (modalEl && window.bootstrap) {
+        new bootstrap.Modal(modalEl).show();
+      }
+      <?php endif; ?>
     });
   </script>
 </body>

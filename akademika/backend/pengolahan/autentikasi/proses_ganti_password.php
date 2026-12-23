@@ -5,62 +5,44 @@ declare(strict_types=1);
 require_once __DIR__ . '/../bantuan/token_keamanan.php';
 require_once __DIR__ . '/../bantuan/functions.php';
 require_once __DIR__ . '/../konfigurasi/Database.php';
-require_once __DIR__ . '/../perantara/PerantaraAutentikasi.php';
 
 mulaiSessionAman();
 
-if (method_exists('PerantaraAutentikasi', 'wajibLogin')) {
-    PerantaraAutentikasi::wajibLogin('../../../login.php');
-} elseif (empty($_SESSION['user_id'])) {
-    header('Location: ../../../login.php');
-    exit;
-}
+$setFlash = static function (string $tipe, string $pesan): void {
+    if (function_exists('setFlashPesan')) {
+        setFlashPesan($tipe, $pesan);
+    } else {
+        $_SESSION['flash_pesan'] = ['tipe' => $tipe, 'pesan' => $pesan];
+    }
+};
 
-$redirectUrl = '../../../index.php?halaman=ganti_password';
+$redirectUrl = '../../../login.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: ' . $redirectUrl);
     exit;
 }
 
-$tokenPost  = isset($_POST['token_keamanan_form']) && is_string($_POST['token_keamanan_form'])
-    ? $_POST['token_keamanan_form']
-    : null;
-$tokenValid = function_exists('validasiTokenKeamanan') ? validasiTokenKeamanan($tokenPost) : true;
+$tokenPost = null;
+foreach (['token_keamanan_form', 'csrf_token', 'token'] as $fieldToken) {
+    if (isset($_POST[$fieldToken]) && is_string($_POST[$fieldToken])) {
+        $tokenPost = $_POST[$fieldToken];
+        break;
+    }
+}
 
+$tokenValid = function_exists('validasiTokenKeamanan') ? (bool) validasiTokenKeamanan($tokenPost) : true;
 if (!$tokenValid) {
-    if (function_exists('setFlashPesan')) {
-        setFlashPesan('danger', 'Token keamanan tidak valid. Silakan coba lagi.');
-    }
+    $setFlash('danger', 'Token keamanan tidak valid. Silakan coba lagi.');
     header('Location: ' . $redirectUrl);
     exit;
 }
 
-$passwordLama = (string) ($_POST['password_lama'] ?? '');
-$passwordBaru = (string) ($_POST['password_baru'] ?? '');
-$konfirmasiPw = (string) ($_POST['konfirmasi_password'] ?? '');
-$userId       = (int) ($_SESSION['user_id'] ?? 0);
+$aksi     = trim((string) ($_POST['aksi'] ?? 'ajukan'));
+$username = trim((string) ($_POST['username'] ?? ''));
 
-if ($userId <= 0 || $passwordLama === '' || $passwordBaru === '' || $konfirmasiPw === '') {
-    if (function_exists('setFlashPesan')) {
-        setFlashPesan('danger', 'Semua kolom password wajib diisi.');
-    }
-    header('Location: ' . $redirectUrl);
-    exit;
-}
-
-if (strlen($passwordBaru) < 6) {
-    if (function_exists('setFlashPesan')) {
-        setFlashPesan('danger', 'Password baru minimal 6 karakter.');
-    }
-    header('Location: ' . $redirectUrl);
-    exit;
-}
-
-if (!hash_equals($passwordBaru, $konfirmasiPw)) {
-    if (function_exists('setFlashPesan')) {
-        setFlashPesan('danger', 'Konfirmasi password baru tidak cocok.');
-    }
+if ($username === '') {
+    $setFlash('danger', 'Username wajib diisi.');
     header('Location: ' . $redirectUrl);
     exit;
 }
@@ -73,44 +55,139 @@ if (class_exists('Database')) {
         if ($conn instanceof PDO) {
             $pdo = $conn;
         }
+    } elseif (property_exists($db, 'koneksi') && $db->koneksi instanceof PDO) {
+        $pdo = $db->koneksi;
     }
 }
 
 if (!($pdo instanceof PDO)) {
-    if (function_exists('setFlashPesan')) {
-        setFlashPesan('danger', 'Koneksi database gagal.');
-    }
+    $setFlash('danger', 'Koneksi database gagal.');
     header('Location: ' . $redirectUrl);
     exit;
 }
 
 try {
-    $stmt = $pdo->prepare('SELECT id, password FROM users WHERE id = :id LIMIT 1');
-    $stmt->execute(['id' => $userId]);
-    $user = $stmt->fetch(PDO::FETCH_ASSOC);
+    $stmtUser = $pdo->prepare('SELECT `id`, `username` FROM `users` WHERE LOWER(`username`) = LOWER(:username) LIMIT 1');
+    $stmtUser->execute([':username' => $username]);
+    $user = $stmtUser->fetch(PDO::FETCH_ASSOC);
 
-    if (!$user || !is_string($user['password'] ?? null) || !password_verify($passwordLama, $user['password'])) {
-        if (function_exists('setFlashPesan')) {
-            setFlashPesan('danger', 'Password saat ini tidak sesuai.');
-        }
+    if (!$user) {
+        $setFlash('danger', 'Username tidak ditemukan.');
         header('Location: ' . $redirectUrl);
         exit;
     }
 
-    $hashBaru = password_hash($passwordBaru, PASSWORD_DEFAULT);
-    $stmtUpd  = $pdo->prepare('UPDATE users SET password = :password WHERE id = :id');
-    $stmtUpd->execute([
-        'password' => $hashBaru,
-        'id'       => $userId,
+    $userId       = (int) $user['id'];
+    $usernameAsli = (string) $user['username'];
+
+    $stmtReq = $pdo->prepare(
+        "SELECT `id`, `status_verifikasi`, `catatan_admin`, `dibuat_pada`, `diperbarui_pada`,
+                DATE_ADD(COALESCE(`diperbarui_pada`, `dibuat_pada`), INTERVAL 8 HOUR) AS `batas_waktu`,
+                CASE
+                    WHEN `status_verifikasi` = 'disetujui'
+                         AND NOW() <= DATE_ADD(COALESCE(`diperbarui_pada`, `dibuat_pada`), INTERVAL 8 HOUR)
+                    THEN 1
+                    ELSE 0
+                END AS `masih_berlaku`
+         FROM `permintaan_reset_password`
+         WHERE `user_id` = :uid
+         ORDER BY `id` DESC
+         LIMIT 1"
+    );
+    $stmtReq->execute([':uid' => $userId]);
+    $reqTerakhir = $stmtReq->fetch(PDO::FETCH_ASSOC);
+
+    $_SESSION['lupa_pw_state'] = [
+        'username' => $usernameAsli,
+        'status'   => 'belum_ada',
+        'expires'  => null,
+        'catatan'  => '',
+    ];
+
+    if ($aksi === 'reset_password') {
+        $passwordBaru = (string) ($_POST['password_baru'] ?? '');
+        $konfirmasiPw = (string) ($_POST['konfirmasi_password'] ?? '');
+
+        $bolehReset = $reqTerakhir
+            && (string) $reqTerakhir['status_verifikasi'] === 'disetujui'
+            && (int) ($reqTerakhir['masih_berlaku'] ?? 0) === 1;
+
+        if (!$bolehReset) {
+            $_SESSION['lupa_pw_state']['status'] = 'kedaluwarsa_atau_belum_disetujui';
+            $setFlash('danger', 'Belum ada persetujuan Admin yang aktif (batas waktu 8 jam). Silakan ajukan ulang.');
+            header('Location: ' . $redirectUrl);
+            exit;
+        }
+
+        if (strlen($passwordBaru) < 6) {
+            $_SESSION['lupa_pw_state']['status']  = 'disetujui';
+            $_SESSION['lupa_pw_state']['expires'] = (string) $reqTerakhir['batas_waktu'];
+            $_SESSION['lupa_pw_state']['catatan'] = (string) ($reqTerakhir['catatan_admin'] ?? '');
+            $setFlash('danger', 'Password baru minimal 6 karakter.');
+            header('Location: ' . $redirectUrl);
+            exit;
+        }
+
+        if (!hash_equals($passwordBaru, $konfirmasiPw)) {
+            $_SESSION['lupa_pw_state']['status']  = 'disetujui';
+            $_SESSION['lupa_pw_state']['expires'] = (string) $reqTerakhir['batas_waktu'];
+            $_SESSION['lupa_pw_state']['catatan'] = (string) ($reqTerakhir['catatan_admin'] ?? '');
+            $setFlash('danger', 'Konfirmasi password baru tidak cocok.');
+            header('Location: ' . $redirectUrl);
+            exit;
+        }
+
+        $pdo->beginTransaction();
+
+        $hashBaru = password_hash($passwordBaru, PASSWORD_DEFAULT);
+        $pdo->prepare('UPDATE `users` SET `password` = :pw WHERE `id` = :uid')
+            ->execute([':pw' => $hashBaru, ':uid' => $userId]);
+
+        $pdo->prepare("UPDATE `permintaan_reset_password` SET `status_verifikasi` = 'selesai' WHERE `id` = :id")
+            ->execute([':id' => (int) $reqTerakhir['id']]);
+
+        $pdo->commit();
+
+        unset($_SESSION['lupa_pw_state']);
+        $setFlash('success', 'Password berhasil diperbarui. Silakan masuk dengan password baru Anda.');
+        header('Location: ' . $redirectUrl);
+        exit;
+    }
+
+    // Aksi 'ajukan' atau cek status username
+    if ($reqTerakhir && (string) $reqTerakhir['status_verifikasi'] === 'menunggu') {
+        $_SESSION['lupa_pw_state']['status']  = 'menunggu';
+        $_SESSION['lupa_pw_state']['catatan'] = (string) ($reqTerakhir['catatan_admin'] ?? '');
+        $setFlash('warning', "Pengajuan reset password untuk username \"{$usernameAsli}\" masih menunggu persetujuan Admin.");
+        header('Location: ' . $redirectUrl);
+        exit;
+    }
+
+    if ($reqTerakhir && (string) $reqTerakhir['status_verifikasi'] === 'disetujui' && (int) ($reqTerakhir['masih_berlaku'] ?? 0) === 1) {
+        $_SESSION['lupa_pw_state']['status']  = 'disetujui';
+        $_SESSION['lupa_pw_state']['expires'] = (string) $reqTerakhir['batas_waktu'];
+        $_SESSION['lupa_pw_state']['catatan'] = (string) ($reqTerakhir['catatan_admin'] ?? '');
+        $setFlash('success', "Pengajuan untuk username \"{$usernameAsli}\" sudah disetujui Admin. Silakan ganti password sebelum batas waktu 8 jam berakhir.");
+        header('Location: ' . $redirectUrl);
+        exit;
+    }
+
+    // Buat pengajuan baru
+    $pdo->prepare(
+        "INSERT INTO `permintaan_reset_password` (`user_id`, `username`, `status_verifikasi`)
+         VALUES (:uid, :uname, 'menunggu')"
+    )->execute([
+        ':uid'   => $userId,
+        ':uname' => $usernameAsli,
     ]);
 
-    if (function_exists('setFlashPesan')) {
-        setFlashPesan('success', 'Password berhasil diperbarui.');
-    }
+    $_SESSION['lupa_pw_state']['status'] = 'menunggu';
+    $setFlash('info', "Pengajuan reset password untuk username \"{$usernameAsli}\" terkirim. Menunggu persetujuan Admin (maksimal 8 jam setelah disetujui).");
 } catch (Throwable $e) {
-    if (function_exists('setFlashPesan')) {
-        setFlashPesan('danger', 'Gagal memperbarui password: ' . $e->getMessage());
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
     }
+    $setFlash('danger', 'Gagal memproses lupa password: ' . $e->getMessage());
 }
 
 header('Location: ' . $redirectUrl);

@@ -19,38 +19,6 @@ $escape = static function (?string $teks): string {
         : htmlspecialchars((string) $teks, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 };
 
-$adaTabel = static function (PDO $dbConn, string $tabel): bool {
-    if (!preg_match('/^[a-zA-Z0-9_]+$/', $tabel)) {
-        return false;
-    }
-    try {
-        $stmt = $dbConn->query('SHOW TABLES LIKE ' . $dbConn->quote($tabel));
-        return (bool) ($stmt && $stmt->fetchColumn());
-    } catch (Throwable) {
-        return false;
-    }
-};
-
-$ambilKolom = static function (PDO $dbConn, string $tabel): array {
-    if (!preg_match('/^[a-zA-Z0-9_]+$/', $tabel)) {
-        return [];
-    }
-    $kolom = [];
-    try {
-        $stmt = $dbConn->query("SHOW COLUMNS FROM `{$tabel}`");
-        if ($stmt) {
-            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                if (!empty($row['Field'])) {
-                    $kolom[] = (string) $row['Field'];
-                }
-            }
-        }
-    } catch (Throwable) {
-        return [];
-    }
-    return $kolom;
-};
-
 $normNama = static function (string $s): string {
     $s = strtolower(trim($s));
     return preg_replace('/\s+/', ' ', $s) ?? $s;
@@ -65,125 +33,80 @@ $namaGuruLogin = $namaLogin;
 $guruById      = [];
 $guruByUserId  = [];
 $guruByNama    = [];
-$semuaDataGuru = [];
 
 try {
-    if ($adaTabel($pdo, 'guru')) {
-        $kolGuru  = $ambilKolom($pdo, 'guru');
-        $kolNipG  = in_array('nip', $kolGuru, true)
-            ? 'nip'
-            : (in_array('nip_guru', $kolGuru, true) ? 'nip_guru' : (in_array('nuptk', $kolGuru, true) ? 'nuptk' : null));
-        $kolNamaG = in_array('nama_guru', $kolGuru, true)
-            ? 'nama_guru'
-            : (in_array('nama_lengkap', $kolGuru, true) ? 'nama_lengkap' : (in_array('nama', $kolGuru, true) ? 'nama' : null));
+    $stmtAllG = $pdo->query('SELECT `id`, `user_id`, `nip`, `nama_guru`, `mata_pelajaran` FROM `guru` ORDER BY `id` ASC');
+    foreach ($stmtAllG ? ($stmtAllG->fetchAll(PDO::FETCH_ASSOC) ?: []) : [] as $rg) {
+        $gid       = (int) ($rg['id'] ?? 0);
+        $uidG      = (int) ($rg['user_id'] ?? 0);
+        $nipG      = trim((string) ($rg['nip'] ?? ''));
+        $namaBaris = trim((string) ($rg['nama_guru'] ?? ''));
 
-        $stmtAllG = $pdo->query('SELECT * FROM `guru` ORDER BY `id` ASC');
-        $rowsAllG = $stmtAllG ? ($stmtAllG->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+        $infoG = [
+            'id'             => $gid,
+            'user_id'        => $uidG,
+            'nip'            => $nipG,
+            'nama_guru'      => $namaBaris,
+            'mata_pelajaran' => trim((string) ($rg['mata_pelajaran'] ?? '')),
+        ];
 
-        foreach ($rowsAllG as $rg) {
-            $gid       = (int) ($rg['id'] ?? 0);
-            $uidG      = isset($rg['user_id']) ? (int) $rg['user_id'] : 0;
-            $nipG      = $kolNipG !== null ? trim((string) ($rg[$kolNipG] ?? '')) : '';
-            $namaBaris = $kolNamaG !== null ? trim((string) ($rg[$kolNamaG] ?? '')) : '';
+        if ($gid > 0) {
+            $guruById[$gid] = $infoG;
+        }
+        if ($uidG > 0) {
+            $guruByUserId[$uidG] = $infoG;
+        }
+        if ($namaBaris !== '') {
+            $guruByNama[$normNama($namaBaris)] = $infoG;
+        }
 
-            $infoG = [
-                'id'        => $gid,
-                'user_id'   => $uidG,
-                'nip'       => $nipG,
-                'nama_guru' => $namaBaris,
-            ];
+        $cocokUid  = ($userIdLogin > 0 && $uidG > 0 && $uidG === $userIdLogin);
+        $cocokNip  = ($usernameLogin !== '' && $nipG !== '' && strcasecmp($nipG, $usernameLogin) === 0);
+        $cocokNama = ($namaLogin !== '' && $namaBaris !== '' && $normNama($namaBaris) === $normNama($namaLogin));
 
-            $semuaDataGuru[] = $infoG;
-            if ($gid > 0) {
-                $guruById[$gid] = $infoG;
-            }
-            if ($uidG > 0) {
-                $guruByUserId[$uidG] = $infoG;
-            }
+        if ($cocokUid || $cocokNip || $cocokNama) {
+            $guruIdLogin = $gid;
             if ($namaBaris !== '') {
-                $guruByNama[$normNama($namaBaris)] = $infoG;
-            }
-
-            $cocokUid  = ($userIdLogin > 0 && $uidG > 0 && $uidG === $userIdLogin);
-            $cocokNip  = ($usernameLogin !== '' && $nipG !== '' && strcasecmp($nipG, $usernameLogin) === 0);
-            $cocokNama = ($namaLogin !== '' && $namaBaris !== '' && $normNama($namaBaris) === $normNama($namaLogin));
-
-            if ($cocokUid || $cocokNip || $cocokNama) {
-                $guruIdLogin = $gid;
-                if ($namaBaris !== '') {
-                    $namaGuruLogin = $namaBaris;
-                }
+                $namaGuruLogin = $namaBaris;
             }
         }
     }
-} catch (Throwable) {
-    // Abaikan jika gagal membaca tabel guru
+} catch (Throwable $e) {
+    echo '<div class="alert alert-warning rounded-3 small">Info data guru: ' . $escape($e->getMessage()) . '</div>';
 }
-
-$cariGuruUntukKelas = static function (int $wkId, string $wkNama) use ($guruById, $guruByUserId, $guruByNama, $semuaDataGuru, $normNama): ?array {
-    if ($wkId > 0 && isset($guruById[$wkId])) {
-        return $guruById[$wkId];
-    }
-    if ($wkId > 0 && isset($guruByUserId[$wkId])) {
-        return $guruByUserId[$wkId];
-    }
-    if ($wkNama !== '' && $wkNama !== '-') {
-        $key = $normNama($wkNama);
-        if (isset($guruByNama[$key])) {
-            return $guruByNama[$key];
-        }
-        foreach ($semuaDataGuru as $dg) {
-            $namaDg = $normNama((string) ($dg['nama_guru'] ?? ''));
-            if ($namaDg !== '' && (str_contains($namaDg, $key) || str_contains($key, $namaDg))) {
-                return $dg;
-            }
-        }
-    }
-    return null;
-};
 
 $daftarSemuaKelas  = [];
 $daftarKelasDiampu = [];
 
 try {
-    if ($adaTabel($pdo, 'kelas')) {
-        $stmtK = $pdo->query('SELECT * FROM `kelas` ORDER BY `id` ASC');
-        $rowsK = $stmtK ? ($stmtK->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+    $stmtK = $pdo->query('SELECT `id`, `kode_kelas`, `nama_kelas`, `tingkat`, `tahun_ajaran_id`, `wali_kelas_guru_id` FROM `kelas` ORDER BY `id` ASC');
+    foreach ($stmtK ? ($stmtK->fetchAll(PDO::FETCH_ASSOC) ?: []) : [] as $rk) {
+        $kid       = (int) ($rk['id'] ?? 0);
+        $kodeK     = trim((string) ($rk['kode_kelas'] ?? ''));
+        $namaK     = trim((string) ($rk['nama_kelas'] ?? ($kodeK !== '' ? $kodeK : "Kelas #{$kid}")));
+        $wkGuruId  = (int) ($rk['wali_kelas_guru_id'] ?? 0);
+        $guruWali  = $wkGuruId > 0 ? ($guruById[$wkGuruId] ?? null) : null;
+        $wkTampil  = ($guruWali !== null && $guruWali['nama_guru'] !== '') ? (string) $guruWali['nama_guru'] : '-';
+        $nipWk     = ($guruWali !== null && $guruWali['nip'] !== '') ? (string) $guruWali['nip'] : '-';
 
-        foreach ($rowsK as $rk) {
-            $kid     = (int) ($rk['id'] ?? 0);
-            $kodeK   = trim((string) ($rk['kode_kelas'] ?? ''));
-            $namaK   = trim((string) ($rk['nama_kelas'] ?? ($kodeK !== '' ? $kodeK : "Kelas #{$kid}")));
-            $wkId    = (int) ($rk['wali_kelas_id'] ?? 0);
-            $wkNmKol = trim((string) ($rk['wali_kelas'] ?? ''));
+        $itemKelas = [
+            'id'                 => $kid,
+            'kode_kelas'         => $kodeK,
+            'nama_kelas'         => $namaK,
+            'tingkat'            => trim((string) ($rk['tingkat'] ?? '')),
+            'tahun_ajaran_id'    => (int) ($rk['tahun_ajaran_id'] ?? 0),
+            'wali_kelas_guru_id' => $wkGuruId,
+            'wali_kelas'         => $wkTampil,
+            'nip_wali'           => $nipWk,
+        ];
 
-            $guruCocok = $cariGuruUntukKelas($wkId, $wkNmKol);
-            $wkTampil  = $wkNmKol !== ''
-                ? $wkNmKol
-                : (($guruCocok !== null && ($guruCocok['nama_guru'] ?? '') !== '') ? (string) $guruCocok['nama_guru'] : '-');
+        $daftarSemuaKelas[$kid] = $itemKelas;
 
-            $nipWk = ($guruCocok !== null && trim((string) ($guruCocok['nip'] ?? '')) !== '')
-                ? trim((string) $guruCocok['nip'])
-                : '-';
+        $cocokWaliId   = ($guruIdLogin > 0 && $wkGuruId === $guruIdLogin);
+        $cocokWaliNama = ($namaGuruLogin !== '' && $wkTampil !== '-' && $normNama($wkTampil) === $normNama($namaGuruLogin));
 
-            $itemKelas = [
-                'id'            => $kid,
-                'kode_kelas'    => $kodeK,
-                'nama_kelas'    => $namaK,
-                'wali_kelas_id' => $wkId,
-                'wali_kelas'    => $wkTampil,
-                'nip_wali'      => $nipWk,
-                'guru_id_cocok' => (int) ($guruCocok['id'] ?? 0),
-            ];
-
-            $daftarSemuaKelas[$kid] = $itemKelas;
-
-            $cocokWaliId   = ($guruIdLogin > 0 && ((int) $itemKelas['guru_id_cocok'] === $guruIdLogin || $wkId === $guruIdLogin));
-            $cocokWaliNama = ($namaGuruLogin !== '' && $wkTampil !== '-' && $normNama($wkTampil) === $normNama($namaGuruLogin));
-
-            if (in_array($roleCek, ['admin', 'kepala_sekolah'], true) || $cocokWaliId || $cocokWaliNama) {
-                $daftarKelasDiampu[$kid] = $itemKelas;
-            }
+        if (in_array($roleCek, ['admin', 'kepala_sekolah'], true) || $cocokWaliId || $cocokWaliNama) {
+            $daftarKelasDiampu[$kid] = $itemKelas;
         }
     }
 } catch (Throwable $e) {
@@ -194,7 +117,7 @@ try {
 if ($roleCek === 'guru' && $daftarKelasDiampu === []) {
     $daftarWaliKelasTampil = array_filter(
         $daftarSemuaKelas,
-        static fn(array $k): bool => (int) ($k['wali_kelas_id'] ?? 0) > 0 || (string) ($k['wali_kelas'] ?? '-') !== '-'
+        static fn(array $k): bool => (int) ($k['wali_kelas_guru_id'] ?? 0) > 0 || (string) ($k['wali_kelas'] ?? '-') !== '-'
     );
     ?>
     <div class="d-flex flex-column gap-4 ak-reveal">
@@ -257,161 +180,71 @@ if ($kelasAktifId <= 0 || !isset($daftarKelasDiampu[$kelasAktifId])) {
 $kelasAktifInfo = $daftarKelasDiampu[$kelasAktifId] ?? null;
 
 $pesanKunci = null;
-$statusTerkunciKelas = false;
-$tabelNilaiAda = $adaTabel($pdo, 'nilai');
-$kolomNilai    = $tabelNilaiAda ? $ambilKolom($pdo, 'nilai') : [];
+$statusTerkunciKelas = !empty($_SESSION['kunci_nilai_kelas'][$kelasAktifId]);
 
-$kolKunciNilai = null;
-foreach (['terkunci', 'is_terkunci', 'dikunci', 'status_kunci', 'locked'] as $candKunci) {
-    if (in_array($candKunci, $kolomNilai, true)) {
-        $kolKunciNilai = $candKunci;
-        break;
-    }
-}
-
-$kolKelasNilai = null;
-foreach (['kelas_id', 'id_kelas'] as $candKlsN) {
-    if (in_array($candKlsN, $kolomNilai, true)) {
-        $kolKelasNilai = $candKlsN;
-        break;
-    }
-}
-
-$kolSiswaNilai = null;
-foreach (['siswa_id', 'id_siswa'] as $candSwN) {
-    if (in_array($candSwN, $kolomNilai, true)) {
-        $kolSiswaNilai = $candSwN;
-        break;
-    }
-}
-
-$kolMapelNilai = null;
-foreach (['mata_pelajaran_id', 'mapel_id', 'id_mapel'] as $candMpN) {
-    if (in_array($candMpN, $kolomNilai, true)) {
-        $kolMapelNilai = $candMpN;
-        break;
-    }
-}
-
-$kolAngkaNilai = null;
-foreach (['nilai_akhir', 'nilai', 'skor', 'rata_rata'] as $candAngN) {
-    if (in_array($candAngN, $kolomNilai, true)) {
-        $kolAngkaNilai = $candAngN;
-        break;
-    }
-}
-
-// Aksi kunci / buka kunci nilai kelas oleh Wali Kelas
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $kelasAktifId > 0 && in_array($roleCek, ['guru', 'admin'], true)) {
     $aksiKunci = trim((string) ($_POST['aksi_kunci'] ?? ''));
-    if (in_array($aksiKunci, ['kunci_nilai', 'buka_kunci_nilai'], true)) {
-        $nilaiKunciBaru = $aksiKunci === 'kunci_nilai' ? 1 : 0;
-        if ($tabelNilaiAda && $kolKunciNilai !== null && $kolKelasNilai !== null) {
-            try {
-                $stmtUpdKunci = $pdo->prepare("UPDATE `nilai` SET `{$kolKunciNilai}` = :kunci WHERE `{$kolKelasNilai}` = :kid");
-                $stmtUpdKunci->execute([
-                    ':kunci' => $nilaiKunciBaru,
-                    ':kid'   => $kelasAktifId,
-                ]);
-                $pesanKunci = [
-                    'tipe' => 'success',
-                    'teks' => $nilaiKunciBaru === 1
-                        ? 'Nilai pada kelas ini berhasil dikunci.'
-                        : 'Kunci nilai pada kelas ini berhasil dibuka.',
-                ];
-            } catch (Throwable $e) {
-                $pesanKunci = ['tipe' => 'danger', 'teks' => 'Gagal memperbarui status kunci nilai: ' . $e->getMessage()];
-            }
-        } else {
-            $_SESSION['kunci_nilai_kelas'][$kelasAktifId] = $nilaiKunciBaru === 1;
-            $pesanKunci = [
-                'tipe' => 'success',
-                'teks' => $nilaiKunciBaru === 1
-                    ? 'Status kunci nilai kelas dicatat sebagai TERKUNCI.'
-                    : 'Status kunci nilai kelas dicatat sebagai TERBUKA.',
-            ];
-        }
+    if ($aksiKunci === 'kunci_nilai') {
+        $_SESSION['kunci_nilai_kelas'][$kelasAktifId] = true;
+        $statusTerkunciKelas = true;
+        $pesanKunci = ['tipe' => 'success', 'teks' => 'Status kunci nilai kelas dicatat sebagai TERKUNCI.'];
+    } elseif ($aksiKunci === 'buka_kunci_nilai') {
+        $_SESSION['kunci_nilai_kelas'][$kelasAktifId] = false;
+        $statusTerkunciKelas = false;
+        $pesanKunci = ['tipe' => 'success', 'teks' => 'Status kunci nilai kelas dicatat sebagai TERBUKA.'];
     }
 }
 
 // Ambil daftar siswa kelas
 $daftarSiswaKelas = [];
 try {
-    if ($kelasAktifId > 0 && $adaTabel($pdo, 'siswa')) {
-        $kolSiswa = $ambilKolom($pdo, 'siswa');
-        if (in_array('kelas_id', $kolSiswa, true)) {
-            $kolNamaS = in_array('nama_siswa', $kolSiswa, true) ? '`nama_siswa`' : "CONCAT('Siswa #', `id`)";
-            $kolNisS  = in_array('nis', $kolSiswa, true) ? '`nis`' : "''";
-            $kolNisnS = in_array('nisn', $kolSiswa, true) ? '`nisn`' : "''";
-            $kolJkS   = in_array('jenis_kelamin', $kolSiswa, true) ? '`jenis_kelamin`' : "''";
-            $kolStatS = in_array('status_aktif', $kolSiswa, true) ? '`status_aktif`' : '1';
-
-            $sqlS = "SELECT `id`, {$kolNisS} AS `nis`, {$kolNisnS} AS `nisn`, {$kolNamaS} AS `nama_siswa`, {$kolJkS} AS `jenis_kelamin`, {$kolStatS} AS `status_aktif`
-                     FROM `siswa`
-                     WHERE `kelas_id` = :kid
-                     ORDER BY `id` ASC";
-            $stmtS = $pdo->prepare($sqlS);
-            $stmtS->execute([':kid' => $kelasAktifId]);
-            $daftarSiswaKelas = $stmtS->fetchAll(PDO::FETCH_ASSOC) ?: [];
-        }
+    if ($kelasAktifId > 0) {
+        $stmtS = $pdo->prepare(
+            'SELECT `id`, `nis`, `nisn`, `nama_siswa`, `jenis_kelamin`, `status_aktif`
+             FROM `siswa`
+             WHERE `kelas_id` = :kid
+             ORDER BY `id` ASC'
+        );
+        $stmtS->execute([':kid' => $kelasAktifId]);
+        $daftarSiswaKelas = $stmtS->fetchAll(PDO::FETCH_ASSOC) ?: [];
     }
 } catch (Throwable $e) {
     echo '<div class="alert alert-warning rounded-3 small">Info siswa kelas: ' . $escape($e->getMessage()) . '</div>';
 }
 
-// Ambil daftar mata pelajaran & KKM bila tersedia
+// Ambil daftar mata pelajaran & KKM
 $daftarMapel = [];
 $kkmDefault  = 75.0;
-if ($adaTabel($pdo, 'mata_pelajaran')) {
-    try {
-        $kolMp    = $ambilKolom($pdo, 'mata_pelajaran');
-        $kolNamaM = in_array('nama_mapel', $kolMp, true)
-            ? '`nama_mapel`'
-            : (in_array('nama_mata_pelajaran', $kolMp, true) ? '`nama_mata_pelajaran`' : "CONCAT('Mapel #', `id`)");
-        $kolKkmM  = in_array('kkm', $kolMp, true) ? '`kkm`' : '75';
-
-        $stmtMp = $pdo->query("SELECT `id`, {$kolNamaM} AS `nama_mapel`, {$kolKkmM} AS `kkm` FROM `mata_pelajaran` ORDER BY `id` ASC");
-        $daftarMapel = $stmtMp ? ($stmtMp->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
-    } catch (Throwable) {
-        $daftarMapel = [];
-    }
+try {
+    $stmtMp = $pdo->query('SELECT `id`, `nama_mapel`, `kkm` FROM `mata_pelajaran` ORDER BY `id` ASC');
+    $daftarMapel = $stmtMp ? ($stmtMp->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+} catch (Throwable) {
+    $daftarMapel = [];
 }
 
-// Ambil nilai per siswa & mapel jika tabel nilai tersedia
+// Ambil nilai akhir per siswa & mapel
 $nilaiSiswaMapel = [];
 $jumlahNilaiTerisi = 0;
-if ($tabelNilaiAda && $kolSiswaNilai !== null && $kolAngkaNilai !== null) {
-    try {
-        $sqlN = "SELECT * FROM `nilai`";
-        $paramsN = [];
-        if ($kolKelasNilai !== null && $kelasAktifId > 0) {
-            $sqlN .= " WHERE `{$kolKelasNilai}` = :kid";
-            $paramsN[':kid'] = $kelasAktifId;
-        }
-        $stmtN = $pdo->prepare($sqlN);
-        $stmtN->execute($paramsN);
-        $rowsN = $stmtN->fetchAll(PDO::FETCH_ASSOC) ?: [];
-
-        foreach ($rowsN as $rn) {
-            $sid = (int) ($rn[$kolSiswaNilai] ?? 0);
-            $mid = $kolMapelNilai !== null ? (int) ($rn[$kolMapelNilai] ?? 0) : 0;
-            $val = $rn[$kolAngkaNilai] ?? null;
-
+try {
+    if ($kelasAktifId > 0) {
+        $stmtN = $pdo->prepare(
+            'SELECT `siswa_id`, `mata_pelajaran_id`, `nilai_akhir`
+             FROM `nilai`
+             WHERE `kelas_id` = :kid'
+        );
+        $stmtN->execute([':kid' => $kelasAktifId]);
+        foreach ($stmtN->fetchAll(PDO::FETCH_ASSOC) ?: [] as $rn) {
+            $sid = (int) ($rn['siswa_id'] ?? 0);
+            $mid = (int) ($rn['mata_pelajaran_id'] ?? 0);
+            $val = $rn['nilai_akhir'] ?? null;
             if ($sid > 0 && $val !== null && $val !== '') {
                 $nilaiSiswaMapel[$sid][$mid] = (float) $val;
                 $jumlahNilaiTerisi++;
             }
-            if ($kolKunciNilai !== null && (int) ($rn[$kolKunciNilai] ?? 0) === 1) {
-                $statusTerkunciKelas = true;
-            }
         }
-    } catch (Throwable) {
-        // Abaikan jika gagal memuat nilai
     }
-}
-
-if (!$statusTerkunciKelas && !empty($_SESSION['kunci_nilai_kelas'][$kelasAktifId])) {
-    $statusTerkunciKelas = true;
+} catch (Throwable) {
+    $nilaiSiswaMapel = [];
 }
 
 $siswaRaporDipilihId = isset($_GET['rapor_siswa_id']) ? (int) $_GET['rapor_siswa_id'] : 0;
@@ -494,7 +327,6 @@ if ($siswaRaporDipilih === null && $daftarSiswaKelas !== []) {
         </div>
       <?php endif; ?>
 
-      <!-- Ringkasan Kelengkapan Nilai Kelas -->
       <?php
       $targetSelNilai = max(1, count($daftarSiswaKelas) * max(1, count($daftarMapel)));
       $persenLengkap  = $daftarSiswaKelas === [] ? 0 : min(100, (int) round(($jumlahNilaiTerisi / $targetSelNilai) * 100));
@@ -522,7 +354,6 @@ if ($siswaRaporDipilih === null && $daftarSiswaKelas !== []) {
         </div>
       </div>
 
-      <!-- Tabel Rekapitulasi Nilai Seluruh Mata Pelajaran & Kelengkapan -->
       <div>
         <h2 class="h6 fw-bold text-tosca-dark mb-3">
           <i class="bi bi-table me-1"></i> Rekapitulasi Nilai &amp; Kelengkapan Siswa
@@ -552,7 +383,6 @@ if ($siswaRaporDipilih === null && $daftarSiswaKelas !== []) {
                   <?php
                   $sidSw = (int) ($sw['id'] ?? 0);
                   $mapNilaiSw = $nilaiSiswaMapel[$sidSw] ?? [];
-                  $jumlahMapelAcuan = max(1, count($daftarMapel));
                   $terisiSw = 0;
                   $totalNilaiSw = 0.0;
 
@@ -598,7 +428,6 @@ if ($siswaRaporDipilih === null && $daftarSiswaKelas !== []) {
         <?php endif; ?>
       </div>
 
-      <!-- Pratinjau Cetak Rapor Siswa -->
       <?php if ($siswaRaporDipilih !== null): ?>
         <div class="border rounded-4 p-4 bg-light">
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">

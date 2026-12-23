@@ -19,63 +19,85 @@ $escape = static function (?string $teks): string {
         : htmlspecialchars((string) $teks, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 };
 
-$adaTabel = static function (PDO $dbConn, string $tabel): bool {
-    if (!preg_match('/^[a-zA-Z0-9_]+$/', $tabel)) {
-        return false;
+$hitungPredikat = static function (float $nilai): string {
+    if ($nilai >= 90.0) {
+        return 'A';
     }
-    try {
-        $stmt = $dbConn->query('SHOW TABLES LIKE ' . $dbConn->quote($tabel));
-        return (bool) ($stmt && $stmt->fetchColumn());
-    } catch (Throwable) {
-        return false;
+    if ($nilai >= 80.0) {
+        return 'B';
     }
+    if ($nilai >= 70.0) {
+        return 'C';
+    }
+    if ($nilai >= 60.0) {
+        return 'D';
+    }
+    return 'E';
 };
 
-$ambilKolom = static function (PDO $dbConn, string $tabel): array {
-    if (!preg_match('/^[a-zA-Z0-9_]+$/', $tabel)) {
-        return [];
-    }
-    $kolom = [];
+// Ambil ID guru login bila ada di tabel guru
+$userIdLogin = (int) ($_SESSION['user_id'] ?? ($_SESSION['id_user'] ?? 0));
+$guruIdAktif = 0;
+try {
+    $stmtG = $pdo->prepare('SELECT `id` FROM `guru` WHERE `user_id` = :uid LIMIT 1');
+    $stmtG->execute([':uid' => $userIdLogin]);
+    $guruIdAktif = (int) ($stmtG->fetchColumn() ?: 0);
+} catch (Throwable) {
+    $guruIdAktif = 0;
+}
+if ($guruIdAktif <= 0) {
     try {
-        $stmt = $dbConn->query("SHOW COLUMNS FROM `{$tabel}`");
-        if ($stmt) {
-            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                if (!empty($row['Field'])) {
-                    $kolom[] = (string) $row['Field'];
-                }
-            }
-        }
+        $guruIdAktif = (int) ($pdo->query('SELECT `id` FROM `guru` ORDER BY `id` ASC LIMIT 1')->fetchColumn() ?: 0);
     } catch (Throwable) {
-        return [];
-    }
-    return $kolom;
-};
-
-$daftarKelas = [];
-if ($adaTabel($pdo, 'kelas')) {
-    try {
-        $kolK = $ambilKolom($pdo, 'kelas');
-        $kolNamaK = in_array('nama_kelas', $kolK, true) ? '`nama_kelas`' : "CONCAT('Kelas #', `id`)";
-        $stmtK = $pdo->query("SELECT `id`, {$kolNamaK} AS `nama_kelas` FROM `kelas` ORDER BY `id` ASC");
-        $daftarKelas = $stmtK ? ($stmtK->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
-    } catch (Throwable) {
-        $daftarKelas = [];
+        $guruIdAktif = 1;
     }
 }
+if ($guruIdAktif <= 0) {
+    $guruIdAktif = 1;
+}
 
-$daftarMapel = [];
-if ($adaTabel($pdo, 'mata_pelajaran')) {
-    try {
-        $kolM = $ambilKolom($pdo, 'mata_pelajaran');
-        $kolNamaM = in_array('nama_mapel', $kolM, true)
-            ? '`nama_mapel`'
-            : (in_array('nama_mata_pelajaran', $kolM, true) ? '`nama_mata_pelajaran`' : "CONCAT('Mapel #', `id`)");
-        $kolKkmM = in_array('kkm', $kolM, true) ? '`kkm`' : '75';
-        $stmtM = $pdo->query("SELECT `id`, {$kolNamaM} AS `nama_mapel`, {$kolKkmM} AS `kkm` FROM `mata_pelajaran` ORDER BY `id` ASC");
-        $daftarMapel = $stmtM ? ($stmtM->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
-    } catch (Throwable) {
-        $daftarMapel = [];
+// Ambil tahun_ajaran_id & semester_id default (fallback 1)
+$tahunAjaranId = 1;
+$semesterId    = 1;
+try {
+    $cekTa = $pdo->query("SHOW TABLES LIKE 'tahun_ajaran'");
+    if ($cekTa && $cekTa->fetchColumn()) {
+        $taVal = (int) ($pdo->query('SELECT `id` FROM `tahun_ajaran` ORDER BY `id` DESC LIMIT 1')->fetchColumn() ?: 0);
+        if ($taVal > 0) {
+            $tahunAjaranId = $taVal;
+        }
     }
+    $cekSem = $pdo->query("SHOW TABLES LIKE 'semester'");
+    if ($cekSem && $cekSem->fetchColumn()) {
+        $semVal = (int) ($pdo->query('SELECT `id` FROM `semester` ORDER BY `id` DESC LIMIT 1')->fetchColumn() ?: 0);
+        if ($semVal > 0) {
+            $semesterId = $semVal;
+        }
+    }
+} catch (Throwable) {
+    // Tetap gunakan 1
+}
+
+// Daftar kelas
+$daftarKelas = [];
+try {
+    $stmtK = $pdo->query('SELECT `id`, `nama_kelas` FROM `kelas` ORDER BY `id` ASC');
+    $daftarKelas = $stmtK ? ($stmtK->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+} catch (Throwable) {
+    $daftarKelas = [];
+}
+
+// Daftar mata pelajaran & KKM
+$daftarMapel = [];
+$kkmById     = [];
+try {
+    $stmtM = $pdo->query('SELECT `id`, `nama_mapel`, `kkm` FROM `mata_pelajaran` ORDER BY `id` ASC');
+    $daftarMapel = $stmtM ? ($stmtM->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+    foreach ($daftarMapel as $mRow) {
+        $kkmById[(int) ($mRow['id'] ?? 0)] = isset($mRow['kkm']) && is_numeric($mRow['kkm']) ? (float) $mRow['kkm'] : 75.0;
+    }
+} catch (Throwable) {
+    $daftarMapel = [];
 }
 
 $kelasDipilihId = isset($_GET['kelas_id']) ? (int) $_GET['kelas_id'] : (int) ($daftarKelas[0]['id'] ?? 0);
@@ -87,24 +109,6 @@ $bobotUts   = isset($_SESSION['bobot_penilaian']['uts']) ? (float) $_SESSION['bo
 $bobotUas   = isset($_SESSION['bobot_penilaian']['uas']) ? (float) $_SESSION['bobot_penilaian']['uas'] : 40.0;
 
 $pesanAksi = null;
-$tabelNilaiAda = $adaTabel($pdo, 'nilai');
-$kolomNilai    = $tabelNilaiAda ? $ambilKolom($pdo, 'nilai') : [];
-
-$kolSwN = in_array('siswa_id', $kolomNilai, true) ? 'siswa_id' : (in_array('id_siswa', $kolomNilai, true) ? 'id_siswa' : null);
-$kolKlsN = in_array('kelas_id', $kolomNilai, true) ? 'kelas_id' : (in_array('id_kelas', $kolomNilai, true) ? 'id_kelas' : null);
-$kolMpN = in_array('mata_pelajaran_id', $kolomNilai, true)
-    ? 'mata_pelajaran_id'
-    : (in_array('mapel_id', $kolomNilai, true) ? 'mapel_id' : (in_array('id_mapel', $kolomNilai, true) ? 'id_mapel' : null));
-$kolAngN = in_array('nilai_akhir', $kolomNilai, true)
-    ? 'nilai_akhir'
-    : (in_array('nilai', $kolomNilai, true) ? 'nilai' : (in_array('skor', $kolomNilai, true) ? 'skor' : null));
-$kolKunciN = null;
-foreach (['terkunci', 'is_terkunci', 'dikunci', 'status_kunci', 'locked'] as $candK) {
-    if (in_array($candK, $kolomNilai, true)) {
-        $kolKunciN = $candK;
-        break;
-    }
-}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $aksi = trim((string) ($_POST['aksi'] ?? ''));
@@ -131,182 +135,133 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $wUts   = $totalBobot > 0 ? ($bobotUts / $totalBobot) : 0.3;
         $wUas   = $totalBobot > 0 ? ($bobotUas / $totalBobot) : 0.4;
 
-        if (!$tabelNilaiAda || $kolSwN === null || $kolAngN === null) {
-            $pesanAksi = ['tipe' => 'warning', 'teks' => 'Tabel nilai belum memiliki kolom siswa atau nilai yang sesuai.'];
-        } else {
-            try {
-                $pdo->beginTransaction();
-                $tersimpan = 0;
+        $kkmMapel = $kkmById[$mapelDipilihId] ?? 75.0;
 
-                foreach ($inputTugas as $sidRaw => $valTugasRaw) {
-                    $sid = (int) $sidRaw;
-                    if ($sid <= 0) {
-                        continue;
-                    }
+        try {
+            $pdo->beginTransaction();
+            $tersimpan = 0;
 
-                    $tVal = is_numeric($valTugasRaw) ? (float) $valTugasRaw : null;
-                    $uVal = isset($inputUts[$sidRaw]) && is_numeric($inputUts[$sidRaw]) ? (float) $inputUts[$sidRaw] : null;
-                    $aVal = isset($inputUas[$sidRaw]) && is_numeric($inputUas[$sidRaw]) ? (float) $inputUas[$sidRaw] : null;
+            $stmtCari = $pdo->prepare(
+                'SELECT `id` FROM `nilai`
+                 WHERE `siswa_id` = :sid AND `kelas_id` = :kid AND `mata_pelajaran_id` = :mid
+                 LIMIT 1'
+            );
 
-                    if ($tVal === null && $uVal === null && $aVal === null) {
-                        continue;
-                    }
+            $stmtUpd = $pdo->prepare(
+                'UPDATE `nilai`
+                 SET `guru_id` = :gid,
+                     `nilai_tugas` = :tugas,
+                     `nilai_uts` = :uts,
+                     `nilai_uas` = :uas,
+                     `nilai_akhir` = :akhir,
+                     `predikat` = :predikat,
+                     `status_kkm` = :status_kkm
+                 WHERE `id` = :id'
+            );
 
-                    $nilaiAkhir = round(
-                        (($tVal ?? 0.0) * $wTugas) +
-                        (($uVal ?? 0.0) * $wUts) +
-                        (($aVal ?? 0.0) * $wUas),
-                        2
-                    );
+            $stmtIns = $pdo->prepare(
+                'INSERT INTO `nilai`
+                 (`siswa_id`, `guru_id`, `kelas_id`, `mata_pelajaran_id`, `tahun_ajaran_id`, `semester_id`, `nilai_tugas`, `nilai_uts`, `nilai_uas`, `nilai_akhir`, `predikat`, `status_kkm`)
+                 VALUES
+                 (:sid, :gid, :kid, :mid, :ta_id, :sem_id, :tugas, :uts, :uas, :akhir, :predikat, :status_kkm)'
+            );
 
-                    // Cek apakah nilai terkunci
-                    if ($kolKunciN !== null) {
-                        $sqlCekKunci = "SELECT MAX(`{$kolKunciN}`) FROM `nilai` WHERE `{$kolSwN}` = :sid";
-                        $paramsKunci = [':sid' => $sid];
-                        if ($kolMpN !== null && $mapelDipilihId > 0) {
-                            $sqlCekKunci .= " AND `{$kolMpN}` = :mid";
-                            $paramsKunci[':mid'] = $mapelDipilihId;
-                        }
-                        $stmtKunci = $pdo->prepare($sqlCekKunci);
-                        $stmtKunci->execute($paramsKunci);
-                        if ((int) ($stmtKunci->fetchColumn() ?: 0) === 1) {
-                            continue;
-                        }
-                    }
-
-                    // Cek baris yang sudah ada
-                    $sqlCari = "SELECT `id` FROM `nilai` WHERE `{$kolSwN}` = :sid";
-                    $paramsCari = [':sid' => $sid];
-                    if ($kolMpN !== null && $mapelDipilihId > 0) {
-                        $sqlCari .= " AND `{$kolMpN}` = :mid";
-                        $paramsCari[':mid'] = $mapelDipilihId;
-                    }
-                    $sqlCari .= " LIMIT 1";
-                    $stmtCari = $pdo->prepare($sqlCari);
-                    $stmtCari->execute($paramsCari);
-                    $existingId = (int) ($stmtCari->fetchColumn() ?: 0);
-
-                    if ($existingId > 0) {
-                        $setKol = ["`{$kolAngN}` = :nilai_akhir"];
-                        $paramsUpd = [':nilai_akhir' => $nilaiAkhir, ':id' => $existingId];
-
-                        if (in_array('nilai_tugas', $kolomNilai, true) && $tVal !== null) {
-                            $setKol[] = '`nilai_tugas` = :tugas';
-                            $paramsUpd[':tugas'] = $tVal;
-                        }
-                        if (in_array('nilai_uts', $kolomNilai, true) && $uVal !== null) {
-                            $setKol[] = '`nilai_uts` = :uts';
-                            $paramsUpd[':uts'] = $uVal;
-                        }
-                        if (in_array('nilai_uas', $kolomNilai, true) && $aVal !== null) {
-                            $setKol[] = '`nilai_uas` = :uas';
-                            $paramsUpd[':uas'] = $aVal;
-                        }
-                        if ($kolKlsN !== null && $kelasDipilihId > 0) {
-                            $setKol[] = "`{$kolKlsN}` = :kid";
-                            $paramsUpd[':kid'] = $kelasDipilihId;
-                        }
-
-                        $pdo->prepare("UPDATE `nilai` SET " . implode(', ', $setKol) . " WHERE `id` = :id")
-                            ->execute($paramsUpd);
-                    } else {
-                        $colsIns = [$kolSwN, $kolAngN];
-                        $valsIns = [':sid', ':nilai_akhir'];
-                        $paramsIns = [':sid' => $sid, ':nilai_akhir' => $nilaiAkhir];
-
-                        if ($kolKlsN !== null && $kelasDipilihId > 0) {
-                            $colsIns[] = $kolKlsN;
-                            $valsIns[] = ':kid';
-                            $paramsIns[':kid'] = $kelasDipilihId;
-                        }
-                        if ($kolMpN !== null && $mapelDipilihId > 0) {
-                            $colsIns[] = $kolMpN;
-                            $valsIns[] = ':mid';
-                            $paramsIns[':mid'] = $mapelDipilihId;
-                        }
-                        if (in_array('nilai_tugas', $kolomNilai, true) && $tVal !== null) {
-                            $colsIns[] = 'nilai_tugas';
-                            $valsIns[] = ':tugas';
-                            $paramsIns[':tugas'] = $tVal;
-                        }
-                        if (in_array('nilai_uts', $kolomNilai, true) && $uVal !== null) {
-                            $colsIns[] = 'nilai_uts';
-                            $valsIns[] = ':uts';
-                            $paramsIns[':uts'] = $uVal;
-                        }
-                        if (in_array('nilai_uas', $kolomNilai, true) && $aVal !== null) {
-                            $colsIns[] = 'nilai_uas';
-                            $valsIns[] = ':uas';
-                            $paramsIns[':uas'] = $aVal;
-                        }
-
-                        $sqlIns = sprintf(
-                            'INSERT INTO `nilai` (%s) VALUES (%s)',
-                            implode(', ', array_map(static fn(string $c): string => "`{$c}`", $colsIns)),
-                            implode(', ', $valsIns)
-                        );
-                        $pdo->prepare($sqlIns)->execute($paramsIns);
-                    }
-                    $tersimpan++;
+            foreach ($inputTugas as $sidRaw => $valTugasRaw) {
+                $sid = (int) $sidRaw;
+                if ($sid <= 0) {
+                    continue;
                 }
 
-                $pdo->commit();
-                $pesanAksi = ['tipe' => 'success', 'teks' => "{$tersimpan} data nilai siswa berhasil disimpan/diperbarui."];
-            } catch (Throwable $e) {
-                if ($pdo->inTransaction()) {
-                    $pdo->rollBack();
+                $tVal = ($valTugasRaw !== '' && is_numeric($valTugasRaw)) ? (float) $valTugasRaw : 0.0;
+                $uVal = (isset($inputUts[$sidRaw]) && $inputUts[$sidRaw] !== '' && is_numeric($inputUts[$sidRaw])) ? (float) $inputUts[$sidRaw] : 0.0;
+                $aVal = (isset($inputUas[$sidRaw]) && $inputUas[$sidRaw] !== '' && is_numeric($inputUas[$sidRaw])) ? (float) $inputUas[$sidRaw] : 0.0;
+
+                if ($valTugasRaw === '' && ($inputUts[$sidRaw] ?? '') === '' && ($inputUas[$sidRaw] ?? '') === '') {
+                    continue;
                 }
-                $pesanAksi = ['tipe' => 'danger', 'teks' => 'Gagal menyimpan nilai: ' . $e->getMessage()];
+
+                $nilaiAkhir = round(($tVal * $wTugas) + ($uVal * $wUts) + ($aVal * $wUas), 2);
+                $predikat   = $hitungPredikat($nilaiAkhir);
+                $statusKkm  = $nilaiAkhir >= $kkmMapel ? 'Tercapai' : 'Belum Tercapai';
+
+                $stmtCari->execute([
+                    ':sid' => $sid,
+                    ':kid' => $kelasDipilihId,
+                    ':mid' => $mapelDipilihId,
+                ]);
+                $existingId = (int) ($stmtCari->fetchColumn() ?: 0);
+
+                if ($existingId > 0) {
+                    $stmtUpd->execute([
+                        ':gid'        => $guruIdAktif,
+                        ':tugas'      => $tVal,
+                        ':uts'        => $uVal,
+                        ':uas'        => $aVal,
+                        ':akhir'      => $nilaiAkhir,
+                        ':predikat'   => $predikat,
+                        ':status_kkm' => $statusKkm,
+                        ':id'         => $existingId,
+                    ]);
+                } else {
+                    $stmtIns->execute([
+                        ':sid'        => $sid,
+                        ':gid'        => $guruIdAktif,
+                        ':kid'        => $kelasDipilihId,
+                        ':mid'        => $mapelDipilihId,
+                        ':ta_id'      => $tahunAjaranId,
+                        ':sem_id'     => $semesterId,
+                        ':tugas'      => $tVal,
+                        ':uts'        => $uVal,
+                        ':uas'        => $aVal,
+                        ':akhir'      => $nilaiAkhir,
+                        ':predikat'   => $predikat,
+                        ':status_kkm' => $statusKkm,
+                    ]);
+                }
+                $tersimpan++;
             }
+
+            $pdo->commit();
+            $pesanAksi = ['tipe' => 'success', 'teks' => "{$tersimpan} data nilai siswa berhasil disimpan ke database."];
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            $pesanAksi = ['tipe' => 'danger', 'teks' => 'Gagal menyimpan nilai: ' . $e->getMessage()];
         }
     }
 }
 
+// Daftar siswa sesuai kelas
 $daftarSiswa = [];
-if ($adaTabel($pdo, 'siswa')) {
-    try {
-        $kolS = $ambilKolom($pdo, 'siswa');
-        $kolNamaS = in_array('nama_siswa', $kolS, true) ? '`nama_siswa`' : "CONCAT('Siswa #', `id`)";
-        $kolNisS  = in_array('nis', $kolS, true) ? '`nis`' : "'-'";
-        $sqlS = "SELECT `id`, {$kolNisS} AS `nis`, {$kolNamaS} AS `nama_siswa` FROM `siswa`";
-        $paramsS = [];
-        if ($kelasDipilihId > 0 && in_array('kelas_id', $kolS, true)) {
-            $sqlS .= " WHERE `kelas_id` = :kid";
-            $paramsS[':kid'] = $kelasDipilihId;
-        }
-        $sqlS .= " ORDER BY `id` ASC";
-        $stmtS = $pdo->prepare($sqlS);
-        $stmtS->execute($paramsS);
-        $daftarSiswa = $stmtS->fetchAll(PDO::FETCH_ASSOC) ?: [];
-    } catch (Throwable) {
-        $daftarSiswa = [];
-    }
+try {
+    $stmtS = $pdo->prepare('SELECT `id`, `nis`, `nama_siswa` FROM `siswa` WHERE `kelas_id` = :kid ORDER BY `id` ASC');
+    $stmtS->execute([':kid' => $kelasDipilihId]);
+    $daftarSiswa = $stmtS->fetchAll(PDO::FETCH_ASSOC) ?: [];
+} catch (Throwable) {
+    $daftarSiswa = [];
 }
 
+// Ambil nilai tersimpan per siswa untuk kelas & mapel terpilih
 $nilaiAdaPerSiswa = [];
-if ($tabelNilaiAda && $kolSwN !== null && $kolAngN !== null) {
-    try {
-        $sqlN = "SELECT * FROM `nilai`";
-        $paramsN = [];
-        $whereN = [];
-        if ($kolMpN !== null && $mapelDipilihId > 0) {
-            $whereN[] = "`{$kolMpN}` = :mid";
-            $paramsN[':mid'] = $mapelDipilihId;
+try {
+    $stmtN = $pdo->prepare(
+        'SELECT `id`, `siswa_id`, `nilai_tugas`, `nilai_uts`, `nilai_uas`, `nilai_akhir`, `predikat`, `status_kkm`
+         FROM `nilai`
+         WHERE `kelas_id` = :kid AND `mata_pelajaran_id` = :mid'
+    );
+    $stmtN->execute([
+        ':kid' => $kelasDipilihId,
+        ':mid' => $mapelDipilihId,
+    ]);
+    foreach ($stmtN->fetchAll(PDO::FETCH_ASSOC) ?: [] as $rn) {
+        $sid = (int) ($rn['siswa_id'] ?? 0);
+        if ($sid > 0) {
+            $nilaiAdaPerSiswa[$sid] = $rn;
         }
-        if ($whereN !== []) {
-            $sqlN .= " WHERE " . implode(' AND ', $whereN);
-        }
-        $stmtN = $pdo->prepare($sqlN);
-        $stmtN->execute($paramsN);
-        foreach ($stmtN->fetchAll(PDO::FETCH_ASSOC) ?: [] as $rn) {
-            $sid = (int) ($rn[$kolSwN] ?? 0);
-            if ($sid > 0) {
-                $nilaiAdaPerSiswa[$sid] = $rn;
-            }
-        }
-    } catch (Throwable) {
-        $nilaiAdaPerSiswa = [];
     }
+} catch (Throwable) {
+    $nilaiAdaPerSiswa = [];
 }
 ?>
 
@@ -327,7 +282,6 @@ if ($tabelNilaiAda && $kolSwN !== null && $kolAngN !== null) {
     </div>
   <?php endif; ?>
 
-  <!-- Komponen Penilaian -->
   <section class="card akademika-card border-0 shadow-sm rounded-4 overflow-hidden">
     <div class="card-header bg-tosca-gradient text-white py-3 px-4">
       <h2 class="h6 fw-bold mb-0"><i class="bi bi-sliders me-2"></i>Komponen &amp; Bobot Penilaian</h2>
@@ -356,7 +310,6 @@ if ($tabelNilaiAda && $kolSwN !== null && $kolAngN !== null) {
     </div>
   </section>
 
-  <!-- Filter & Form Input Nilai Siswa -->
   <section class="card akademika-card border-0 shadow-sm rounded-4 overflow-hidden">
     <div class="card-header bg-tosca-gradient text-white py-3 px-4">
       <h2 class="h6 fw-bold mb-0"><i class="bi bi-pencil-square me-2"></i>Input / Perbarui Nilai Siswa</h2>
@@ -406,11 +359,12 @@ if ($tabelNilaiAda && $kolSwN !== null && $kolAngN !== null) {
                   <th style="width: 55px;">No</th>
                   <th>NIS</th>
                   <th>Nama Siswa</th>
-                  <th style="width: 120px;">Tugas</th>
-                  <th style="width: 120px;">UTS</th>
-                  <th style="width: 120px;">UAS</th>
-                  <th style="width: 130px;" class="text-center">Nilai Akhir</th>
-                  <th style="width: 120px;" class="text-center">Status</th>
+                  <th style="width: 110px;">Tugas</th>
+                  <th style="width: 110px;">UTS</th>
+                  <th style="width: 110px;">UAS</th>
+                  <th style="width: 115px;" class="text-center">Nilai Akhir</th>
+                  <th style="width: 90px;" class="text-center">Predikat</th>
+                  <th style="width: 135px;" class="text-center">Status KKM</th>
                 </tr>
               </thead>
               <tbody>
@@ -418,36 +372,32 @@ if ($tabelNilaiAda && $kolSwN !== null && $kolAngN !== null) {
                   <?php
                   $sid = (int) ($s['id'] ?? 0);
                   $rowN = $nilaiAdaPerSiswa[$sid] ?? null;
-                  $valTugas = isset($rowN['nilai_tugas']) && $rowN['nilai_tugas'] !== null ? (string) $rowN['nilai_tugas'] : '';
-                  $valUts   = isset($rowN['nilai_uts']) && $rowN['nilai_uts'] !== null ? (string) $rowN['nilai_uts'] : '';
-                  $valUas   = isset($rowN['nilai_uas']) && $rowN['nilai_uas'] !== null ? (string) $rowN['nilai_uas'] : '';
-                  $valAkhir = ($rowN !== null && $kolAngN !== null && isset($rowN[$kolAngN]) && $rowN[$kolAngN] !== '')
-                      ? number_format((float) $rowN[$kolAngN], 1)
-                      : '-';
-                  $terkunciBaris = ($kolKunciN !== null && $rowN !== null && (int) ($rowN[$kolKunciN] ?? 0) === 1);
+                  $valTugas = ($rowN !== null && isset($rowN['nilai_tugas'])) ? (string) $rowN['nilai_tugas'] : '';
+                  $valUts   = ($rowN !== null && isset($rowN['nilai_uts'])) ? (string) $rowN['nilai_uts'] : '';
+                  $valUas   = ($rowN !== null && isset($rowN['nilai_uas'])) ? (string) $rowN['nilai_uas'] : '';
+                  $valAkhir = ($rowN !== null && isset($rowN['nilai_akhir'])) ? number_format((float) $rowN['nilai_akhir'], 2) : '-';
+                  $predikat = ($rowN !== null && !empty($rowN['predikat'])) ? (string) $rowN['predikat'] : '-';
+                  $statKkm  = ($rowN !== null && !empty($rowN['status_kkm'])) ? (string) $rowN['status_kkm'] : 'Belum Tercapai';
                   ?>
                   <tr>
                     <td><?= $i + 1; ?></td>
                     <td><?= $escape((string) ($s['nis'] ?? '-')); ?></td>
                     <td class="fw-semibold text-tosca-dark"><?= $escape((string) ($s['nama_siswa'] ?? '-')); ?></td>
                     <td>
-                      <input type="number" step="0.1" min="0" max="100" name="nilai_tugas[<?= $sid; ?>]" class="form-control form-control-sm" value="<?= $escape($valTugas); ?>" <?= $terkunciBaris ? 'readonly' : ''; ?>>
+                      <input type="number" step="0.01" min="0" max="100" name="nilai_tugas[<?= $sid; ?>]" class="form-control form-control-sm" value="<?= $escape($valTugas); ?>">
                     </td>
                     <td>
-                      <input type="number" step="0.1" min="0" max="100" name="nilai_uts[<?= $sid; ?>]" class="form-control form-control-sm" value="<?= $escape($valUts); ?>" <?= $terkunciBaris ? 'readonly' : ''; ?>>
+                      <input type="number" step="0.01" min="0" max="100" name="nilai_uts[<?= $sid; ?>]" class="form-control form-control-sm" value="<?= $escape($valUts); ?>">
                     </td>
                     <td>
-                      <input type="number" step="0.1" min="0" max="100" name="nilai_uas[<?= $sid; ?>]" class="form-control form-control-sm" value="<?= $escape($valUas); ?>" <?= $terkunciBaris ? 'readonly' : ''; ?>>
+                      <input type="number" step="0.01" min="0" max="100" name="nilai_uas[<?= $sid; ?>]" class="form-control form-control-sm" value="<?= $escape($valUas); ?>">
                     </td>
                     <td class="text-center fw-bold"><?= $escape($valAkhir); ?></td>
+                    <td class="text-center fw-semibold"><?= $escape($predikat); ?></td>
                     <td class="text-center">
-                      <?php if ($terkunciBaris): ?>
-                        <span class="badge bg-danger">Terkunci</span>
-                      <?php elseif ($rowN !== null): ?>
-                        <span class="badge bg-success">Tersimpan</span>
-                      <?php else: ?>
-                        <span class="badge bg-secondary">Kosong</span>
-                      <?php endif; ?>
+                      <span class="badge <?= $statKkm === 'Tercapai' ? 'bg-success' : 'bg-warning text-dark'; ?>">
+                        <?= $escape($statKkm); ?>
+                      </span>
                     </td>
                   </tr>
                 <?php endforeach; ?>
