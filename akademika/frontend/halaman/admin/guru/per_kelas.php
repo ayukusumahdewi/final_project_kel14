@@ -19,6 +19,21 @@ $escape = static function (?string $teks): string {
         : htmlspecialchars((string) $teks, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 };
 
+$formatPesanErrorGuru = static function (Throwable $e, string $aksiDefault = 'memproses data guru'): string {
+    $pesanAsli = $e->getMessage();
+    $errCode   = ($e instanceof PDOException) ? (string) ($e->errorInfo[1] ?? '') : '';
+    $sqlState  = (string) $e->getCode();
+
+    if ($errCode === '1364' || $sqlState === 'HY000' && stripos($pesanAsli, "Field 'nip'") !== false) {
+        return 'ID Guru wajib diisi sebelum menyimpan data guru.';
+    }
+    if ($errCode === '1062' || $sqlState === '23000') {
+        return 'ID Guru sudah terdaftar. Gunakan ID Guru yang berbeda.';
+    }
+
+    return 'Gagal ' . $aksiDefault . ': ' . $pesanAsli;
+};
+
 $adaTabel = static function (PDO $dbConn, string $tabel): bool {
     if (!preg_match('/^[a-zA-Z0-9_]+$/', $tabel)) {
         return false;
@@ -51,6 +66,15 @@ $ambilKolom = static function (PDO $dbConn, string $tabel): array {
     return $kolom;
 };
 
+$pilihKolom = static function (array $kolom, array $kandidat): ?string {
+    foreach ($kandidat as $k) {
+        if (in_array($k, $kolom, true)) {
+            return $k;
+        }
+    }
+    return null;
+};
+
 $tingkatInput = isset($_GET['tingkat']) && is_string($_GET['tingkat']) ? trim($_GET['tingkat']) : '1';
 $kelasIdPilih = isset($_GET['kelas_id']) && is_string($_GET['kelas_id']) ? trim($_GET['kelas_id']) : '';
 $kataKunci    = isset($_GET['cari']) && is_string($_GET['cari']) ? trim($_GET['cari']) : '';
@@ -77,11 +101,21 @@ if ($flashGuru === null && !empty($_SESSION['flash']) && is_array($_SESSION['fla
     unset($_SESSION['flash']);
 }
 if ($flashGuru !== null) {
-    $pesanAksi = (string) ($flashGuru['pesan'] ?? '');
+    $pesanRaw  = (string) ($flashGuru['pesan'] ?? '');
     $tipePesan = (string) ($flashGuru['tipe'] ?? 'info');
+    if (stripos($pesanRaw, "Field 'nip'") !== false || str_contains($pesanRaw, '1364')) {
+        $pesanAksi = 'ID Guru wajib diisi sebelum menyimpan data guru.';
+        $tipePesan = 'danger';
+    } else {
+        $pesanAksi = $pesanRaw;
+    }
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array((string) ($_POST['aksi'] ?? ''), ['edit_guru', 'hapus_guru'], true)) {
+$kolGuru   = $adaTabel($pdo, 'guru') ? $ambilKolom($pdo, 'guru') : [];
+$kolPkGuru = $pilihKolom($kolGuru, ['id_guru', 'id']);
+$kolIdGuru = $pilihKolom($kolGuru, ['id_guru', 'nip', 'nip_guru', 'kode_guru']);
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array((string) ($_POST['aksi'] ?? ''), ['tambah_guru', 'edit_guru', 'hapus_guru'], true)) {
     $tokenValid = true;
     if (function_exists('validasiTokenKeamanan')) {
         $tokenPost  = isset($_POST['token_keamanan_form']) && is_string($_POST['token_keamanan_form'])
@@ -93,27 +127,132 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array((string) ($_POST['aksi'] ?
     if (!$tokenValid) {
         $pesanAksi = 'Token keamanan tidak valid. Silakan muat ulang halaman dan coba lagi.';
         $tipePesan = 'danger';
-    } elseif (!$adaTabel($pdo, 'guru')) {
+    } elseif ($kolGuru === []) {
         $pesanAksi = 'Tabel guru belum tersedia di database.';
+        $tipePesan = 'danger';
+    } elseif ($kolPkGuru === null) {
+        $pesanAksi = 'Kolom primary key (id_guru / id) pada tabel guru tidak ditemukan.';
         $tipePesan = 'danger';
     } else {
         $aksiPost = (string) ($_POST['aksi'] ?? '');
-        $idTarget = (int) ($_POST['id'] ?? 0);
+        $idTarget = trim((string) ($_POST['id'] ?? ''));
 
-        if ($idTarget <= 0) {
+        if ($aksiPost === 'tambah_guru') {
+            $idGuruBaru   = trim((string) ($_POST['id_guru'] ?? ''));
+            $namaGuruBaru = trim((string) ($_POST['nama_guru'] ?? ''));
+            $mapelBaru    = trim((string) ($_POST['mata_pelajaran'] ?? ''));
+            $jkBaru       = strtoupper(trim((string) ($_POST['jenis_kelamin'] ?? '')));
+            $noHpBaru     = trim((string) ($_POST['no_hp'] ?? ''));
+            $alamatBaru   = trim((string) ($_POST['alamat'] ?? ''));
+            $kelasBaru    = trim((string) ($_POST['kelas_id'] ?? ''));
+
+            if ($idGuruBaru === '' || $namaGuruBaru === '' || !in_array($jkBaru, ['L', 'P'], true)) {
+                $pesanAksi = 'ID Guru, nama guru, dan jenis kelamin (L/P) wajib diisi.';
+                $tipePesan = 'danger';
+            } else {
+                try {
+                    $insertCols = [];
+                    $insertVals = [];
+                    $paramsIns  = [];
+
+                    if ($kolIdGuru !== null) {
+                        $insertCols[]          = "`{$kolIdGuru}`";
+                        $insertVals[]          = ':id_guru_val';
+                        $paramsIns[':id_guru_val'] = $idGuruBaru;
+                    }
+
+                    if ($kolPkGuru !== null && $kolPkGuru !== $kolIdGuru) {
+                        $insertCols[]       = "`{$kolPkGuru}`";
+                        $insertVals[]       = ':pk_val';
+                        $paramsIns[':pk_val'] = $idGuruBaru;
+                    }
+
+                    if (in_array('nama_guru', $kolGuru, true)) {
+                        $insertCols[]             = '`nama_guru`';
+                        $insertVals[]             = ':nama_guru';
+                        $paramsIns[':nama_guru'] = $namaGuruBaru;
+                    } elseif (in_array('nama_lengkap', $kolGuru, true)) {
+                        $insertCols[]                = '`nama_lengkap`';
+                        $insertVals[]                = ':nama_lengkap';
+                        $paramsIns[':nama_lengkap'] = $namaGuruBaru;
+                    }
+
+                    if (in_array('jenis_kelamin', $kolGuru, true)) {
+                        $insertCols[]                 = '`jenis_kelamin`';
+                        $insertVals[]                 = ':jenis_kelamin';
+                        $paramsIns[':jenis_kelamin'] = $jkBaru;
+                    } elseif (in_array('jk', $kolGuru, true)) {
+                        $insertCols[]        = '`jk`';
+                        $insertVals[]        = ':jk';
+                        $paramsIns[':jk'] = $jkBaru;
+                    }
+
+                    if (in_array('mata_pelajaran', $kolGuru, true)) {
+                        $insertCols[]                   = '`mata_pelajaran`';
+                        $insertVals[]                   = ':mata_pelajaran';
+                        $paramsIns[':mata_pelajaran'] = $mapelBaru !== '' ? $mapelBaru : null;
+                    } elseif (in_array('mapel', $kolGuru, true)) {
+                        $insertCols[]           = '`mapel`';
+                        $insertVals[]           = ':mapel';
+                        $paramsIns[':mapel'] = $mapelBaru !== '' ? $mapelBaru : null;
+                    }
+
+                    if (in_array('no_hp', $kolGuru, true)) {
+                        $insertCols[]           = '`no_hp`';
+                        $insertVals[]           = ':no_hp';
+                        $paramsIns[':no_hp'] = $noHpBaru !== '' ? $noHpBaru : null;
+                    } elseif (in_array('telepon', $kolGuru, true)) {
+                        $insertCols[]             = '`telepon`';
+                        $insertVals[]             = ':telepon';
+                        $paramsIns[':telepon'] = $noHpBaru !== '' ? $noHpBaru : null;
+                    }
+
+                    if (in_array('alamat', $kolGuru, true)) {
+                        $insertCols[]            = '`alamat`';
+                        $insertVals[]            = ':alamat';
+                        $paramsIns[':alamat'] = $alamatBaru !== '' ? $alamatBaru : null;
+                    }
+
+                    if (in_array('kelas_id', $kolGuru, true)) {
+                        $insertCols[]              = '`kelas_id`';
+                        $insertVals[]              = ':kelas_id';
+                        $paramsIns[':kelas_id'] = ($kelasBaru !== '' && ctype_digit($kelasBaru) && (int) $kelasBaru > 0) ? (int) $kelasBaru : null;
+                    } elseif (in_array('id_kelas', $kolGuru, true)) {
+                        $insertCols[]              = '`id_kelas`';
+                        $insertVals[]              = ':id_kelas';
+                        $paramsIns[':id_kelas'] = ($kelasBaru !== '' && ctype_digit($kelasBaru) && (int) $kelasBaru > 0) ? (int) $kelasBaru : null;
+                    }
+
+                    if ($insertCols === []) {
+                        throw new RuntimeException('Struktur kolom tabel guru tidak dikenali.');
+                    }
+
+                    $sqlIns  = 'INSERT INTO `guru` (' . implode(', ', $insertCols) . ') VALUES (' . implode(', ', $insertVals) . ')';
+                    $stmtIns = $pdo->prepare($sqlIns);
+                    $stmtIns->execute($paramsIns);
+
+                    $pesanAksi = 'Data guru berhasil ditambahkan.';
+                    $tipePesan = 'success';
+                } catch (Throwable $e) {
+                    $pesanAksi = $formatPesanErrorGuru($e, 'menambah data guru');
+                    $tipePesan = 'danger';
+                }
+            }
+        } elseif ($idTarget === '') {
             $pesanAksi = 'ID data guru tidak valid.';
             $tipePesan = 'danger';
         } elseif ($aksiPost === 'hapus_guru') {
             try {
-                $stmtDel = $pdo->prepare('DELETE FROM `guru` WHERE `id` = :id');
+                $stmtDel = $pdo->prepare("DELETE FROM `guru` WHERE `{$kolPkGuru}` = :id");
                 $stmtDel->execute([':id' => $idTarget]);
                 $pesanAksi = 'Data guru berhasil dihapus.';
                 $tipePesan = 'success';
             } catch (Throwable $e) {
-                $pesanAksi = 'Gagal menghapus data guru: ' . $e->getMessage();
+                $pesanAksi = $formatPesanErrorGuru($e, 'menghapus data guru');
                 $tipePesan = 'danger';
             }
         } elseif ($aksiPost === 'edit_guru') {
+            $idGuruEdit   = trim((string) ($_POST['id_guru'] ?? ''));
             $namaGuruEdit = trim((string) ($_POST['nama_guru'] ?? ''));
             $mapelEdit    = trim((string) ($_POST['mata_pelajaran'] ?? ''));
             $jkEdit       = strtoupper(trim((string) ($_POST['jenis_kelamin'] ?? '')));
@@ -121,14 +260,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array((string) ($_POST['aksi'] ?
             $alamatEdit   = trim((string) ($_POST['alamat'] ?? ''));
             $kelasEdit    = trim((string) ($_POST['kelas_id'] ?? ''));
 
-            if ($namaGuruEdit === '' || !in_array($jkEdit, ['L', 'P'], true)) {
-                $pesanAksi = 'Nama guru dan jenis kelamin (L/P) wajib diisi.';
+            if ($idGuruEdit === '' || $namaGuruEdit === '' || !in_array($jkEdit, ['L', 'P'], true)) {
+                $pesanAksi = 'ID Guru, nama guru, dan jenis kelamin (L/P) wajib diisi.';
                 $tipePesan = 'danger';
             } else {
                 try {
-                    $kolGuru = $ambilKolom($pdo, 'guru');
                     $setParts = [];
                     $params   = [':id' => $idTarget];
+
+                    if ($kolIdGuru !== null) {
+                        $setParts[]             = "`{$kolIdGuru}` = :id_guru_val";
+                        $params[':id_guru_val'] = $idGuruEdit;
+                    }
 
                     if (in_array('nama_guru', $kolGuru, true)) {
                         $setParts[]           = '`nama_guru` = :nama_guru';
@@ -179,14 +322,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array((string) ($_POST['aksi'] ?
                         throw new RuntimeException('Struktur kolom tabel guru tidak dikenali.');
                     }
 
-                    $sqlUpd = 'UPDATE `guru` SET ' . implode(', ', $setParts) . ' WHERE `id` = :id';
+                    $sqlUpd  = "UPDATE `guru` SET " . implode(', ', $setParts) . " WHERE `{$kolPkGuru}` = :id";
                     $stmtUpd = $pdo->prepare($sqlUpd);
                     $stmtUpd->execute($params);
 
                     $pesanAksi = 'Data guru berhasil diperbarui.';
                     $tipePesan = 'success';
                 } catch (Throwable $e) {
-                    $pesanAksi = 'Gagal memperbarui data guru: ' . $e->getMessage();
+                    $pesanAksi = $formatPesanErrorGuru($e, 'memperbarui data guru');
                     $tipePesan = 'danger';
                 }
             }
@@ -202,18 +345,23 @@ $pesanError  = null;
 
 try {
     if ($adaTabel($pdo, 'mata_pelajaran')) {
-        $kolMp = $ambilKolom($pdo, 'mata_pelajaran');
-        $kolNamaMp = in_array('nama_mapel', $kolMp, true)
-            ? '`nama_mapel`'
-            : (in_array('nama_mata_pelajaran', $kolMp, true) ? '`nama_mata_pelajaran`' : (in_array('nama', $kolMp, true) ? '`nama`' : null));
+        $kolMp     = $ambilKolom($pdo, 'mata_pelajaran');
+        $kolPkMp   = $pilihKolom($kolMp, ['id_mapel', 'id']);
+        $kolNamaMp = $pilihKolom($kolMp, ['nama_mapel', 'nama_mata_pelajaran', 'nama']);
+
         if ($kolNamaMp !== null) {
-            $stmtMp = $pdo->query("SELECT `id`, {$kolNamaMp} AS `nama_mapel` FROM `mata_pelajaran` ORDER BY {$kolNamaMp} ASC");
+            $selectMp = $kolPkMp !== null
+                ? "SELECT `{$kolPkMp}` AS `id_mapel`, `{$kolNamaMp}` AS `nama_mapel` FROM `mata_pelajaran` ORDER BY `{$kolNamaMp}` ASC"
+                : "SELECT `{$kolNamaMp}` AS `nama_mapel` FROM `mata_pelajaran` ORDER BY `{$kolNamaMp}` ASC";
+            $stmtMp = $pdo->query($selectMp);
             if ($stmtMp) {
                 foreach ($stmtMp->fetchAll(PDO::FETCH_ASSOC) as $rm) {
-                    $idMp = (int) ($rm['id'] ?? 0);
+                    $idMp = trim((string) ($rm['id_mapel'] ?? ''));
                     $nmMp = trim((string) ($rm['nama_mapel'] ?? ''));
                     if ($nmMp !== '') {
-                        $mapelById[$idMp] = $nmMp;
+                        if ($idMp !== '') {
+                            $mapelById[$idMp] = $nmMp;
+                        }
                         $daftarMapel[] = ['id' => $idMp, 'nama_mapel' => $nmMp];
                     }
                 }
@@ -223,20 +371,18 @@ try {
 
     if ($adaTabel($pdo, 'kelas')) {
         $kolomKelas = $ambilKolom($pdo, 'kelas');
-        $kolNamaKls = 'nama_kelas';
-        foreach (['nama_kelas', 'nama', 'kelas'] as $kKls) {
-            if (in_array($kKls, $kolomKelas, true)) {
-                $kolNamaKls = $kKls;
-                break;
-            }
-        }
+        $kolPkKelas = $pilihKolom($kolomKelas, ['id_kelas', 'id']);
+        $kolNamaKls = $pilihKolom($kolomKelas, ['nama_kelas', 'nama', 'kelas']) ?? 'nama_kelas';
         $hasTingkat = in_array('tingkat', $kolomKelas, true);
-        $sqlKls = $hasTingkat
-            ? "SELECT `id`, `{$kolNamaKls}` AS nama_kelas, `tingkat` FROM `kelas` ORDER BY `{$kolNamaKls}` ASC"
-            : "SELECT `id`, `{$kolNamaKls}` AS nama_kelas FROM `kelas` ORDER BY `{$kolNamaKls}` ASC";
-        $stmtKls = $pdo->query($sqlKls);
-        if ($stmtKls) {
-            $daftarKelas = $stmtKls->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+        if ($kolPkKelas !== null) {
+            $sqlKls = $hasTingkat
+                ? "SELECT `{$kolPkKelas}` AS `id`, `{$kolNamaKls}` AS nama_kelas, `tingkat` FROM `kelas` ORDER BY `{$kolNamaKls}` ASC"
+                : "SELECT `{$kolPkKelas}` AS `id`, `{$kolNamaKls}` AS nama_kelas FROM `kelas` ORDER BY `{$kolNamaKls}` ASC";
+            $stmtKls = $pdo->query($sqlKls);
+            if ($stmtKls) {
+                $daftarKelas = $stmtKls->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            }
         }
     }
 
@@ -267,26 +413,26 @@ try {
     }
     unset($klsItem);
 
-    if ($adaTabel($pdo, 'guru')) {
-        $kolGuru  = $ambilKolom($pdo, 'guru');
-        $hasUsers = $adaTabel($pdo, 'users');
-        $kolUsers = $hasUsers ? $ambilKolom($pdo, 'users') : [];
+    if ($kolGuru !== []) {
+        if ($kolPkGuru === null) {
+            throw new RuntimeException("Kolom 'id_guru' atau 'id' tidak ditemukan pada tabel guru.");
+        }
 
-        $selectParts = ['g.`id`'];
+        $hasUsers  = $adaTabel($pdo, 'users');
+        $kolUsers  = $hasUsers ? $ambilKolom($pdo, 'users') : [];
+        $kolPkUser = $pilihKolom($kolUsers, ['id_user', 'id']);
+
+        $selectParts = ["g.`{$kolPkGuru}` AS `pk_guru`"];
         if (in_array('user_id', $kolGuru, true)) {
             $selectParts[] = 'g.`user_id`';
         }
-        if (in_array('nip', $kolGuru, true)) {
-            $selectParts[] = 'g.`nip` AS `id_guru`';
-        } elseif (in_array('nip_guru', $kolGuru, true)) {
-            $selectParts[] = 'g.`nip_guru` AS `id_guru`';
-        } elseif (in_array('kode_guru', $kolGuru, true)) {
-            $selectParts[] = 'g.`kode_guru` AS `id_guru`';
+        if ($kolIdGuru !== null) {
+            $selectParts[] = "g.`{$kolIdGuru}` AS `kode_tampil_guru`";
         } else {
-            $selectParts[] = "'' AS `id_guru`";
+            $selectParts[] = "'' AS `kode_tampil_guru`";
         }
 
-        if ($hasUsers && in_array('username', $kolUsers, true) && in_array('user_id', $kolGuru, true)) {
+        if ($hasUsers && $kolPkUser !== null && in_array('username', $kolUsers, true) && in_array('user_id', $kolGuru, true)) {
             $selectParts[] = 'u.`username`';
         } else {
             $selectParts[] = "'' AS `username`";
@@ -294,7 +440,7 @@ try {
 
         if (in_array('nama_guru', $kolGuru, true)) {
             $selectParts[] = 'g.`nama_guru`';
-        } elseif ($hasUsers && in_array('nama_lengkap', $kolUsers, true) && in_array('user_id', $kolGuru, true)) {
+        } elseif ($hasUsers && $kolPkUser !== null && in_array('nama_lengkap', $kolUsers, true) && in_array('user_id', $kolGuru, true)) {
             $selectParts[] = 'u.`nama_lengkap` AS `nama_guru`';
         } else {
             $selectParts[] = "'' AS `nama_guru`";
@@ -313,7 +459,7 @@ try {
         } elseif (in_array('mapel_id', $kolGuru, true)) {
             $selectParts[] = 'g.`mapel_id` AS `mata_pelajaran_id`';
         } else {
-            $selectParts[] = '0 AS `mata_pelajaran_id`';
+            $selectParts[] = "'' AS `mata_pelajaran_id`";
         }
 
         if (in_array('jenis_kelamin', $kolGuru, true)) {
@@ -347,16 +493,20 @@ try {
         }
 
         $sql = 'SELECT ' . implode(', ', $selectParts) . ' FROM `guru` g';
-        if ($hasUsers && in_array('user_id', $kolGuru, true)) {
-            $sql .= ' LEFT JOIN `users` u ON u.`id` = g.`user_id`';
+        if ($hasUsers && $kolPkUser !== null && in_array('user_id', $kolGuru, true)) {
+            $sql .= " LEFT JOIN `users` u ON u.`{$kolPkUser}` = g.`user_id`";
         }
-        $sql .= ' ORDER BY g.`id` ASC';
+        $sql .= " ORDER BY g.`{$kolPkGuru}` ASC";
 
         $stmt = $pdo->query($sql);
         $rawGuru = $stmt ? ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
 
         foreach ($rawGuru as $row) {
-            $identitas = trim((string) ($row['id_guru'] ?? ''));
+            $pkVal = trim((string) ($row['pk_guru'] ?? ''));
+            $identitas = trim((string) ($row['kode_tampil_guru'] ?? ''));
+            if ($identitas === '') {
+                $identitas = $pkVal;
+            }
             if ($identitas === '') {
                 $identitas = trim((string) ($row['username'] ?? ''));
             }
@@ -370,11 +520,11 @@ try {
             }
 
             $mapelTampil = trim((string) ($row['mata_pelajaran'] ?? ''));
-            $mpId = (int) ($row['mata_pelajaran_id'] ?? 0);
-            if ($mapelTampil === '' && $mpId > 0 && isset($mapelById[$mpId]) && $mapelById[$mpId] !== '') {
+            $mpId = trim((string) ($row['mata_pelajaran_id'] ?? ''));
+            if ($mapelTampil === '' && $mpId !== '' && isset($mapelById[$mpId]) && $mapelById[$mpId] !== '') {
                 $mapelTampil = $mapelById[$mpId];
-            } elseif ($mapelTampil !== '' && ctype_digit($mapelTampil) && isset($mapelById[(int) $mapelTampil]) && $mapelById[(int) $mapelTampil] !== '') {
-                $mapelTampil = $mapelById[(int) $mapelTampil];
+            } elseif ($mapelTampil !== '' && isset($mapelById[$mapelTampil]) && $mapelById[$mapelTampil] !== '') {
+                $mapelTampil = $mapelById[$mapelTampil];
             }
             if ($mapelTampil === '') {
                 $mapelTampil = '-';
@@ -386,7 +536,7 @@ try {
                 : 'Belum Ada Kelas';
 
             $daftarGuru[] = [
-                'id'             => (string) ($row['id'] ?? ''),
+                'id'             => $pkVal,
                 'id_guru'        => $identitas,
                 'nama_guru'      => $namaGuru,
                 'mata_pelajaran' => $mapelTampil,
@@ -625,8 +775,8 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
           <input type="hidden" name="id" id="editIdDataGuru">
 
           <div class="col-12 col-md-4">
-            <label for="editIdGuruInput" class="form-label small fw-semibold">ID Guru <span class="text-muted">(Tidak dapat diubah)</span></label>
-            <input type="text" id="editIdGuruInput" class="form-control bg-light" readonly tabindex="-1">
+            <label for="editIdGuruInput" class="form-label small fw-semibold">ID Guru <span class="text-danger">*</span></label>
+            <input type="text" id="editIdGuruInput" name="id_guru" class="form-control" placeholder="Contoh: GR001" required>
           </div>
 
           <div class="col-12 col-md-5">
@@ -698,7 +848,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!tombol) return;
 
     document.getElementById('editIdDataGuru').value = tombol.getAttribute('data-id') || '';
-    document.getElementById('editIdGuruInput').value = tombol.getAttribute('data-id-guru') || '-';
+    document.getElementById('editIdGuruInput').value = tombol.getAttribute('data-id-guru') || '';
     document.getElementById('editNamaGuru').value = tombol.getAttribute('data-nama') || '';
     document.getElementById('editMapelGuru').value = tombol.getAttribute('data-mapel') || '';
     document.getElementById('editKelasGuru').value = tombol.getAttribute('data-kelas') || '';
