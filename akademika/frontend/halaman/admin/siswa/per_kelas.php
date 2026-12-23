@@ -282,7 +282,7 @@ $inputBalik = '<input type="hidden" name="redirect_ke" value="' . $escape($urlKe
         <input type="hidden" name="kelas_id" value="<?= $escape($kelasIdPilih); ?>">
       <?php endif; ?>
       <div class="col-12 col-md-9">
-        <input type="text" name="cari" class="form-control form-control-sm" value="<?= $escape($kataKunci); ?>" placeholder="Cari NIS atau nama siswa...">
+        <input type="text" name="cari" class="form-control form-control-sm" value="<?= $escape($kataKunci); ?>" placeholder="Cari NIS, NISN, atau nama siswa...">
       </div>
       <div class="col-12 col-md-3 d-flex gap-1">
         <button type="submit" class="btn btn-sm btn-tosca w-100"><i class="bi bi-search me-1"></i> Cari</button>
@@ -306,6 +306,7 @@ $inputBalik = '<input type="hidden" name="redirect_ke" value="' . $escape($urlKe
           <tr>
             <th style="width: 55px;">No</th>
             <th>NIS</th>
+            <th>NISN</th>
             <th>Nama Siswa</th>
             <th>Kelas</th>
             <th>JK</th>
@@ -316,13 +317,14 @@ $inputBalik = '<input type="hidden" name="redirect_ke" value="' . $escape($urlKe
         <tbody>
           <?php if ($siswaTersaring === []): ?>
             <tr>
-              <td colspan="7" class="text-center text-muted py-4">Belum ada data siswa pada pilihan ini.</td>
+              <td colspan="8" class="text-center text-muted py-4">Belum ada data siswa pada pilihan ini.</td>
             </tr>
           <?php else: ?>
             <?php foreach ($siswaTersaring as $idx => $s): ?>
               <tr>
                 <td><?= $idx + 1; ?></td>
                 <td><span class="badge text-bg-light border text-tosca-primary"><?= $escape($s['nis']); ?></span></td>
+                <td><?= $escape($s['nisn'] !== '' ? $s['nisn'] : '-'); ?></td>
                 <td class="fw-semibold"><?= $escape($s['nama_siswa']); ?></td>
                 <td><?= $escape($s['nama_kelas']); ?></td>
                 <td><?= $escape($s['jenis_kelamin']); ?></td>
