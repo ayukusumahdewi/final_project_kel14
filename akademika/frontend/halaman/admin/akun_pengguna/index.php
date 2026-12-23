@@ -8,16 +8,19 @@ $escape = static function (?string $teks): string {
         : htmlspecialchars((string) $teks, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 };
 
-$daftarAkunGuru      = isset($daftarAkunGuru) && is_array($daftarAkunGuru) ? $daftarAkunGuru : [];
-$daftarAkunWaliMurid = isset($daftarAkunWaliMurid) && is_array($daftarAkunWaliMurid) ? $daftarAkunWaliMurid : [];
+$daftarAkunGuru         = isset($daftarAkunGuru) && is_array($daftarAkunGuru) ? $daftarAkunGuru : [];
+$daftarAkunWaliMurid    = isset($daftarAkunWaliMurid) && is_array($daftarAkunWaliMurid) ? $daftarAkunWaliMurid : [];
+$daftarAkunKepalaSekolah = isset($daftarAkunKepalaSekolah) && is_array($daftarAkunKepalaSekolah) ? $daftarAkunKepalaSekolah : [];
 
-if ($daftarAkunGuru === [] && $daftarAkunWaliMurid === [] && isset($daftarAkun) && is_array($daftarAkun)) {
+if ($daftarAkunGuru === [] && $daftarAkunWaliMurid === [] && $daftarAkunKepalaSekolah === [] && isset($daftarAkun) && is_array($daftarAkun)) {
     foreach ($daftarAkun as $akun) {
         $peranStr = strtolower((string) ($akun['peran'] ?? $akun['nama_role'] ?? $akun['role'] ?? ''));
         if (str_contains($peranStr, 'guru')) {
             $daftarAkunGuru[] = $akun;
         } elseif (str_contains($peranStr, 'wali')) {
             $daftarAkunWaliMurid[] = $akun;
+        } elseif (str_contains($peranStr, 'kepala')) {
+            $daftarAkunKepalaSekolah[] = $akun;
         }
     }
 }
@@ -189,6 +192,27 @@ if (isset($pdo) && $pdo instanceof PDO) {
 
             $daftarAkunWaliMurid = array_values($waliByKey);
         }
+
+        if ($daftarAkunKepalaSekolah === [] && $hasUsers) {
+            $kolStatusKepsek = in_array('status_akun', $kolomUsers, true) ? "u.`status_akun`" : "'aktif'";
+            $sqlKepsek = "SELECT DISTINCT u.`id`, u.`username`, u.`nama_lengkap`, {$kolStatusKepsek} AS `status_akun`
+                            FROM `users` u ";
+            if ($hasUserRoles && $hasRoles) {
+                $sqlKepsek .= "LEFT JOIN `user_roles` ur ON ur.`user_id` = u.`id`
+                               LEFT JOIN `roles` r ON r.`id` = ur.`role_id`
+                               WHERE LOWER(TRIM(COALESCE(r.`nama_role`, ''))) IN ('kepala_sekolah', 'kepala sekolah')";
+            } elseif (in_array('role', $kolomUsers, true)) {
+                $sqlKepsek .= "WHERE LOWER(TRIM(COALESCE(u.`role`, ''))) IN ('kepala_sekolah', 'kepala sekolah')";
+            } else {
+                $sqlKepsek .= "WHERE 1 = 0";
+            }
+            $sqlKepsek .= " ORDER BY u.`id` DESC";
+
+            $stmtKepsek = $pdo->query($sqlKepsek);
+            if ($stmtKepsek) {
+                $daftarAkunKepalaSekolah = $stmtKepsek->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            }
+        }
     } catch (Throwable $e) {
         echo '<div class="alert alert-danger small rounded-3">Error memuat data akun: '
             . $escape($e->getMessage())
@@ -196,7 +220,7 @@ if (isset($pdo) && $pdo instanceof PDO) {
     }
 }
 
-$lihatTipe = isset($_GET['lihat']) && in_array($_GET['lihat'], ['guru', 'wali_murid'], true)
+$lihatTipe = isset($_GET['lihat']) && in_array($_GET['lihat'], ['guru', 'wali_murid', 'kepala_sekolah'], true)
     ? (string) $_GET['lihat']
     : '';
 
@@ -302,7 +326,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
 </style>
 
 <div class="d-flex flex-column gap-4 ak-reveal">
-  <!-- Bagian Buat Akun NIP / NIS (disembunyikan saat melihat detail akun guru / wali murid) -->
+  <!-- Bagian Buat Akun NIP / NIS (disembunyikan saat melihat detail akun guru / wali murid / kepala sekolah) -->
   <section id="bagianBuatAkun" class="card akademika-card <?= $sedangLihatDetail ? 'd-none' : ''; ?>">
     <div class="card-header bg-tosca-gradient text-white py-3 px-4 rounded-top-3">
       <h1 class="h5 fw-bold mb-0">
@@ -321,6 +345,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
           <select id="peranAkun" name="role" class="form-select" required>
             <option value="guru">Guru (NIP)</option>
             <option value="wali_murid">Wali Murid (NIS)</option>
+            <option value="kepala_sekolah">Kepala Sekolah</option>
           </select>
         </div>
 
@@ -348,16 +373,16 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
     </div>
   </section>
 
-  <!-- Kotak Pilihan Akun Guru & Akun Wali Murid -->
+  <!-- Kotak Pilihan Akun Guru, Akun Wali Murid & Akun Kepala Sekolah -->
   <section id="bagianPilihanAkun" class="card akademika-card <?= $sedangLihatDetail ? 'd-none' : ''; ?>">
     <div class="card-body p-4">
       <div class="mb-3">
         <h2 class="h5 fw-bold text-tosca-dark mb-1">Data Akun Berdasarkan Peran</h2>
-        <p class="text-muted small mb-0">Klik salah satu kotak di bawah untuk menampilkan data akun guru atau wali murid.</p>
+        <p class="text-muted small mb-0">Klik salah satu kotak di bawah untuk menampilkan data akun guru, wali murid, atau kepala sekolah.</p>
       </div>
 
       <div class="row g-3">
-        <div class="col-12 col-md-6">
+        <div class="col-12 col-md-4">
           <button
             type="button"
             class="akun-pilihan-box w-100 p-4 text-center d-flex flex-column align-items-center justify-content-center gap-1"
@@ -370,7 +395,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
           </button>
         </div>
 
-        <div class="col-12 col-md-6">
+        <div class="col-12 col-md-4">
           <button
             type="button"
             class="akun-pilihan-box w-100 p-4 text-center d-flex flex-column align-items-center justify-content-center gap-1"
@@ -380,6 +405,19 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
               <i class="bi bi-person-hearts me-1"></i> Akun Wali Murid
             </span>
             <span class="text-muted small"><?= count($daftarAkunWaliMurid); ?> Akun Terdaftar &middot; Identitas NIS</span>
+          </button>
+        </div>
+
+        <div class="col-12 col-md-4">
+          <button
+            type="button"
+            class="akun-pilihan-box w-100 p-4 text-center d-flex flex-column align-items-center justify-content-center gap-1"
+            data-buka-tipe="kepala_sekolah"
+          >
+            <span class="fw-bold fs-4 text-tosca-dark">
+              <i class="bi bi-award me-1"></i> Akun Kepala Sekolah
+            </span>
+            <span class="text-muted small"><?= count($daftarAkunKepalaSekolah); ?> Akun Terdaftar &middot; Identitas NIP</span>
           </button>
         </div>
       </div>
@@ -457,6 +495,42 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
       </div>
     </div>
   </section>
+
+  <!-- Tampilan Data Akun Kepala Sekolah -->
+  <section id="viewAkunKepalaSekolah" class="card akademika-card <?= $lihatTipe === 'kepala_sekolah' ? '' : 'd-none'; ?>">
+    <div class="card-header bg-tosca-gradient text-white py-3 px-4 rounded-top-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <div>
+        <h2 class="h5 fw-bold mb-0">
+          <i class="bi bi-award me-2"></i>Data Akun Kepala Sekolah
+        </h2>
+        <small class="text-white-50">Daftar akun login kepala sekolah (NIP / Username)</small>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <span class="badge rounded-pill bg-light text-tosca-dark"><?= count($daftarAkunKepalaSekolah); ?> Akun</span>
+        <button type="button" class="btn btn-light btn-sm fw-semibold text-tosca-dark rounded-3 btn-kembali-kotak">
+          <i class="bi bi-arrow-left me-1"></i> Kembali ke Kotak
+        </button>
+      </div>
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th class="ps-4" style="width: 60px;">No</th>
+              <th>NIP (Username)</th>
+              <th>Nama Lengkap</th>
+              <th>Status</th>
+              <th class="pe-4 text-end" style="width: 170px;">Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            <?php $renderBarisAkun($daftarAkunKepalaSekolah, 'kepala_sekolah', 'NIP (Username)', 'Belum ada data akun kepala sekolah.'); ?>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
 </div>
 
 <!-- Modal Edit Akun -->
@@ -521,6 +595,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
     const bagianKotak = document.getElementById('bagianPilihanAkun');
     const viewGuru = document.getElementById('viewAkunGuru');
     const viewWali = document.getElementById('viewAkunWaliMurid');
+    const viewKepsek = document.getElementById('viewAkunKepalaSekolah');
     const tombolBuka = document.querySelectorAll('[data-buka-tipe]');
     const tombolKembali = document.querySelectorAll('.btn-kembali-kotak');
 
@@ -529,11 +604,13 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
       if (bagianKotak) bagianKotak.classList.add('d-none');
       if (viewGuru) viewGuru.classList.toggle('d-none', tipe !== 'guru');
       if (viewWali) viewWali.classList.toggle('d-none', tipe !== 'wali_murid');
+      if (viewKepsek) viewKepsek.classList.toggle('d-none', tipe !== 'kepala_sekolah');
     };
 
     const tampilkanKotak = () => {
       if (viewGuru) viewGuru.classList.add('d-none');
       if (viewWali) viewWali.classList.add('d-none');
+      if (viewKepsek) viewKepsek.classList.add('d-none');
       if (bagianBuat) bagianBuat.classList.remove('d-none');
       if (bagianKotak) bagianKotak.classList.remove('d-none');
     };

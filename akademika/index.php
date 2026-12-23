@@ -87,6 +87,7 @@ $escape = static function (string $teks): string {
 $teksSambutanNavbar = match ($roleAktif) {
     'admin' => '👋 Selamat datang Admin !',
     'guru'  => '👋 Selamat datang Guru !',
+    'kepala_sekolah' => '👋 Selamat datang Kepala Sekolah !',
     default => '👋 Selamat datang !',
 };
 
@@ -140,10 +141,18 @@ $menuWaliMurid = [
     ['halaman' => 'nilai_anak',  'label' => 'Nilai & Predikat',   'ikon' => 'bi-journal-check'],
 ];
 
+$menuKepalaSekolah = [
+    ['halaman' => 'beranda',        'label' => 'Beranda',              'ikon' => 'bi-house-door'],
+    ['halaman' => 'data_guru',      'label' => 'Data Guru & Wali Kelas','ikon' => 'bi-person-badge'],
+    ['halaman' => 'data_kelas',     'label' => 'Data Kelas & Siswa',   'ikon' => 'bi-building'],
+    ['halaman' => 'rekap_nilai',    'label' => 'Rekap Nilai & KKM',    'ikon' => 'bi-journal-check'],
+];
+
 $daftarMenuSidebar = match ($roleAktif) {
     'admin'      => $menuAdmin,
     'guru'       => $menuGuru,
     'wali_murid' => $menuWaliMurid,
+    'kepala_sekolah' => $menuKepalaSekolah,
     default      => [],
 };
 
@@ -181,6 +190,14 @@ $ruteWaliMurid = [
     'beranda'        => __DIR__ . '/frontend/halaman/beranda.php',
     'profil_anak'    => __DIR__ . '/frontend/halaman/wali_murid/profil_anak.php',
     'nilai_anak'     => __DIR__ . '/frontend/halaman/wali_murid/nilai_anak.php',
+    'ganti_password' => __DIR__ . '/frontend/halaman/ganti_password.php',
+];
+
+$ruteKepalaSekolah = [
+    'beranda'        => __DIR__ . '/frontend/halaman/beranda.php',
+    'data_guru'      => __DIR__ . '/frontend/halaman/kepala_sekolah/index.php',
+    'data_kelas'     => __DIR__ . '/frontend/halaman/kepala_sekolah/index.php',
+    'rekap_nilai'    => __DIR__ . '/frontend/halaman/kepala_sekolah/index.php',
     'ganti_password' => __DIR__ . '/frontend/halaman/ganti_password.php',
 ];
 
@@ -327,6 +344,7 @@ $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
           'admin' => $ruteAdmin,
           'guru'  => $ruteGuru,
           'wali_murid' => $ruteWaliMurid,
+          'kepala_sekolah' => $ruteKepalaSekolah,
           default => $ruteUmum,
       };
       $targetHalaman = $petaRuteAktif[$halaman] ?? null;
