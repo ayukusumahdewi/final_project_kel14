@@ -146,12 +146,12 @@ $tokenCsrf = '<input type="hidden" name="token_keamanan_form" value="' . $escape
       </div>
 
       <div class="col-12 col-md-4 col-lg-2">
-        <label for="nisnSiswa" class="form-label small fw-semibold">NISN</label>
+        <label for="nisnSiswa" class="form-label small fw-semibold">NISN <span class="text-danger">*</span></label>
         <div class="input-group">
           <span class="input-group-text bg-light fw-semibold"><?= $escape($awalanNisn); ?></span>
-          <input type="text" id="nisnSiswa" name="nisn" class="form-control" placeholder="12345678">
+          <input type="text" id="nisnSiswa" name="nisn" class="form-control" placeholder="12345678" required>
         </div>
-        <div class="form-text" style="font-size: 0.72rem;">Awalan nasional (opsional)</div>
+        <div class="form-text" style="font-size: 0.72rem;">Awalan nasional</div>
       </div>
 
       <div class="col-12 col-md-4 col-lg-4">

@@ -391,8 +391,8 @@ $inputBalik = '<input type="hidden" name="redirect_ke" value="' . $escape($urlKe
           </div>
 
           <div class="col-12 col-md-4">
-            <label for="editNisnSiswa" class="form-label small fw-semibold">NISN</label>
-            <input type="text" id="editNisnSiswa" name="nisn" class="form-control">
+            <label for="editNisnSiswa" class="form-label small fw-semibold">NISN <span class="text-muted">(Tidak dapat diubah)</span></label>
+            <input type="text" id="editNisnSiswa" name="nisn" class="form-control bg-light" readonly required>
           </div>
 
           <div class="col-12 col-md-4">

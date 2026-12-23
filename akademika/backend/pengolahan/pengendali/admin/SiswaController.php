@@ -248,8 +248,8 @@ try {
         $kelasId      = (int) ($_POST['kelas_id'] ?? 0);
         $statusAktif  = isset($_POST['status_aktif']) ? 1 : 0;
 
-        if (!wajibDiisi($nis) || !wajibDiisi($namaSiswa) || !in_array($jenisKelamin, ['L', 'P'], true)) {
-            throw new InvalidArgumentException('NIS, nama siswa, dan jenis kelamin (L/P) wajib diisi.');
+        if (!wajibDiisi($nis) || !wajibDiisi($nisn) || !wajibDiisi($namaSiswa) || !in_array($jenisKelamin, ['L', 'P'], true)) {
+            throw new InvalidArgumentException('NIS, NISN, nama siswa, dan jenis kelamin (L/P) wajib diisi.');
         }
 
         $stmtCekNis = $pdo->prepare('SELECT `id` FROM `siswa` WHERE `nis` = :nis LIMIT 1');
@@ -262,7 +262,7 @@ try {
         $tglValid = $tanggalLahir !== '' ? $tanggalLahir : null;
         $idBaru   = $siswaModel->tambah(
             $nis,
-            $nisn !== '' ? $nisn : null,
+            $nisn,
             $namaSiswa,
             $jenisKelamin,
             $tglValid,
@@ -287,8 +287,9 @@ try {
         $id           = (int) ($_POST['id'] ?? 0);
         $dataLama     = $id > 0 ? $siswaModel->cariBerdasarkanId($id) : null;
         $nis          = $dataLama !== null ? trim((string) ($dataLama['nis'] ?? '')) : bersihkanTeks($_POST['nis'] ?? '');
-        $nisnRaw      = bersihkanTeks($_POST['nisn'] ?? '');
-        $nisn         = $nisnRaw !== '' ? $terapkanAwalan($nisnRaw, $awalanNisn) : '';
+        $nisnLama     = $dataLama !== null ? trim((string) ($dataLama['nisn'] ?? '')) : '';
+        $nisnInput    = bersihkanTeks($_POST['nisn'] ?? '');
+        $nisn         = $nisnLama !== '' ? $nisnLama : ($nisnInput !== '' ? $terapkanAwalan($nisnInput, $awalanNisn) : '');
         $nisDiproses  = $nis;
         $namaSiswa    = bersihkanTeks($_POST['nama_siswa'] ?? '');
         $jenisKelamin = strtoupper(bersihkanTeks($_POST['jenis_kelamin'] ?? ''));
@@ -297,7 +298,7 @@ try {
         $kelasId      = (int) ($_POST['kelas_id'] ?? 0);
         $statusAktif  = isset($_POST['status_aktif']) ? 1 : 0;
 
-        if ($id <= 0 || $dataLama === null || !wajibDiisi($nis) || !wajibDiisi($namaSiswa) || !in_array($jenisKelamin, ['L', 'P'], true)) {
+        if ($id <= 0 || $dataLama === null || !wajibDiisi($nis) || !wajibDiisi($nisn) || !wajibDiisi($namaSiswa) || !in_array($jenisKelamin, ['L', 'P'], true)) {
             throw new InvalidArgumentException('Data edit siswa tidak lengkap atau tidak valid.');
         }
 
@@ -305,7 +306,7 @@ try {
         $siswaModel->perbarui(
             $id,
             $nis,
-            $nisn !== '' ? $nisn : null,
+            $nisn,
             $namaSiswa,
             $jenisKelamin,
             $tglValid,
