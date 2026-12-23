@@ -266,6 +266,15 @@ $kelompokAwal = $opsiPeran[$peranDipilih]['login_sebagai'];
                   required
                   autocomplete="current-password"
                 >
+                <button
+                  class="btn btn-outline-secondary toggle-password"
+                  type="button"
+                  data-target="password"
+                  aria-label="Tampilkan atau sembunyikan password"
+                  style="border-color: #dee2e6;"
+                >
+                  <i class="bi bi-eye"></i>
+                </button>
               </div>
             </div>
 
@@ -354,11 +363,21 @@ $kelompokAwal = $opsiPeran[$peranDipilih]['login_sebagai'];
 
               <div>
                 <label for="passwordBaruReset" class="form-label small fw-semibold text-tosca-dark">Password Baru</label>
-                <input type="password" id="passwordBaruReset" name="password_baru" class="form-control" minlength="6" required>
+                <div class="input-group">
+                  <input type="password" id="passwordBaruReset" name="password_baru" class="form-control" minlength="6" required>
+                  <button class="btn btn-outline-secondary toggle-password" type="button" data-target="passwordBaruReset" aria-label="Tampilkan atau sembunyikan password baru" style="border-color: #dee2e6;">
+                    <i class="bi bi-eye"></i>
+                  </button>
+                </div>
               </div>
               <div>
                 <label for="konfirmasiPasswordReset" class="form-label small fw-semibold text-tosca-dark">Konfirmasi Password Baru</label>
-                <input type="password" id="konfirmasiPasswordReset" name="konfirmasi_password" class="form-control" minlength="6" required>
+                <div class="input-group">
+                  <input type="password" id="konfirmasiPasswordReset" name="konfirmasi_password" class="form-control" minlength="6" required>
+                  <button class="btn btn-outline-secondary toggle-password" type="button" data-target="konfirmasiPasswordReset" aria-label="Tampilkan atau sembunyikan konfirmasi password" style="border-color: #dee2e6;">
+                    <i class="bi bi-eye"></i>
+                  </button>
+                </div>
               </div>
               <button type="submit" class="btn btn-tosca fw-semibold rounded-3">
                 <i class="bi bi-check2-circle me-1"></i> Simpan Password Baru
@@ -395,6 +414,20 @@ $kelompokAwal = $opsiPeran[$peranDipilih]['login_sebagai'];
       radios.forEach((radio) => {
         radio.addEventListener('change', () => sinkronPeran(radio));
         if (radio.checked) sinkronPeran(radio);
+      });
+
+      document.querySelectorAll('.toggle-password').forEach((btn) => {
+        btn.addEventListener('click', function () {
+          const targetId = this.getAttribute('data-target');
+          const inputEl = document.getElementById(targetId);
+          const iconEl = this.querySelector('i');
+          if (!inputEl || !iconEl) return;
+
+          const isPassword = inputEl.type === 'password';
+          inputEl.type = isPassword ? 'text' : 'password';
+          iconEl.classList.toggle('bi-eye', !isPassword);
+          iconEl.classList.toggle('bi-eye-slash', isPassword);
+        });
       });
 
       <?php if ($bukaModalPw): ?>
