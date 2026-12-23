@@ -77,7 +77,7 @@ $daftarRole  = is_array($_SESSION['daftar_role'] ?? null) && $_SESSION['daftar_r
     : [$roleAktif];
 
 $halaman = isset($_GET['halaman']) && is_string($_GET['halaman']) && trim($_GET['halaman']) !== ''
-    ? trim($_GET['halaman'])
+    ? strtolower(trim($_GET['halaman']))
     : 'beranda';
 
 $escape = static function (string $teks): string {
@@ -113,6 +113,16 @@ if ($pdo instanceof PDO && $roleAktif === 'admin') {
         $jumlahMenungguAcc = 0;
     }
 }
+
+$aliasHalamanSidebar = [
+    'siswa'        => ['siswa', 'siswa_kelas'],
+    'guru'         => ['guru', 'guru_kelas', 'daftar_guru'],
+    'wali_murid'   => ['wali_murid', 'wali_murid_kelas'],
+    'kelas'        => ['kelas', 'wali_kelas'],
+    'data_guru'    => ['data_guru'],
+    'data_kelas'   => ['data_kelas'],
+    'rekap_nilai'  => ['rekap_nilai'],
+];
 
 $menuAdmin = [
     ['halaman' => 'beranda',          'label' => 'Beranda',                    'ikon' => 'bi-house-door'],
@@ -244,7 +254,11 @@ $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
 
       <ul class="nav nav-pills flex-column gap-1">
         <?php foreach ($daftarMenuSidebar as $item): ?>
-          <?php $aktif = $halaman === $item['halaman']; ?>
+          <?php
+          $kodeMenu = strtolower((string) $item['halaman']);
+          $halamanTerkait = $aliasHalamanSidebar[$kodeMenu] ?? [$kodeMenu];
+          $aktif = in_array($halaman, $halamanTerkait, true);
+          ?>
           <li class="nav-item">
             <a class="nav-link d-flex align-items-center justify-content-between text-nowrap <?= $aktif ? 'active fw-semibold' : ''; ?>" href="index.php?halaman=<?= $escape($item['halaman']); ?>">
               <span>
