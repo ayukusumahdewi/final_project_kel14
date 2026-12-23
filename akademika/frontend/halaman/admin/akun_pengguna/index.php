@@ -326,11 +326,11 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
 </style>
 
 <div class="d-flex flex-column gap-4 ak-reveal">
-  <!-- Bagian Buat Akun NIP / NIS (disembunyikan saat melihat detail akun guru / wali murid / kepala sekolah) -->
+  <!-- Bagian Buat Akun ID Guru / NIS (disembunyikan saat melihat detail akun guru / wali murid / kepala sekolah) -->
   <section id="bagianBuatAkun" class="card akademika-card <?= $sedangLihatDetail ? 'd-none' : ''; ?>">
     <div class="card-header bg-tosca-gradient text-white py-3 px-4 rounded-top-3">
       <h1 class="h5 fw-bold mb-0">
-        <i class="bi bi-person-plus-fill me-2"></i>Buat Akun NIP / NIS
+        <i class="bi bi-person-plus-fill me-2"></i>Buat Akun ID Guru / NIS
       </h1>
     </div>
     <div class="card-body p-4">
@@ -343,15 +343,15 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
         <div class="col-md-4">
           <label for="peranAkun" class="form-label small fw-semibold text-tosca-dark">Peran Akun</label>
           <select id="peranAkun" name="role" class="form-select" required>
-            <option value="guru">Guru (NIP)</option>
+            <option value="guru">Guru (ID Guru)</option>
             <option value="wali_murid">Wali Murid (NIS)</option>
             <option value="kepala_sekolah">Kepala Sekolah</option>
           </select>
         </div>
 
         <div class="col-md-4">
-          <label for="usernameNipNis" class="form-label small fw-semibold text-tosca-dark">NIP / NIS (Username)</label>
-          <input type="text" id="usernameNipNis" name="username" class="form-control" placeholder="Masukkan NIP atau NIS" required>
+          <label for="usernameNipNis" class="form-label small fw-semibold text-tosca-dark">ID Guru / NIS (Username)</label>
+          <input type="text" id="usernameNipNis" name="username" class="form-control" placeholder="Masukkan ID Guru atau NIS" required>
         </div>
 
         <div class="col-md-4">
@@ -391,7 +391,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
             <span class="fw-bold fs-4 text-tosca-dark">
               <i class="bi bi-person-workspace me-1"></i> Akun Guru
             </span>
-            <span class="text-muted small"><?= count($daftarAkunGuru); ?> Akun Terdaftar &middot; Identitas NIP</span>
+            <span class="text-muted small"><?= count($daftarAkunGuru); ?> Akun Terdaftar &middot; Identitas ID Guru</span>
           </button>
         </div>
 
@@ -417,7 +417,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
             <span class="fw-bold fs-4 text-tosca-dark">
               <i class="bi bi-award me-1"></i> Akun Kepala Sekolah
             </span>
-            <span class="text-muted small"><?= count($daftarAkunKepalaSekolah); ?> Akun Terdaftar &middot; Identitas NIP</span>
+            <span class="text-muted small"><?= count($daftarAkunKepalaSekolah); ?> Akun Terdaftar &middot; Identitas ID Guru</span>
           </button>
         </div>
       </div>
@@ -431,7 +431,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
         <h2 class="h5 fw-bold mb-0">
           <i class="bi bi-person-workspace me-2"></i>Data Akun Guru
         </h2>
-        <small class="text-white-50">Daftar akun login guru (NIP / Username)</small>
+        <small class="text-white-50">Daftar akun login guru (ID Guru / Username)</small>
       </div>
       <div class="d-flex align-items-center gap-2">
         <span class="badge rounded-pill bg-light text-tosca-dark"><?= count($daftarAkunGuru); ?> Akun</span>
@@ -446,14 +446,14 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
           <thead class="table-light">
             <tr>
               <th class="ps-4" style="width: 60px;">No</th>
-              <th>NIP (Username)</th>
+              <th>ID Guru (Username)</th>
               <th>Nama Lengkap</th>
               <th>Status</th>
               <th class="pe-4 text-end" style="width: 170px;">Aksi</th>
             </tr>
           </thead>
           <tbody>
-            <?php $renderBarisAkun($daftarAkunGuru, 'guru', 'NIP (Username)', 'Belum ada data akun guru.'); ?>
+            <?php $renderBarisAkun($daftarAkunGuru, 'guru', 'ID Guru (Username)', 'Belum ada data akun guru.'); ?>
           </tbody>
         </table>
       </div>
@@ -503,7 +503,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
         <h2 class="h5 fw-bold mb-0">
           <i class="bi bi-award me-2"></i>Data Akun Kepala Sekolah
         </h2>
-        <small class="text-white-50">Daftar akun login kepala sekolah (NIP / Username)</small>
+        <small class="text-white-50">Daftar akun login kepala sekolah (ID Guru / Username)</small>
       </div>
       <div class="d-flex align-items-center gap-2">
         <span class="badge rounded-pill bg-light text-tosca-dark"><?= count($daftarAkunKepalaSekolah); ?> Akun</span>
@@ -518,14 +518,14 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
           <thead class="table-light">
             <tr>
               <th class="ps-4" style="width: 60px;">No</th>
-              <th>NIP (Username)</th>
+              <th>ID Guru (Username)</th>
               <th>Nama Lengkap</th>
               <th>Status</th>
               <th class="pe-4 text-end" style="width: 170px;">Aksi</th>
             </tr>
           </thead>
           <tbody>
-            <?php $renderBarisAkun($daftarAkunKepalaSekolah, 'kepala_sekolah', 'NIP (Username)', 'Belum ada data akun kepala sekolah.'); ?>
+            <?php $renderBarisAkun($daftarAkunKepalaSekolah, 'kepala_sekolah', 'ID Guru (Username)', 'Belum ada data akun kepala sekolah.'); ?>
           </tbody>
         </table>
       </div>
@@ -554,7 +554,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
 
         <div class="modal-body p-4 d-flex flex-column gap-3">
           <div>
-            <label for="editUsername" class="form-label small fw-semibold text-tosca-dark" id="labelEditUsername">NIP / NIS (Username)</label>
+            <label for="editUsername" class="form-label small fw-semibold text-tosca-dark" id="labelEditUsername">ID Guru / NIS (Username)</label>
             <input type="text" class="form-control" name="username" id="editUsername" required>
           </div>
 
@@ -630,7 +630,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-id') || '';
         const role = btn.getAttribute('data-role') || '';
-        const labelIdentitas = btn.getAttribute('data-label-identitas') || 'NIP / NIS (Username)';
+        const labelIdentitas = btn.getAttribute('data-label-identitas') || 'ID Guru / NIS (Username)';
         const username = btn.getAttribute('data-username') || '';
         const nama = btn.getAttribute('data-nama') || '';
         const status = btn.getAttribute('data-status') || 'aktif';

@@ -51,29 +51,62 @@ $ambilKolom = static function (PDO $dbConn, string $tabel): array {
     return $kolom;
 };
 
-$mapelById = [];
+$pilihKolom = static function (array $kolom, array $kandidat): ?string {
+    foreach ($kandidat as $k) {
+        if (in_array($k, $kolom, true)) {
+            return $k;
+        }
+    }
+    return null;
+};
+
+$formatPesanErrorGuru = static function (Throwable $e): string {
+    $pesanAsli = $e->getMessage();
+    $errCode   = ($e instanceof PDOException) ? (string) ($e->errorInfo[1] ?? '') : '';
+    $sqlState  = (string) $e->getCode();
+
+    if ($errCode === '1364' || ($sqlState === 'HY000' && stripos($pesanAsli, "Field 'nip'") !== false)) {
+        return 'ID Guru wajib diisi sebelum menyimpan data guru.';
+    }
+    if ($errCode === '1062' || $sqlState === '23000') {
+        return 'ID Guru sudah terdaftar. Gunakan ID Guru yang berbeda.';
+    }
+
+    return 'Gagal menambah data guru: ' . $pesanAsli;
+};
+
+$mapelById   = [];
 $daftarMapel = [];
 if ($adaTabel($pdo, 'mata_pelajaran')) {
     try {
-        $kolMp = $ambilKolom($pdo, 'mata_pelajaran');
-        $kolNamaMp = in_array('nama_mapel', $kolMp, true)
-            ? '`nama_mapel`'
-            : (in_array('nama_mata_pelajaran', $kolMp, true) ? '`nama_mata_pelajaran`' : (in_array('nama', $kolMp, true) ? '`nama`' : null));
-        if ($kolNamaMp !== null) {
-            $stmtMp = $pdo->query("SELECT `id`, {$kolNamaMp} AS `nama_mapel` FROM `mata_pelajaran` ORDER BY {$kolNamaMp} ASC");
+        $kolMp      = $ambilKolom($pdo, 'mata_pelajaran');
+        $kolPkMp    = $pilihKolom($kolMp, ['id_mapel', 'id']);
+        $kolNamaMp  = $pilihKolom($kolMp, ['nama_mapel', 'nama_mata_pelajaran', 'nama', 'mapel']);
+        $kolTgkMp   = $pilihKolom($kolMp, ['tingkat', 'kelas']);
+
+        if ($kolPkMp !== null && $kolNamaMp !== null) {
+            $selectMp = "SELECT `{$kolPkMp}` AS `id_mapel`, `{$kolNamaMp}` AS `nama_mapel`"
+                . ($kolTgkMp !== null ? ", `{$kolTgkMp}` AS `tingkat`" : '')
+                . " FROM `mata_pelajaran` ORDER BY `{$kolNamaMp}` ASC, `{$kolPkMp}` ASC";
+            $stmtMp = $pdo->query($selectMp);
             if ($stmtMp) {
                 foreach ($stmtMp->fetchAll(PDO::FETCH_ASSOC) as $rm) {
-                    $idMp = (int) ($rm['id'] ?? 0);
+                    $idMp = trim((string) ($rm['id_mapel'] ?? ''));
                     $nmMp = trim((string) ($rm['nama_mapel'] ?? ''));
-                    if ($nmMp !== '') {
+                    $tgMp = trim((string) ($rm['tingkat'] ?? ''));
+                    if ($idMp !== '' && $nmMp !== '') {
                         $mapelById[$idMp] = $nmMp;
-                        $daftarMapel[] = ['id' => $idMp, 'nama_mapel' => $nmMp];
+                        $daftarMapel[] = [
+                            'id_mapel'   => $idMp,
+                            'nama_mapel' => $nmMp,
+                            'tingkat'    => $tgMp,
+                        ];
                     }
                 }
             }
         }
     } catch (Throwable) {
-        $mapelById = [];
+        $mapelById   = [];
         $daftarMapel = [];
     }
 }
@@ -81,12 +114,11 @@ if ($adaTabel($pdo, 'mata_pelajaran')) {
 $daftarKelas = [];
 if ($adaTabel($pdo, 'kelas')) {
     try {
-        $kolKls = $ambilKolom($pdo, 'kelas');
-        $kolNamaKls = in_array('nama_kelas', $kolKls, true)
-            ? '`nama_kelas`'
-            : (in_array('nama', $kolKls, true) ? '`nama`' : (in_array('kelas', $kolKls, true) ? '`kelas`' : null));
-        if ($kolNamaKls !== null) {
-            $stmtKls = $pdo->query("SELECT `id`, {$kolNamaKls} AS `nama_kelas` FROM `kelas` ORDER BY {$kolNamaKls} ASC");
+        $kolKls     = $ambilKolom($pdo, 'kelas');
+        $kolPkKls   = $pilihKolom($kolKls, ['id_kelas', 'id']);
+        $kolNamaKls = $pilihKolom($kolKls, ['nama_kelas', 'nama', 'kelas']);
+        if ($kolPkKls !== null && $kolNamaKls !== null) {
+            $stmtKls = $pdo->query("SELECT `{$kolPkKls}` AS `id`, `{$kolNamaKls}` AS `nama_kelas` FROM `kelas` ORDER BY `{$kolNamaKls}` ASC");
             if ($stmtKls) {
                 $daftarKelas = $stmtKls->fetchAll(PDO::FETCH_ASSOC) ?: [];
                 usort($daftarKelas, static fn(array $a, array $b): int => strnatcasecmp(
@@ -119,14 +151,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
         $idGuruMentah  = trim((string) ($_POST['id_guru'] ?? ($_POST['nip'] ?? '')));
         $idGuruInput   = preg_replace('/\s+/', '', $idGuruMentah) ?? '';
         $namaInput     = trim((string) ($_POST['nama_guru'] ?? ''));
-        $mapelInput    = trim((string) ($_POST['mata_pelajaran'] ?? ''));
+        $idMapelInput  = trim((string) ($_POST['mata_pelajaran_id'] ?? ($_POST['mata_pelajaran'] ?? '')));
         $jkInput       = strtoupper(trim((string) ($_POST['jenis_kelamin'] ?? '')));
         $noHpInput     = trim((string) ($_POST['no_hp'] ?? ''));
         $alamatInput   = trim((string) ($_POST['alamat'] ?? ''));
         $passwordInput = (string) ($_POST['password'] ?? '');
         $kelasInput    = trim((string) ($_POST['kelas_id'] ?? ''));
 
-        if ($namaInput === '' || !in_array($jkInput, ['L', 'P'], true)) {
+        if ($idGuruInput === '') {
+            $pesanAksi = 'ID Guru wajib diisi sebelum menyimpan data guru.';
+            $tipePesan = 'danger';
+        } elseif ($namaInput === '' || !in_array($jkInput, ['L', 'P'], true)) {
             $pesanAksi = 'Nama guru dan jenis kelamin (L/P) wajib diisi.';
             $tipePesan = 'danger';
         } elseif (!$adaTabel($pdo, 'guru')) {
@@ -136,70 +171,72 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
             try {
                 $pdo->beginTransaction();
 
-                $kolGuru = $ambilKolom($pdo, 'guru');
+                $kolGuru   = $ambilKolom($pdo, 'guru');
+                $kolPkGuru = $pilihKolom($kolGuru, ['id_guru', 'id']);
                 $userIdBaru = null;
 
                 if ($adaTabel($pdo, 'users') && in_array('user_id', $kolGuru, true)) {
-                    $usernameAkun = $idGuruInput !== ''
-                        ? $idGuruInput
-                        : ('guru_' . strtolower(preg_replace('/[^a-zA-Z0-9_]+/', '_', $namaInput) ?? 'akun') . '_' . random_int(10, 99));
+                    $usernameAkun = $idGuruInput;
 
-                    $kolUsers = $ambilKolom($pdo, 'users');
-                    $stmtCekU = $pdo->prepare('SELECT `id` FROM `users` WHERE `username` = :u LIMIT 1');
-                    $stmtCekU->execute([':u' => $usernameAkun]);
-                    $existingUser = $stmtCekU->fetch(PDO::FETCH_ASSOC);
+                    $kolUsers  = $ambilKolom($pdo, 'users');
+                    $kolPkUser = $pilihKolom($kolUsers, ['id_user', 'id']);
+                    if ($kolPkUser !== null && in_array('username', $kolUsers, true)) {
+                        $stmtCekU = $pdo->prepare("SELECT `{$kolPkUser}` AS `id` FROM `users` WHERE `username` = :u LIMIT 1");
+                        $stmtCekU->execute([':u' => $usernameAkun]);
+                        $existingUser = $stmtCekU->fetch(PDO::FETCH_ASSOC);
 
-                    if ($existingUser) {
-                        $userIdBaru = (int) $existingUser['id'];
-                    } else {
-                        $pwMentah = $passwordInput !== '' ? $passwordInput : ($idGuruInput !== '' ? $idGuruInput : '123456');
-                        $pwHash   = password_hash($pwMentah, PASSWORD_DEFAULT);
+                        if ($existingUser) {
+                            $userIdBaru = (int) $existingUser['id'];
+                        } else {
+                            $pwMentah = $passwordInput !== '' ? $passwordInput : $idGuruInput;
+                            $pwHash   = password_hash($pwMentah, PASSWORD_DEFAULT);
 
-                        $kolInsertU = [];
-                        $valInsertU = [];
-                        $paramU     = [];
+                            $kolInsertU = [];
+                            $valInsertU = [];
+                            $paramU     = [];
 
-                        if (in_array('username', $kolUsers, true)) {
-                            $kolInsertU[] = '`username`';
-                            $valInsertU[] = ':username';
-                            $paramU[':username'] = $usernameAkun;
-                        }
-                        if (in_array('password', $kolUsers, true)) {
-                            $kolInsertU[] = '`password`';
-                            $valInsertU[] = ':password';
-                            $paramU[':password'] = $pwHash;
-                        }
-                        if (in_array('nama_lengkap', $kolUsers, true)) {
-                            $kolInsertU[] = '`nama_lengkap`';
-                            $valInsertU[] = ':nama_lengkap';
-                            $paramU[':nama_lengkap'] = $namaInput;
-                        }
-                        if (in_array('role', $kolUsers, true)) {
-                            $kolInsertU[] = '`role`';
-                            $valInsertU[] = ':role';
-                            $paramU[':role'] = 'guru';
-                        }
-                        if (in_array('role_aktif', $kolUsers, true)) {
-                            $kolInsertU[] = '`role_aktif`';
-                            $valInsertU[] = ':role_aktif';
-                            $paramU[':role_aktif'] = 'guru';
-                        }
-                        if (in_array('daftar_role', $kolUsers, true)) {
-                            $kolInsertU[] = '`daftar_role`';
-                            $valInsertU[] = ':daftar_role';
-                            $paramU[':daftar_role'] = 'guru';
-                        }
-                        if (in_array('status_akun', $kolUsers, true)) {
-                            $kolInsertU[] = '`status_akun`';
-                            $valInsertU[] = ':status_akun';
-                            $paramU[':status_akun'] = 'aktif';
-                        }
+                            if (in_array('username', $kolUsers, true)) {
+                                $kolInsertU[] = '`username`';
+                                $valInsertU[] = ':username';
+                                $paramU[':username'] = $usernameAkun;
+                            }
+                            if (in_array('password', $kolUsers, true)) {
+                                $kolInsertU[] = '`password`';
+                                $valInsertU[] = ':password';
+                                $paramU[':password'] = $pwHash;
+                            }
+                            if (in_array('nama_lengkap', $kolUsers, true)) {
+                                $kolInsertU[] = '`nama_lengkap`';
+                                $valInsertU[] = ':nama_lengkap';
+                                $paramU[':nama_lengkap'] = $namaInput;
+                            }
+                            if (in_array('role', $kolUsers, true)) {
+                                $kolInsertU[] = '`role`';
+                                $valInsertU[] = ':role';
+                                $paramU[':role'] = 'guru';
+                            }
+                            if (in_array('role_aktif', $kolUsers, true)) {
+                                $kolInsertU[] = '`role_aktif`';
+                                $valInsertU[] = ':role_aktif';
+                                $paramU[':role_aktif'] = 'guru';
+                            }
+                            if (in_array('daftar_role', $kolUsers, true)) {
+                                $kolInsertU[] = '`daftar_role`';
+                                $valInsertU[] = ':daftar_role';
+                                $paramU[':daftar_role'] = 'guru';
+                            }
+                            if (in_array('status_akun', $kolUsers, true)) {
+                                $kolInsertU[] = '`status_akun`';
+                                $valInsertU[] = ':status_akun';
+                                $paramU[':status_akun'] = 'aktif';
+                            }
 
-                        if ($kolInsertU !== []) {
-                            $sqlU = 'INSERT INTO `users` (' . implode(', ', $kolInsertU) . ') VALUES (' . implode(', ', $valInsertU) . ')';
-                            $stmtInsU = $pdo->prepare($sqlU);
-                            $stmtInsU->execute($paramU);
-                            $userIdBaru = (int) $pdo->lastInsertId();
+                            if ($kolInsertU !== []) {
+                                $sqlU = 'INSERT INTO `users` (' . implode(', ', $kolInsertU) . ') VALUES (' . implode(', ', $valInsertU) . ')';
+                                $stmtInsU = $pdo->prepare($sqlU);
+                                $stmtInsU->execute($paramU);
+                                $userIdBaru = (int) $pdo->lastInsertId();
+                            }
                         }
                     }
                 }
@@ -213,20 +250,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
                     $valInsertG[] = ':user_id';
                     $paramG[':user_id'] = $userIdBaru;
                 }
-                if ($idGuruInput !== '') {
-                    if (in_array('nip', $kolGuru, true)) {
-                        $kolInsertG[] = '`nip`';
-                        $valInsertG[] = ':nip';
-                        $paramG[':nip'] = $idGuruInput;
-                    } elseif (in_array('nip_guru', $kolGuru, true)) {
-                        $kolInsertG[] = '`nip_guru`';
-                        $valInsertG[] = ':nip_guru';
-                        $paramG[':nip_guru'] = $idGuruInput;
-                    } elseif (in_array('kode_guru', $kolGuru, true)) {
-                        $kolInsertG[] = '`kode_guru`';
-                        $valInsertG[] = ':kode_guru';
-                        $paramG[':kode_guru'] = $idGuruInput;
-                    }
+
+                $kolKodeGuru = $pilihKolom($kolGuru, ['id_guru', 'nip', 'nip_guru', 'kode_guru']);
+                if ($kolKodeGuru !== null) {
+                    $kolInsertG[] = "`{$kolKodeGuru}`";
+                    $valInsertG[] = ':kode_guru_val';
+                    $paramG[':kode_guru_val'] = $idGuruInput;
+                }
+
+                if ($kolPkGuru !== null && $kolPkGuru !== 'id' && $kolPkGuru !== $kolKodeGuru) {
+                    $kolInsertG[] = "`{$kolPkGuru}`";
+                    $valInsertG[] = ':pk_guru_val';
+                    $paramG[':pk_guru_val'] = $idGuruInput;
                 }
 
                 if (in_array('nama_guru', $kolGuru, true)) {
@@ -249,28 +284,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
                     $paramG[':jk'] = $jkInput;
                 }
 
-                if ($mapelInput !== '') {
-                    if (in_array('mata_pelajaran', $kolGuru, true)) {
-                        $kolInsertG[] = '`mata_pelajaran`';
-                        $valInsertG[] = ':mata_pelajaran';
-                        $paramG[':mata_pelajaran'] = $mapelInput;
-                    } elseif (in_array('mapel', $kolGuru, true)) {
-                        $kolInsertG[] = '`mapel`';
-                        $valInsertG[] = ':mapel';
-                        $paramG[':mapel'] = $mapelInput;
+                if ($idMapelInput !== '') {
+                    $kolRelasiMapel = $pilihKolom($kolGuru, ['mata_pelajaran_id', 'mapel_id']);
+                    if ($kolRelasiMapel !== null) {
+                        $kolInsertG[] = "`{$kolRelasiMapel}`";
+                        $valInsertG[] = ':mata_pelajaran_id';
+                        $paramG[':mata_pelajaran_id'] = $idMapelInput;
                     }
 
-                    $idMapelCocok = array_search($mapelInput, $mapelById, true);
-                    if ($idMapelCocok !== false) {
-                        if (in_array('mata_pelajaran_id', $kolGuru, true)) {
-                            $kolInsertG[] = '`mata_pelajaran_id`';
-                            $valInsertG[] = ':mata_pelajaran_id';
-                            $paramG[':mata_pelajaran_id'] = (int) $idMapelCocok;
-                        } elseif (in_array('mapel_id', $kolGuru, true)) {
-                            $kolInsertG[] = '`mapel_id`';
-                            $valInsertG[] = ':mapel_id';
-                            $paramG[':mapel_id'] = (int) $idMapelCocok;
-                        }
+                    $kolTeksMapel = $pilihKolom($kolGuru, ['mata_pelajaran', 'mapel']);
+                    if ($kolTeksMapel !== null) {
+                        $namaMapelTerpilih = $mapelById[$idMapelInput] ?? $idMapelInput;
+                        $kolInsertG[] = "`{$kolTeksMapel}`";
+                        $valInsertG[] = ':mata_pelajaran';
+                        $paramG[':mata_pelajaran'] = $namaMapelTerpilih;
                     }
                 }
 
@@ -317,7 +344,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
-                $pesanAksi = 'Gagal menambah data guru: ' . $e->getMessage();
+                $pesanAksi = $formatPesanErrorGuru($e);
                 $tipePesan = 'danger';
             }
         }
@@ -347,16 +374,18 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
         <input type="hidden" name="aksi" value="tambah_guru">
 
         <div class="col-12 col-md-4">
-          <label for="idGuruInput" class="form-label small fw-semibold">ID Guru</label>
+          <label for="idGuruInput" class="form-label small fw-semibold">ID Guru <span class="text-danger">*</span></label>
           <input
             type="text"
+            maxlength="20"
             id="idGuruInput"
             name="id_guru"
             class="form-control"
             placeholder="Contoh: G001"
+            required
           >
           <div class="form-text" style="font-size: 0.72rem;">
-            Dipakai juga sebagai username akun login guru (opsional).
+            Dipakai juga sebagai username akun login guru.
           </div>
         </div>
 
@@ -376,14 +405,20 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
 
         <div class="col-12 col-md-4">
           <label for="mapelGuru" class="form-label small fw-semibold">Mata Pelajaran</label>
-          <input type="text" id="mapelGuru" name="mata_pelajaran" list="daftarMapelGuru" class="form-control" placeholder="Contoh: Matematika">
-          <?php if ($daftarMapel !== []): ?>
-            <datalist id="daftarMapelGuru">
-              <?php foreach ($daftarMapel as $mp): ?>
-                <option value="<?= $escape((string) $mp['nama_mapel']); ?>"></option>
-              <?php endforeach; ?>
-            </datalist>
-          <?php endif; ?>
+          <select id="mapelGuru" name="mata_pelajaran_id" class="form-select">
+            <option value="">-- Pilih Mata Pelajaran --</option>
+            <?php foreach ($daftarMapel as $mp): ?>
+              <?php
+              $labelMapel = (string) $mp['id_mapel'] . ' - ' . (string) $mp['nama_mapel'];
+              if (($mp['tingkat'] ?? '') !== '') {
+                  $labelMapel .= ' (Kelas ' . (string) $mp['tingkat'] . ')';
+              }
+              ?>
+              <option value="<?= $escape((string) $mp['id_mapel']); ?>">
+                <?= $escape($labelMapel); ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
         </div>
 
         <div class="col-12 col-md-4">
