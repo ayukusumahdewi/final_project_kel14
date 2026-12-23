@@ -44,6 +44,10 @@ $ambilKolom = static function (?PDO $dbConn, string $tabel): array {
     return $kolom;
 };
 
+// Sesuaikan awalan khusus lokal sekolah (NIS) dan nasional (NISN)
+$awalanNis  = 'NIS-';
+$awalanNisn = '00';
+
 $flashSiswa = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
 if ($flashSiswa === null && !empty($_SESSION['flash']) && is_array($_SESSION['flash'])) {
     $flashSiswa = $_SESSION['flash'];
@@ -134,12 +138,20 @@ $tokenCsrf = '<input type="hidden" name="token_keamanan_form" value="' . $escape
 
       <div class="col-12 col-md-4 col-lg-2">
         <label for="nisSiswa" class="form-label small fw-semibold">NIS <span class="text-danger">*</span></label>
-        <input type="text" id="nisSiswa" name="nis" class="form-control" placeholder="Contoh: 005" required>
+        <div class="input-group">
+          <span class="input-group-text bg-light fw-semibold"><?= $escape($awalanNis); ?></span>
+          <input type="text" id="nisSiswa" name="nis" class="form-control" placeholder="005" required>
+        </div>
+        <div class="form-text" style="font-size: 0.72rem;">Kode lokal sekolah</div>
       </div>
 
       <div class="col-12 col-md-4 col-lg-2">
-        <label for="nisnSiswa" class="form-label small fw-semibold">NISN</label>
-        <input type="text" id="nisnSiswa" name="nisn" class="form-control" placeholder="Opsional">
+        <label for="nisnSiswa" class="form-label small fw-semibold">NISN <span class="text-danger">*</span></label>
+        <div class="input-group">
+          <span class="input-group-text bg-light fw-semibold"><?= $escape($awalanNisn); ?></span>
+          <input type="text" id="nisnSiswa" name="nisn" class="form-control" placeholder="12345678" required>
+        </div>
+        <div class="form-text" style="font-size: 0.72rem;">Awalan nasional</div>
       </div>
 
       <div class="col-12 col-md-4 col-lg-4">

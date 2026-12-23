@@ -44,6 +44,12 @@ $ambilKolom = static function (?PDO $dbConn, string $tabel): array {
     return $kolom;
 };
 
+$flashKelas = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
+if ($flashKelas === null && !empty($_SESSION['flash']) && is_array($_SESSION['flash'])) {
+    $flashKelas = $_SESSION['flash'];
+    unset($_SESSION['flash']);
+}
+
 $pdoKoneksi   = (isset($pdo) && $pdo instanceof PDO) ? $pdo : null;
 $tingkatInput = isset($_GET['tingkat']) && is_string($_GET['tingkat']) ? trim($_GET['tingkat']) : '1';
 $kelasIdPilih = isset($_GET['kelas_id']) && is_string($_GET['kelas_id']) ? trim($_GET['kelas_id']) : '';
@@ -186,8 +192,37 @@ $judulHalaman = match ($tingkatInput) {
     default       => 'Data Siswa Kelas ' . $tingkatInput,
 };
 
-$tokenCsrf = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
+$queryBalik = ['halaman' => 'siswa_kelas', 'tingkat' => $tingkatInput];
+if ($kelasIdPilih !== '') {
+    $queryBalik['kelas_id'] = $kelasIdPilih;
+}
+if ($kataKunci !== '') {
+    $queryBalik['cari'] = $kataKunci;
+}
+$urlKembaliKelas = 'index.php?' . http_build_query($queryBalik);
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+if (function_exists('buatTokenKeamanan')) {
+    $nilaiTokenSiswa = (string) buatTokenKeamanan();
+} else {
+    if (empty($_SESSION['token_keamanan_form']) || !is_string($_SESSION['token_keamanan_form'])) {
+        $_SESSION['token_keamanan_form'] = bin2hex(random_bytes(32));
+    }
+    $nilaiTokenSiswa = $_SESSION['token_keamanan_form'];
+}
+
+$tokenCsrf  = '<input type="hidden" name="token_keamanan_form" value="' . $escape($nilaiTokenSiswa) . '">';
+$inputBalik = '<input type="hidden" name="redirect_ke" value="' . $escape($urlKembaliKelas) . '">';
 ?>
+
+<?php if ($flashKelas !== null): ?>
+  <div class="alert alert-<?= $escape((string) ($flashKelas['tipe'] ?? 'info')); ?> rounded-3 mb-3" role="alert">
+    <?= $escape((string) ($flashKelas['pesan'] ?? '')); ?>
+  </div>
+<?php endif; ?>
 
 <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2 ak-reveal">
   <div>
@@ -247,7 +282,7 @@ $tokenCsrf = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
         <input type="hidden" name="kelas_id" value="<?= $escape($kelasIdPilih); ?>">
       <?php endif; ?>
       <div class="col-12 col-md-9">
-        <input type="text" name="cari" class="form-control form-control-sm" value="<?= $escape($kataKunci); ?>" placeholder="Cari NIS atau nama siswa...">
+        <input type="text" name="cari" class="form-control form-control-sm" value="<?= $escape($kataKunci); ?>" placeholder="Cari NIS, NISN, atau nama siswa...">
       </div>
       <div class="col-12 col-md-3 d-flex gap-1">
         <button type="submit" class="btn btn-sm btn-tosca w-100"><i class="bi bi-search me-1"></i> Cari</button>
@@ -271,6 +306,7 @@ $tokenCsrf = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
           <tr>
             <th style="width: 55px;">No</th>
             <th>NIS</th>
+            <th>NISN</th>
             <th>Nama Siswa</th>
             <th>Kelas</th>
             <th>JK</th>
@@ -281,13 +317,14 @@ $tokenCsrf = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
         <tbody>
           <?php if ($siswaTersaring === []): ?>
             <tr>
-              <td colspan="7" class="text-center text-muted py-4">Belum ada data siswa pada pilihan ini.</td>
+              <td colspan="8" class="text-center text-muted py-4">Belum ada data siswa pada pilihan ini.</td>
             </tr>
           <?php else: ?>
             <?php foreach ($siswaTersaring as $idx => $s): ?>
               <tr>
                 <td><?= $idx + 1; ?></td>
                 <td><span class="badge text-bg-light border text-tosca-primary"><?= $escape($s['nis']); ?></span></td>
+                <td><?= $escape($s['nisn'] !== '' ? $s['nisn'] : '-'); ?></td>
                 <td class="fw-semibold"><?= $escape($s['nama_siswa']); ?></td>
                 <td><?= $escape($s['nama_kelas']); ?></td>
                 <td><?= $escape($s['jenis_kelamin']); ?></td>
@@ -313,6 +350,7 @@ $tokenCsrf = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
 
                     <form action="backend/pengolahan/pengendali/admin/SiswaController.php" method="POST" onsubmit="return confirm('Hapus data siswa ini?');">
                       <?= $tokenCsrf; ?>
+                      <?= $inputBalik; ?>
                       <input type="hidden" name="aksi" value="hapus">
                       <input type="hidden" name="id" value="<?= $escape($s['id']); ?>">
                       <button type="submit" class="btn btn-sm btn-outline-danger" title="Hapus">
@@ -344,18 +382,19 @@ $tokenCsrf = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
       <form action="backend/pengolahan/pengendali/admin/SiswaController.php" method="POST">
         <div class="modal-body row g-3 p-4">
           <?= $tokenCsrf; ?>
+          <?= $inputBalik; ?>
           <input type="hidden" name="aksi" value="edit">
           <input type="hidden" name="id" id="editIdSiswa">
           <input type="hidden" name="status_aktif" value="1">
 
           <div class="col-12 col-md-4">
-            <label for="editNisSiswa" class="form-label small fw-semibold">NIS <span class="text-danger">*</span></label>
-            <input type="text" id="editNisSiswa" name="nis" class="form-control" required>
+            <label for="editNisSiswa" class="form-label small fw-semibold">NIS <span class="text-muted">(Tidak dapat diubah)</span></label>
+            <input type="text" id="editNisSiswa" name="nis" class="form-control bg-light" readonly required>
           </div>
 
           <div class="col-12 col-md-4">
-            <label for="editNisnSiswa" class="form-label small fw-semibold">NISN</label>
-            <input type="text" id="editNisnSiswa" name="nisn" class="form-control">
+            <label for="editNisnSiswa" class="form-label small fw-semibold">NISN <span class="text-muted">(Tidak dapat diubah)</span></label>
+            <input type="text" id="editNisnSiswa" name="nisn" class="form-control bg-light" readonly required>
           </div>
 
           <div class="col-12 col-md-4">
