@@ -79,11 +79,11 @@ $daftarMapel = [];
 if ($pdoKoneksi instanceof PDO) {
     $kolomMapel = $ambilKolom($pdoKoneksi, 'mata_pelajaran');
 
-    $kolKode       = $pilihKolom($kolomMapel, ['kode_mapel', 'kode_mata_pelajaran', 'kode']);
+    $kolPk         = $pilihKolom($kolomMapel, ['id_mapel', 'id']);
     $kolNama       = $pilihKolom($kolomMapel, ['nama_mapel', 'nama_mata_pelajaran', 'nama', 'mapel']);
     $kolTingkat    = $pilihKolom($kolomMapel, ['tingkat', 'kelas']);
     $kolKelasId    = $pilihKolom($kolomMapel, ['kelas_id', 'id_kelas']);
-    $kolKeterangan = $pilihKolom($kolomMapel, ['keterangan', 'deskripsi', 'catatan']);
+    $kolKeterangan = $pilihKolom($kolomMapel, ['deskripsi', 'keterangan', 'catatan']);
     $kolStatus     = $pilihKolom($kolomMapel, ['status_aktif', 'status']);
 
     // Proses Tambah / Edit / Hapus Mata Pelajaran
@@ -98,27 +98,37 @@ if ($pdoKoneksi instanceof PDO) {
             $pesanError = 'Token keamanan form tidak valid. Silakan coba lagi.';
         } elseif ($kolomMapel === []) {
             $pesanError = 'Tabel mata_pelajaran belum ditemukan di database.';
+        } elseif ($kolPk === null) {
+            $pesanError = 'Kolom id_mapel pada tabel mata_pelajaran tidak ditemukan.';
         } elseif ($kolNama === null && $aksiMapel !== 'hapus') {
             $pesanError = 'Kolom nama mata pelajaran pada tabel mata_pelajaran tidak dikenali.';
         } else {
             try {
-                if ($aksiMapel === 'tambah' || $aksiMapel === 'edit') {
-                    $kodeMapel  = isset($_POST['kode_mapel']) && is_string($_POST['kode_mapel']) ? trim($_POST['kode_mapel']) : '';
-                    $namaMapel  = isset($_POST['nama_mapel']) && is_string($_POST['nama_mapel']) ? trim($_POST['nama_mapel']) : '';
-                    $tingkatVal = isset($_POST['tingkat']) && is_string($_POST['tingkat']) ? trim($_POST['tingkat']) : '';
-                    $ketMapel   = isset($_POST['keterangan']) && is_string($_POST['keterangan']) ? trim($_POST['keterangan']) : '';
+                if ($aksiMapel === 'tambah') {
+                    $idMapelInput = isset($_POST['id_mapel']) && is_string($_POST['id_mapel']) ? strtoupper(trim($_POST['id_mapel'])) : '';
+                    $namaMapel    = isset($_POST['nama_mapel']) && is_string($_POST['nama_mapel']) ? trim($_POST['nama_mapel']) : '';
+                    $tingkatVal   = isset($_POST['tingkat']) && is_string($_POST['tingkat']) ? trim($_POST['tingkat']) : '';
+                    $ketMapel     = isset($_POST['keterangan']) && is_string($_POST['keterangan']) ? trim($_POST['keterangan']) : '';
 
+                    if ($idMapelInput === '') {
+                        throw new InvalidArgumentException('ID Mapel wajib diisi.');
+                    }
                     if ($namaMapel === '') {
                         throw new InvalidArgumentException('Nama mata pelajaran wajib diisi.');
                     }
 
+                    // Cek duplikat ID Mapel terlebih dahulu agar notifikasi jelas
+                    $stmtCek = $pdoKoneksi->prepare("SELECT 1 FROM `mata_pelajaran` WHERE `{$kolPk}` = :pk LIMIT 1");
+                    $stmtCek->execute(['pk' => $idMapelInput]);
+                    if ($stmtCek->fetchColumn() !== false) {
+                        throw new RuntimeException('ID Mapel "' . $idMapelInput . '" sudah digunakan. Silakan masukkan ID Mapel lain.');
+                    }
+
                     $payload = [
+                        $kolPk   => $idMapelInput,
                         $kolNama => $namaMapel,
                     ];
 
-                    if ($kolKode !== null) {
-                        $payload[$kolKode] = $kodeMapel !== '' ? $kodeMapel : null;
-                    }
                     if ($kolTingkat !== null) {
                         $payload[$kolTingkat] = $tingkatVal !== '' ? $tingkatVal : null;
                     }
@@ -128,91 +138,109 @@ if ($pdoKoneksi instanceof PDO) {
                     if ($kolKeterangan !== null) {
                         $payload[$kolKeterangan] = $ketMapel !== '' ? $ketMapel : null;
                     }
-                    if ($kolStatus !== null && $aksiMapel === 'tambah') {
+                    if ($kolStatus !== null) {
                         $payload[$kolStatus] = 1;
                     }
 
-                    if ($aksiMapel === 'tambah') {
-                        $cols = array_keys($payload);
-                        $phs  = array_map(static fn(string $c): string => ':' . $c, $cols);
-                        $sql  = sprintf(
-                            'INSERT INTO `mata_pelajaran` (%s) VALUES (%s)',
-                            implode(', ', array_map(static fn(string $c): string => "`{$c}`", $cols)),
-                            implode(', ', $phs)
-                        );
-                        $stmtIns = $pdoKoneksi->prepare($sql);
-                        $stmtIns->execute($payload);
-                        $idBaru = (int) $pdoKoneksi->lastInsertId();
+                    $cols = array_keys($payload);
+                    $phs  = array_map(static fn(string $c): string => ':' . $c, $cols);
+                    $sql  = sprintf(
+                        'INSERT INTO `mata_pelajaran` (%s) VALUES (%s)',
+                        implode(', ', array_map(static fn(string $c): string => "`{$c}`", $cols)),
+                        implode(', ', $phs)
+                    );
+                    $stmtIns = $pdoKoneksi->prepare($sql);
+                    $stmtIns->execute($payload);
 
-                        if (class_exists('LogAktivitas')) {
-                            try {
-                                $log = new LogAktivitas($pdoKoneksi);
-                                $log->catat(
-                                    isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null,
-                                    (string) ($_SESSION['nama_lengkap'] ?? 'Admin'),
-                                    $roleCek,
-                                    'TAMBAH_MAPEL',
-                                    'Menambahkan mata pelajaran: ' . $namaMapel,
-                                    'mapel_id:' . $idBaru
-                                );
-                            } catch (Throwable) {
-                                // Abaikan jika gagal catat log
-                            }
+                    if (class_exists('LogAktivitas')) {
+                        try {
+                            $log = new LogAktivitas($pdoKoneksi);
+                            $log->catat(
+                                isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null,
+                                (string) ($_SESSION['nama_lengkap'] ?? 'Admin'),
+                                $roleCek,
+                                'TAMBAH_MAPEL',
+                                'Menambahkan mata pelajaran: ' . $namaMapel . ' (' . $idMapelInput . ')',
+                                'mapel_id:' . $idMapelInput
+                            );
+                        } catch (Throwable) {
+                            // Abaikan jika gagal catat log
                         }
-
-                        $pesanSukses = 'Mata pelajaran berhasil ditambahkan.';
-                    } else {
-                        $idMapel = (int) ($_POST['id'] ?? 0);
-                        if ($idMapel <= 0) {
-                            throw new InvalidArgumentException('ID mata pelajaran tidak valid.');
-                        }
-
-                        $setBagian = [];
-                        $paramsUpd = ['id' => $idMapel];
-                        foreach ($payload as $col => $val) {
-                            $setBagian[]     = "`{$col}` = :{$col}";
-                            $paramsUpd[$col] = $val;
-                        }
-
-                        $stmtUpd = $pdoKoneksi->prepare('UPDATE `mata_pelajaran` SET ' . implode(', ', $setBagian) . ' WHERE `id` = :id');
-                        $stmtUpd->execute($paramsUpd);
-
-                        if (class_exists('LogAktivitas')) {
-                            try {
-                                $log = new LogAktivitas($pdoKoneksi);
-                                $log->catat(
-                                    isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null,
-                                    (string) ($_SESSION['nama_lengkap'] ?? 'Admin'),
-                                    $roleCek,
-                                    'EDIT_MAPEL',
-                                    'Memperbarui mata pelajaran: ' . $namaMapel,
-                                    'mapel_id:' . $idMapel
-                                );
-                            } catch (Throwable) {
-                                // Abaikan jika gagal catat log
-                            }
-                        }
-
-                        $pesanSukses = 'Mata pelajaran berhasil diperbarui.';
                     }
+
+                    $pesanSukses = 'Mata pelajaran berhasil ditambahkan (ID Mapel: ' . $idMapelInput . ').';
+                } elseif ($aksiMapel === 'edit') {
+                    $idBarisMapel = isset($_POST['id_mapel']) && is_string($_POST['id_mapel']) ? trim($_POST['id_mapel']) : '';
+                    $namaMapel    = isset($_POST['nama_mapel']) && is_string($_POST['nama_mapel']) ? trim($_POST['nama_mapel']) : '';
+                    $tingkatVal   = isset($_POST['tingkat']) && is_string($_POST['tingkat']) ? trim($_POST['tingkat']) : '';
+                    $ketMapel     = isset($_POST['keterangan']) && is_string($_POST['keterangan']) ? trim($_POST['keterangan']) : '';
+
+                    if ($idBarisMapel === '') {
+                        throw new InvalidArgumentException('ID Mapel tidak valid.');
+                    }
+                    if ($namaMapel === '') {
+                        throw new InvalidArgumentException('Nama mata pelajaran wajib diisi.');
+                    }
+
+                    $payload = [
+                        $kolNama => $namaMapel,
+                    ];
+
+                    if ($kolTingkat !== null) {
+                        $payload[$kolTingkat] = $tingkatVal !== '' ? $tingkatVal : null;
+                    }
+                    if ($kolKelasId !== null) {
+                        $payload[$kolKelasId] = ($tingkatVal !== '' && ctype_digit($tingkatVal)) ? (int) $tingkatVal : null;
+                    }
+                    if ($kolKeterangan !== null) {
+                        $payload[$kolKeterangan] = $ketMapel !== '' ? $ketMapel : null;
+                    }
+
+                    $setBagian = [];
+                    $paramsUpd = ['pk' => $idBarisMapel];
+                    foreach ($payload as $col => $val) {
+                        $setBagian[]     = "`{$col}` = :{$col}";
+                        $paramsUpd[$col] = $val;
+                    }
+
+                    $stmtUpd = $pdoKoneksi->prepare("UPDATE `mata_pelajaran` SET " . implode(', ', $setBagian) . " WHERE `{$kolPk}` = :pk");
+                    $stmtUpd->execute($paramsUpd);
+
+                    if (class_exists('LogAktivitas')) {
+                        try {
+                            $log = new LogAktivitas($pdoKoneksi);
+                            $log->catat(
+                                isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null,
+                                (string) ($_SESSION['nama_lengkap'] ?? 'Admin'),
+                                $roleCek,
+                                'EDIT_MAPEL',
+                                'Memperbarui mata pelajaran: ' . $namaMapel . ' (' . $idBarisMapel . ')',
+                                'mapel_id:' . $idBarisMapel
+                            );
+                        } catch (Throwable) {
+                            // Abaikan jika gagal catat log
+                        }
+                    }
+
+                    $pesanSukses = 'Mata pelajaran berhasil diperbarui.';
                 } elseif ($aksiMapel === 'hapus') {
-                    $idMapel = (int) ($_POST['id'] ?? 0);
-                    if ($idMapel <= 0) {
-                        throw new InvalidArgumentException('ID mata pelajaran tidak valid.');
+                    $idBarisMapel = isset($_POST['id_mapel']) && is_string($_POST['id_mapel']) ? trim($_POST['id_mapel']) : '';
+                    if ($idBarisMapel === '') {
+                        throw new InvalidArgumentException('ID Mapel tidak valid.');
                     }
 
-                    $namaLama = 'ID #' . $idMapel;
+                    $namaLama = 'ID ' . $idBarisMapel;
                     if ($kolNama !== null) {
-                        $stmtNama = $pdoKoneksi->prepare("SELECT `{$kolNama}` FROM `mata_pelajaran` WHERE `id` = :id LIMIT 1");
-                        $stmtNama->execute(['id' => $idMapel]);
+                        $stmtNama = $pdoKoneksi->prepare("SELECT `{$kolNama}` FROM `mata_pelajaran` WHERE `{$kolPk}` = :pk LIMIT 1");
+                        $stmtNama->execute(['pk' => $idBarisMapel]);
                         $hasilNama = $stmtNama->fetchColumn();
                         if ($hasilNama !== false && (string) $hasilNama !== '') {
                             $namaLama = (string) $hasilNama;
                         }
                     }
 
-                    $stmtDel = $pdoKoneksi->prepare('DELETE FROM `mata_pelajaran` WHERE `id` = :id');
-                    $stmtDel->execute(['id' => $idMapel]);
+                    $stmtDel = $pdoKoneksi->prepare("DELETE FROM `mata_pelajaran` WHERE `{$kolPk}` = :pk");
+                    $stmtDel->execute(['pk' => $idBarisMapel]);
 
                     if (class_exists('LogAktivitas')) {
                         try {
@@ -223,7 +251,7 @@ if ($pdoKoneksi instanceof PDO) {
                                 $roleCek,
                                 'HAPUS_MAPEL',
                                 'Menghapus mata pelajaran: ' . $namaLama,
-                                'mapel_id:' . $idMapel
+                                'mapel_id:' . $idBarisMapel
                             );
                         } catch (Throwable) {
                             // Abaikan jika gagal catat log
@@ -234,8 +262,17 @@ if ($pdoKoneksi instanceof PDO) {
                 } else {
                     throw new InvalidArgumentException('Aksi mata pelajaran tidak dikenali.');
                 }
+            } catch (PDOException $e) {
+                $sqlState = (string) $e->getCode();
+                $errCode  = (string) ($e->errorInfo[1] ?? '');
+                if ($sqlState === '23000' || $errCode === '1062') {
+                    $idDuplikat = isset($idMapelInput) && $idMapelInput !== '' ? ' "' . $idMapelInput . '"' : '';
+                    $pesanError = 'ID Mapel' . $idDuplikat . ' sudah terdaftar. Silakan gunakan ID Mapel yang berbeda.';
+                } else {
+                    $pesanError = 'Gagal memproses mata pelajaran: ' . $e->getMessage();
+                }
             } catch (Throwable $e) {
-                $pesanError = 'Gagal memproses mata pelajaran: ' . $e->getMessage();
+                $pesanError = $e->getMessage();
             }
         }
     }
@@ -243,17 +280,16 @@ if ($pdoKoneksi instanceof PDO) {
     // Ambil daftar mata pelajaran
     if ($adaTabel($pdoKoneksi, 'mata_pelajaran')) {
         try {
-            $orderMp = $kolNama !== null ? "ORDER BY `{$kolNama}` ASC" : 'ORDER BY `id` ASC';
+            $orderMp = $kolPk !== null ? "ORDER BY `{$kolPk}` ASC" : 'ORDER BY 1 ASC';
             $stmtMp  = $pdoKoneksi->query("SELECT * FROM `mata_pelajaran` {$orderMp}");
             $rawMp   = $stmtMp ? ($stmtMp->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
 
             foreach ($rawMp as $rm) {
-                $idMp      = (string) ($rm['id'] ?? '');
-                $kodeVal   = ($kolKode !== null && isset($rm[$kolKode])) ? (string) $rm[$kolKode] : '';
-                $namaVal   = ($kolNama !== null && isset($rm[$kolNama])) ? (string) $rm[$kolNama] : (string) ($rm['nama_mapel'] ?? ($rm['nama'] ?? '-'));
-                $tgkRaw    = ($kolTingkat !== null && isset($rm[$kolTingkat])) ? trim((string) $rm[$kolTingkat]) : '';
-                $klsIdRaw  = ($kolKelasId !== null && isset($rm[$kolKelasId])) ? trim((string) $rm[$kolKelasId]) : '';
-                $ketVal    = ($kolKeterangan !== null && isset($rm[$kolKeterangan])) ? (string) $rm[$kolKeterangan] : '';
+                $idMp     = ($kolPk !== null && isset($rm[$kolPk])) ? (string) $rm[$kolPk] : (string) ($rm['id_mapel'] ?? '');
+                $namaVal  = ($kolNama !== null && isset($rm[$kolNama])) ? (string) $rm[$kolNama] : (string) ($rm['nama_mapel'] ?? ($rm['nama'] ?? '-'));
+                $tgkRaw   = ($kolTingkat !== null && isset($rm[$kolTingkat])) ? trim((string) $rm[$kolTingkat]) : '';
+                $klsIdRaw = ($kolKelasId !== null && isset($rm[$kolKelasId])) ? trim((string) $rm[$kolKelasId]) : '';
+                $ketVal   = ($kolKeterangan !== null && isset($rm[$kolKeterangan])) ? (string) $rm[$kolKeterangan] : '';
 
                 $tingkatAngka = $ekstrakTingkat($tgkRaw);
                 if ($tingkatAngka === '' && preg_match('/^[1-6]$/', $klsIdRaw)) {
@@ -265,8 +301,7 @@ if ($pdoKoneksi instanceof PDO) {
                     : ($tgkRaw !== '' ? $tgkRaw : 'Belum Diatur');
 
                 $daftarMapel[] = [
-                    'id'            => $idMp,
-                    'kode_mapel'    => $kodeVal,
+                    'id_mapel'      => $idMp,
                     'nama_mapel'    => $namaVal,
                     'tingkat_angka' => $tingkatAngka,
                     'kelas_label'   => $kelasLabel,
@@ -309,7 +344,7 @@ if (!$modePilihKelas) {
             }
 
             if ($kataKunci !== '') {
-                $haystack = strtolower($m['kode_mapel'] . ' ' . $m['nama_mapel'] . ' ' . $m['kelas_label'] . ' ' . $m['keterangan']);
+                $haystack = strtolower($m['id_mapel'] . ' ' . $m['nama_mapel'] . ' ' . $m['kelas_label'] . ' ' . $m['keterangan']);
                 if (!str_contains($haystack, strtolower($kataKunci))) {
                     return false;
                 }
@@ -371,7 +406,7 @@ $actionUrl = 'index.php?halaman=mata_pelajaran' . ($tingkatInput !== '' ? '&ting
     <div class="card-body p-4">
       <div class="mb-3 pb-2 border-bottom">
         <h2 class="h5 fw-bold text-tosca-dark mb-0">Tambah Mata Pelajaran</h2>
-        <small class="text-muted">Isi nama mata pelajaran lalu klik Simpan</small>
+        <small class="text-muted">Isi ID dan nama mata pelajaran lalu klik Simpan</small>
       </div>
 
       <form action="index.php?halaman=mata_pelajaran" method="POST" class="row g-3">
@@ -379,8 +414,11 @@ $actionUrl = 'index.php?halaman=mata_pelajaran' . ($tingkatInput !== '' ? '&ting
         <input type="hidden" name="aksi_mapel" value="tambah">
 
         <div class="col-12 col-md-4 col-lg-2">
-          <label for="kodeMapel" class="form-label small fw-semibold">Kode Mapel</label>
-          <input type="text" id="kodeMapel" name="kode_mapel" class="form-control" placeholder="Opsional">
+          <label for="idMapelInput" class="form-label small fw-semibold">ID Mapel <span class="text-danger">*</span></label>
+          <input type="text" maxlength="20" id="idMapelInput" name="id_mapel" class="form-control" placeholder="Contoh: MT1001" required>
+          <div class="form-text" style="font-size: 0.72rem;">
+            M ..1 = Mapel Info, 1 = kelas 1
+          </div>
         </div>
 
         <div class="col-12 col-md-8 col-lg-4">
@@ -475,7 +513,7 @@ $actionUrl = 'index.php?halaman=mata_pelajaran' . ($tingkatInput !== '' ? '&ting
         <input type="hidden" name="tingkat" value="<?= $escape($tingkatInput); ?>">
 
         <div class="col-12 col-md-8">
-          <label for="cariMapel" class="form-label small fw-semibold mb-1">Cari Kode / Nama Mata Pelajaran</label>
+          <label for="cariMapel" class="form-label small fw-semibold mb-1">Cari ID / Nama Mata Pelajaran</label>
           <input type="text" id="cariMapel" name="cari" class="form-control form-control-sm" value="<?= $escape($kataKunci); ?>" placeholder="Ketik kata kunci...">
         </div>
 
@@ -500,7 +538,7 @@ $actionUrl = 'index.php?halaman=mata_pelajaran' . ($tingkatInput !== '' ? '&ting
           <thead class="table-light">
             <tr>
               <th style="width: 55px;">No</th>
-              <th>Kode</th>
+              <th>ID Mapel</th>
               <th>Nama Mata Pelajaran</th>
               <th>Kelas</th>
               <th>Keterangan</th>
@@ -516,7 +554,7 @@ $actionUrl = 'index.php?halaman=mata_pelajaran' . ($tingkatInput !== '' ? '&ting
               <?php foreach ($mapelTersaring as $idx => $m): ?>
                 <tr>
                   <td><?= $idx + 1; ?></td>
-                  <td><?= $m['kode_mapel'] !== '' ? $escape($m['kode_mapel']) : '<span class="text-muted">-</span>'; ?></td>
+                  <td class="fw-bold"><?= $escape($m['id_mapel']); ?></td>
                   <td class="fw-semibold"><?= $escape($m['nama_mapel']); ?></td>
                   <td><?= $escape($m['kelas_label']); ?></td>
                   <td><?= $m['keterangan'] !== '' ? $escape($m['keterangan']) : '<span class="text-muted">-</span>'; ?></td>
@@ -527,8 +565,7 @@ $actionUrl = 'index.php?halaman=mata_pelajaran' . ($tingkatInput !== '' ? '&ting
                         class="btn btn-sm btn-outline-tosca"
                         data-bs-toggle="modal"
                         data-bs-target="#modalEditMapel"
-                        data-id="<?= $escape($m['id']); ?>"
-                        data-kode="<?= $escape($m['kode_mapel']); ?>"
+                        data-id-mapel="<?= $escape($m['id_mapel']); ?>"
                         data-nama="<?= $escape($m['nama_mapel']); ?>"
                         data-tingkat="<?= $escape($m['tingkat_angka']); ?>"
                         data-keterangan="<?= $escape($m['keterangan']); ?>"
@@ -539,7 +576,7 @@ $actionUrl = 'index.php?halaman=mata_pelajaran' . ($tingkatInput !== '' ? '&ting
                       <form action="<?= $escape($actionUrl); ?>" method="POST" onsubmit="return confirm('Hapus mata pelajaran ini?');">
                         <?= $tokenCsrf; ?>
                         <input type="hidden" name="aksi_mapel" value="hapus">
-                        <input type="hidden" name="id" value="<?= $escape($m['id']); ?>">
+                        <input type="hidden" name="id_mapel" value="<?= $escape($m['id_mapel']); ?>">
                         <button type="submit" class="btn btn-sm btn-outline-danger" title="Hapus">
                           <i class="bi bi-trash"></i>
                         </button>
@@ -571,11 +608,10 @@ $actionUrl = 'index.php?halaman=mata_pelajaran' . ($tingkatInput !== '' ? '&ting
         <div class="modal-body row g-3 p-4">
           <?= $tokenCsrf; ?>
           <input type="hidden" name="aksi_mapel" value="edit">
-          <input type="hidden" name="id" id="editIdMapel">
 
           <div class="col-12 col-md-4">
-            <label for="editKodeMapel" class="form-label small fw-semibold">Kode Mapel</label>
-            <input type="text" id="editKodeMapel" name="kode_mapel" class="form-control">
+            <label for="editIdMapelInput" class="form-label small fw-semibold">ID Mapel <span class="text-muted">(Terkunci)</span></label>
+            <input type="text" id="editIdMapelInput" name="id_mapel" class="form-control bg-light" readonly tabindex="-1">
           </div>
 
           <div class="col-12 col-md-8">
@@ -619,8 +655,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const tombol = event.relatedTarget;
     if (!tombol) return;
 
-    document.getElementById('editIdMapel').value = tombol.getAttribute('data-id') || '';
-    document.getElementById('editKodeMapel').value = tombol.getAttribute('data-kode') || '';
+    document.getElementById('editIdMapelInput').value = tombol.getAttribute('data-id-mapel') || '';
     document.getElementById('editNamaMapel').value = tombol.getAttribute('data-nama') || '';
     document.getElementById('editTingkatMapel').value = tombol.getAttribute('data-tingkat') || '';
     document.getElementById('editKetMapel').value = tombol.getAttribute('data-keterangan') || '';
