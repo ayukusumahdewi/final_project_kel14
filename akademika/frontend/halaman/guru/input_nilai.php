@@ -35,7 +35,6 @@ $hitungPredikat = static function (float $nilai): string {
     return 'E';
 };
 
-// Ambil ID guru login bila ada di tabel guru
 $userIdLogin = (int) ($_SESSION['user_id'] ?? ($_SESSION['id_user'] ?? 0));
 $guruIdAktif = 0;
 try {
@@ -56,7 +55,6 @@ if ($guruIdAktif <= 0) {
     $guruIdAktif = 1;
 }
 
-// Ambil tahun_ajaran_id & semester_id default (fallback 1)
 $tahunAjaranId = 1;
 $semesterId    = 1;
 try {
@@ -78,7 +76,6 @@ try {
     // Tetap gunakan 1
 }
 
-// Daftar kelas
 $daftarKelas = [];
 try {
     $stmtK = $pdo->query('SELECT `id`, `nama_kelas` FROM `kelas` ORDER BY `id` ASC');
@@ -87,7 +84,6 @@ try {
     $daftarKelas = [];
 }
 
-// Daftar mata pelajaran & KKM
 $daftarMapel = [];
 $kkmById     = [];
 try {
@@ -103,7 +99,6 @@ try {
 $kelasDipilihId = isset($_GET['kelas_id']) ? (int) $_GET['kelas_id'] : (int) ($daftarKelas[0]['id'] ?? 0);
 $mapelDipilihId = isset($_GET['mapel_id']) ? (int) $_GET['mapel_id'] : (int) ($daftarMapel[0]['id'] ?? 0);
 
-// Bobot komponen penilaian (default 30% tugas, 30% UTS, 40% UAS)
 $bobotTugas = isset($_SESSION['bobot_penilaian']['tugas']) ? (float) $_SESSION['bobot_penilaian']['tugas'] : 30.0;
 $bobotUts   = isset($_SESSION['bobot_penilaian']['uts']) ? (float) $_SESSION['bobot_penilaian']['uts'] : 30.0;
 $bobotUas   = isset($_SESSION['bobot_penilaian']['uas']) ? (float) $_SESSION['bobot_penilaian']['uas'] : 40.0;
@@ -232,7 +227,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// Daftar siswa sesuai kelas
 $daftarSiswa = [];
 try {
     $stmtS = $pdo->prepare('SELECT `id`, `nis`, `nama_siswa` FROM `siswa` WHERE `kelas_id` = :kid ORDER BY `id` ASC');
@@ -242,7 +236,6 @@ try {
     $daftarSiswa = [];
 }
 
-// Ambil nilai tersimpan per siswa untuk kelas & mapel terpilih
 $nilaiAdaPerSiswa = [];
 try {
     $stmtN = $pdo->prepare(

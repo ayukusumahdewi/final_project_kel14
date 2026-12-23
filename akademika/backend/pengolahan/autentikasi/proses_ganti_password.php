@@ -2,14 +2,42 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/../bantuan/token_keamanan.php';
-require_once __DIR__ . '/../bantuan/functions.php';
-require_once __DIR__ . '/../konfigurasi/Database.php';
-require_once __DIR__ . '/../perantara/PerantaraAutentikasi.php';
+$muatFile = static function (array $kandidat): void {
+    foreach ($kandidat as $path) {
+        if (is_file($path)) {
+            require_once $path;
+            return;
+        }
+    }
+};
 
-mulaiSessionAman();
+$muatFile([
+    __DIR__ . '/../../bantuan/token_keamanan.php',
+    __DIR__ . '/../bantuan/token_keamanan.php',
+]);
 
-if (method_exists('PerantaraAutentikasi', 'wajibLogin')) {
+$muatFile([
+    __DIR__ . '/../../bantuan/functions.php',
+    __DIR__ . '/../bantuan/functions.php',
+]);
+
+$muatFile([
+    __DIR__ . '/../konfigurasi/Database.php',
+    __DIR__ . '/../../konfigurasi/database.php',
+]);
+
+$muatFile([
+    __DIR__ . '/../../perantara/PerantaraAutentikasi.php',
+    __DIR__ . '/../perantara/PerantaraAutentikasi.php',
+]);
+
+if (function_exists('mulaiSessionAman')) {
+    mulaiSessionAman();
+} elseif (session_status() !== PHP_SESSION_ACTIVE) {
+    session_start();
+}
+
+if (class_exists('PerantaraAutentikasi') && method_exists('PerantaraAutentikasi', 'wajibLogin')) {
     PerantaraAutentikasi::wajibLogin('../../../login.php');
 } elseif (empty($_SESSION['user_id'])) {
     header('Location: ../../../login.php');
@@ -39,7 +67,11 @@ foreach (['token_keamanan_form', 'csrf_token', 'token'] as $fieldToken) {
     }
 }
 
-$tokenValid = function_exists('validasiTokenKeamanan') ? (bool) validasiTokenKeamanan($tokenPost) : true;
+$tokenValid = true;
+if (function_exists('validasiTokenKeamanan')) {
+    $tokenValid = (bool) validasiTokenKeamanan($tokenPost);
+}
+
 if (!$tokenValid) {
     $setFlash('danger', 'Token keamanan tidak valid. Silakan coba lagi.');
     header('Location: ' . $redirectUrl);
@@ -106,7 +138,7 @@ try {
         ':id'       => $userId,
     ]);
 
-    $setFlash('success', 'Password berhasil diperbarui.');
+    $setFlash('success', 'Password berhasil di ganti.');
 } catch (Throwable $e) {
     $setFlash('danger', 'Gagal memperbarui password: ' . $e->getMessage());
 }
