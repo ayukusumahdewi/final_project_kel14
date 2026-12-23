@@ -105,7 +105,7 @@ if (!$tokenValid) {
 $namaLengkap  = trim((string) ($_POST['nama_lengkap'] ?? ($_POST['nama_wali'] ?? ($_POST['nama'] ?? ''))));
 $username     = trim((string) ($_POST['username'] ?? ($_POST['nis'] ?? ($_POST['nip'] ?? ($_POST['id_pengguna'] ?? '')))));
 $passwordAwal = (string) ($_POST['password_awal'] ?? ($_POST['password'] ?? ''));
-$roleTujuan   = strtolower(trim((string) ($_POST['role_tujuan'] ?? ($_POST['role'] ?? ($_POST['peran'] ?? 'wali_murid')))));
+$roleTujuan   = strtolower(trim((string) ($_POST['role_tujuan'] ?? ($_POST['role'] ?? ($_POST['peran'] ?? '')))));
 
 if (str_contains($roleTujuan, 'kepala')) {
     $roleTujuan = 'kepala_sekolah';
@@ -158,43 +158,8 @@ if (!($pdo instanceof PDO)) {
     exit;
 }
 
-$ambilKolom = static function (PDO $dbConn, string $tabel): array {
-    if (!preg_match('/^[a-zA-Z0-9_]+$/', $tabel)) {
-        return [];
-    }
-    $kolom = [];
-    $stmt  = $dbConn->query("SHOW COLUMNS FROM `{$tabel}`");
-    if ($stmt) {
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            if (!empty($row['Field'])) {
-                $kolom[] = (string) $row['Field'];
-            }
-        }
-    }
-    return $kolom;
-};
-
-$adaTabel = static function (PDO $dbConn, string $tabel): bool {
-    if (!preg_match('/^[a-zA-Z0-9_]+$/', $tabel)) {
-        return false;
-    }
-    $stmt = $dbConn->query("SHOW TABLES LIKE " . $dbConn->quote($tabel));
-    return (bool) ($stmt && $stmt->fetchColumn());
-};
-
 try {
-    if (!$adaTabel($pdo, 'users')) {
-        throw new RuntimeException('Tabel users belum tersedia di database.');
-    }
-
-    $kolomUsers    = $ambilKolom($pdo, 'users');
-    $kolomPassword = in_array('password', $kolomUsers, true)
-        ? 'password'
-        : (in_array('password_hash', $kolomUsers, true) ? 'password_hash' : 'kata_sandi');
-    $kolomNama     = in_array('nama_lengkap', $kolomUsers, true)
-        ? 'nama_lengkap'
-        : (in_array('nama', $kolomUsers, true) ? 'nama' : 'full_name');
-    $hashPassword  = password_hash($passwordAwal, PASSWORD_DEFAULT);
+    $hashPassword = password_hash($passwordAwal, PASSWORD_DEFAULT);
 
     $stmtCari = $pdo->prepare('SELECT `id` FROM `users` WHERE LOWER(`username`) = LOWER(:username) LIMIT 1');
     $stmtCari->execute([':username' => $username]);
@@ -203,59 +168,34 @@ try {
     $pdo->beginTransaction();
 
     if ($existingUserId > 0) {
-        $setBagian    = ["`{$kolomNama}` = :nama_lengkap", "`{$kolomPassword}` = :password_val"];
-        $paramsUpdate = [
+        $pdo->prepare(
+            "UPDATE `users`
+             SET `nama_lengkap` = :nama_lengkap,
+                 `password` = :password_val,
+                 `role` = :role_val,
+                 `status_akun` = 'aktif'
+             WHERE `id` = :id"
+        )->execute([
             ':nama_lengkap' => $namaLengkap,
             ':password_val' => $hashPassword,
+            ':role_val'     => $roleTujuan,
             ':id'           => $existingUserId,
-        ];
-
-        if (in_array('role', $kolomUsers, true)) {
-            $setBagian[]                 = '`role` = :role_val';
-            $paramsUpdate[':role_val'] = $roleTujuan;
-        }
-        if (in_array('status_akun', $kolomUsers, true)) {
-            $setBagian[] = "`status_akun` = 'aktif'";
-        }
-        if (in_array('status_aktif', $kolomUsers, true)) {
-            $setBagian[] = '`status_aktif` = 1';
-        }
-
-        $pdo->prepare('UPDATE `users` SET ' . implode(', ', $setBagian) . ' WHERE `id` = :id')
-            ->execute($paramsUpdate);
+        ]);
         $userId = $existingUserId;
     } else {
-        $kolomInsert = ['username', $kolomNama, $kolomPassword];
-        $nilaiInsert = [
-            ':username'          => $username,
-            ':' . $kolomNama     => $namaLengkap,
-            ':' . $kolomPassword => $hashPassword,
-        ];
-
-        if (in_array('role', $kolomUsers, true)) {
-            $kolomInsert[]       = 'role';
-            $nilaiInsert[':role'] = $roleTujuan;
-        }
-        if (in_array('status_akun', $kolomUsers, true)) {
-            $kolomInsert[]             = 'status_akun';
-            $nilaiInsert[':status_akun'] = 'aktif';
-        }
-        if (in_array('status_aktif', $kolomUsers, true)) {
-            $kolomInsert[]              = 'status_aktif';
-            $nilaiInsert[':status_aktif'] = 1;
-        }
-
-        $placeholders = array_map(static fn(string $c): string => ':' . $c, $kolomInsert);
-        $sqlInsert    = sprintf(
-            'INSERT INTO `users` (%s) VALUES (%s)',
-            implode(', ', array_map(static fn(string $c): string => "`{$c}`", $kolomInsert)),
-            implode(', ', $placeholders)
-        );
-        $pdo->prepare($sqlInsert)->execute($nilaiInsert);
+        $pdo->prepare(
+            "INSERT INTO `users` (`username`, `nama_lengkap`, `password`, `role`, `status_akun`)
+             VALUES (:username, :nama_lengkap, :password_val, :role_val, 'aktif')"
+        )->execute([
+            ':username'     => $username,
+            ':nama_lengkap' => $namaLengkap,
+            ':password_val' => $hashPassword,
+            ':role_val'     => $roleTujuan,
+        ]);
         $userId = (int) $pdo->lastInsertId();
     }
 
-    if ($userId > 0 && $adaTabel($pdo, 'user_roles') && $adaTabel($pdo, 'roles')) {
+    if ($userId > 0) {
         $stmtRole = $pdo->prepare(
             'SELECT `id` FROM `roles` WHERE LOWER(TRIM(`nama_role`)) = LOWER(TRIM(:nama_role)) LIMIT 1'
         );
@@ -268,13 +208,11 @@ try {
                 'kepala_sekolah' => 'Akun Kepala Sekolah',
                 default          => 'Akun Guru',
             };
-            $stmtInsertRole = $pdo->prepare(
-                'INSERT INTO `roles` (`nama_role`, `keterangan`) VALUES (:nama_role, :keterangan)'
-            );
-            $stmtInsertRole->execute([
-                ':nama_role'  => $roleTujuan,
-                ':keterangan' => $keteranganRole,
-            ]);
+            $pdo->prepare('INSERT INTO `roles` (`nama_role`, `keterangan`) VALUES (:nama_role, :keterangan)')
+                ->execute([
+                    ':nama_role'  => $roleTujuan,
+                    ':keterangan' => $keteranganRole,
+                ]);
             $roleId = (int) $pdo->lastInsertId();
         }
 
@@ -296,38 +234,21 @@ try {
         }
     }
 
-    if ($userId > 0 && $roleTujuan === 'wali_murid' && $adaTabel($pdo, 'wali_murid')) {
-        $kolomWm = $ambilKolom($pdo, 'wali_murid');
-        if (in_array('user_id', $kolomWm, true)) {
-            $stmtCekWm = $pdo->prepare('SELECT `id` FROM `wali_murid` WHERE `user_id` = :uid LIMIT 1');
-            $stmtCekWm->execute([':uid' => $userId]);
-            $wmId = (int) ($stmtCekWm->fetchColumn() ?: 0);
+    if ($userId > 0 && $roleTujuan === 'wali_murid') {
+        $stmtCekWm = $pdo->prepare('SELECT `id` FROM `wali_murid` WHERE `user_id` = :uid LIMIT 1');
+        $stmtCekWm->execute([':uid' => $userId]);
+        $wmId = (int) ($stmtCekWm->fetchColumn() ?: 0);
 
-            $namaKolomWm = in_array('nama_wali', $kolomWm, true)
-                ? 'nama_wali'
-                : (in_array('nama_lengkap', $kolomWm, true) ? 'nama_lengkap' : (in_array('nama', $kolomWm, true) ? 'nama' : null));
-
-            if ($wmId > 0 && $namaKolomWm !== null) {
-                $pdo->prepare("UPDATE `wali_murid` SET `{$namaKolomWm}` = :nama WHERE `id` = :id")
-                    ->execute([':nama' => $namaLengkap, ':id' => $wmId]);
-            } elseif ($namaKolomWm !== null) {
-                $colsWm   = ['user_id', $namaKolomWm];
-                $paramsWm = [':uid', ':nama'];
-                $valsWm   = [':uid' => $userId, ':nama' => $namaLengkap];
-
-                if (in_array('hubungan', $kolomWm, true)) {
-                    $colsWm[]             = 'hubungan';
-                    $paramsWm[]           = ':hubungan';
-                    $valsWm[':hubungan'] = 'Wali';
-                }
-
-                $sqlWm = sprintf(
-                    'INSERT INTO `wali_murid` (%s) VALUES (%s)',
-                    implode(', ', array_map(static fn(string $c): string => "`{$c}`", $colsWm)),
-                    implode(', ', $paramsWm)
-                );
-                $pdo->prepare($sqlWm)->execute($valsWm);
-            }
+        if ($wmId > 0) {
+            $pdo->prepare('UPDATE `wali_murid` SET `nama_wali` = :nama WHERE `id` = :id')
+                ->execute([':nama' => $namaLengkap, ':id' => $wmId]);
+        } else {
+            $pdo->prepare('INSERT INTO `wali_murid` (`user_id`, `nama_wali`, `hubungan`) VALUES (:uid, :nama, :hubungan)')
+                ->execute([
+                    ':uid'      => $userId,
+                    ':nama'     => $namaLengkap,
+                    ':hubungan' => 'Wali',
+                ]);
         }
     }
 

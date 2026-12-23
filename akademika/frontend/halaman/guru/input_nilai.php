@@ -51,558 +51,415 @@ $ambilKolom = static function (PDO $dbConn, string $tabel): array {
     return $kolom;
 };
 
-$tokenCsrf = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
-
-$userIdLogin   = (int) ($_SESSION['user_id'] ?? 0);
-$usernameLogin = trim((string) ($_SESSION['username'] ?? ''));
-
-$guruIdLogin   = 0;
-$namaGuruLogin = (string) ($namaLengkap ?? ($usernameLogin !== '' ? $usernameLogin : 'Guru'));
-
-try {
-    if ($adaTabel($pdo, 'guru')) {
-        $kolGuru = $ambilKolom($pdo, 'guru');
-        $kondisi = [];
-        $params  = [];
-
-        if ($userIdLogin > 0 && in_array('user_id', $kolGuru, true)) {
-            $kondisi[]       = '`user_id` = :uid';
-            $params[':uid'] = $userIdLogin;
-        }
-        if ($usernameLogin !== '' && in_array('nip', $kolGuru, true)) {
-            $kondisi[]       = '`nip` = :nip';
-            $params[':nip'] = $usernameLogin;
-        }
-
-        if ($kondisi !== []) {
-            $stmtG = $pdo->prepare('SELECT * FROM `guru` WHERE ' . implode(' OR ', $kondisi) . ' LIMIT 1');
-            $stmtG->execute($params);
-            $rowG = $stmtG->fetch(PDO::FETCH_ASSOC);
-            if (is_array($rowG)) {
-                $guruIdLogin = (int) ($rowG['id'] ?? 0);
-                if (!empty($rowG['nama_guru'])) {
-                    $namaGuruLogin = (string) $rowG['nama_guru'];
-                }
-            }
-        }
+$daftarKelas = [];
+if ($adaTabel($pdo, 'kelas')) {
+    try {
+        $kolK = $ambilKolom($pdo, 'kelas');
+        $kolNamaK = in_array('nama_kelas', $kolK, true) ? '`nama_kelas`' : "CONCAT('Kelas #', `id`)";
+        $stmtK = $pdo->query("SELECT `id`, {$kolNamaK} AS `nama_kelas` FROM `kelas` ORDER BY `id` ASC");
+        $daftarKelas = $stmtK ? ($stmtK->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+    } catch (Throwable) {
+        $daftarKelas = [];
     }
-} catch (Throwable) {
-    // Abaikan jika gagal membaca profil guru
 }
 
-// Ambil mata pelajaran (dan opsional kelas_id) yang diajar guru
-$mapelDiajar = [];
-$kelasTerikatByMapel = [];
-
-try {
-    $hasMapel = $adaTabel($pdo, 'mata_pelajaran');
-    $kolMapel = $hasMapel ? $ambilKolom($pdo, 'mata_pelajaran') : [];
-    $kolNamaMp = $hasMapel
-        ? (in_array('nama_mapel', $kolMapel, true)
-            ? 'nama_mapel'
-            : (in_array('nama_mata_pelajaran', $kolMapel, true) ? 'nama_mata_pelajaran' : (in_array('nama', $kolMapel, true) ? 'nama' : null)))
-        : null;
-    $kolKodeMp = $hasMapel
-        ? (in_array('kode_mapel', $kolMapel, true) ? 'kode_mapel' : (in_array('kode', $kolMapel, true) ? 'kode' : null))
-        : null;
-
-    $mapelMaster = [];
-    if ($hasMapel && $kolNamaMp !== null) {
-        $selMp = ['`id`', "`{$kolNamaMp}` AS `nama_mp`"];
-        $selMp[] = $kolKodeMp !== null ? "`{$kolKodeMp}` AS `kode_mp`" : "'' AS `kode_mp`";
-        $stmtAllMp = $pdo->query('SELECT ' . implode(', ', $selMp) . ' FROM `mata_pelajaran` ORDER BY `id` ASC');
-        if ($stmtAllMp) {
-            foreach ($stmtAllMp->fetchAll(PDO::FETCH_ASSOC) as $mRow) {
-                $mid = (int) ($mRow['id'] ?? 0);
-                if ($mid > 0) {
-                    $mapelMaster[$mid] = [
-                        'id'   => $mid,
-                        'nama' => (string) ($mRow['nama_mp'] ?? 'Mapel'),
-                        'kode' => (string) ($mRow['kode_mp'] ?? ''),
-                    ];
-                }
-            }
-        }
+$daftarMapel = [];
+if ($adaTabel($pdo, 'mata_pelajaran')) {
+    try {
+        $kolM = $ambilKolom($pdo, 'mata_pelajaran');
+        $kolNamaM = in_array('nama_mapel', $kolM, true)
+            ? '`nama_mapel`'
+            : (in_array('nama_mata_pelajaran', $kolM, true) ? '`nama_mata_pelajaran`' : "CONCAT('Mapel #', `id`)");
+        $kolKkmM = in_array('kkm', $kolM, true) ? '`kkm`' : '75';
+        $stmtM = $pdo->query("SELECT `id`, {$kolNamaM} AS `nama_mapel`, {$kolKkmM} AS `kkm` FROM `mata_pelajaran` ORDER BY `id` ASC");
+        $daftarMapel = $stmtM ? ($stmtM->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+    } catch (Throwable) {
+        $daftarMapel = [];
     }
-
-    if ($roleCek === 'admin') {
-        $mapelDiajar = array_values($mapelMaster);
-    } elseif ($guruIdLogin > 0) {
-        $foundIds = [];
-
-        foreach (['penugasan_guru', 'penugasan_mengajar', 'guru_mapel', 'pengampu_mapel', 'penugasan'] as $tblPen) {
-            if (!$adaTabel($pdo, $tblPen)) {
-                continue;
-            }
-            $kolPen = $ambilKolom($pdo, $tblPen);
-            $kolMp  = in_array('mata_pelajaran_id', $kolPen, true)
-                ? 'mata_pelajaran_id'
-                : (in_array('mapel_id', $kolPen, true) ? 'mapel_id' : null);
-            $kolKls = in_array('kelas_id', $kolPen, true) ? 'kelas_id' : null;
-
-            if ($kolMp !== null && in_array('guru_id', $kolPen, true)) {
-                $selP = ["`{$kolMp}` AS `mp_id`"];
-                if ($kolKls !== null) {
-                    $selP[] = "`{$kolKls}` AS `kls_id`";
-                }
-                $stmtP = $pdo->prepare('SELECT ' . implode(', ', $selP) . " FROM `{$tblPen}` WHERE `guru_id` = :gid");
-                $stmtP->execute([':gid' => $guruIdLogin]);
-                foreach ($stmtP->fetchAll(PDO::FETCH_ASSOC) as $pRow) {
-                    $mid = (int) ($pRow['mp_id'] ?? 0);
-                    if ($mid > 0 && isset($mapelMaster[$mid])) {
-                        $foundIds[$mid] = $mapelMaster[$mid];
-                        $kid = (int) ($pRow['kls_id'] ?? 0);
-                        if ($kid > 0) {
-                            $kelasTerikatByMapel[$mid][$kid] = $kid;
-                        }
-                    }
-                }
-            }
-        }
-
-        if ($hasMapel && in_array('guru_id', $kolMapel, true)) {
-            $stmtDm = $pdo->prepare('SELECT `id` FROM `mata_pelajaran` WHERE `guru_id` = :gid');
-            $stmtDm->execute([':gid' => $guruIdLogin]);
-            foreach ($stmtDm->fetchAll(PDO::FETCH_COLUMN) as $dmId) {
-                $mid = (int) $dmId;
-                if ($mid > 0 && isset($mapelMaster[$mid])) {
-                    $foundIds[$mid] = $mapelMaster[$mid];
-                }
-            }
-        }
-
-        $mapelDiajar = array_values($foundIds);
-    }
-} catch (Throwable $e) {
-    echo '<div class="alert alert-warning rounded-3 small">Info mapel: ' . $escape($e->getMessage()) . '</div>';
 }
 
-$mapelAktifId = isset($_GET['mapel_id']) ? (int) $_GET['mapel_id'] : 0;
-$idsMapelSah  = array_column($mapelDiajar, 'id');
-if ($mapelAktifId <= 0 || !in_array($mapelAktifId, $idsMapelSah, true)) {
-    $mapelAktifId = $idsMapelSah !== [] ? (int) $idsMapelSah[0] : 0;
-}
+$kelasDipilihId = isset($_GET['kelas_id']) ? (int) $_GET['kelas_id'] : (int) ($daftarKelas[0]['id'] ?? 0);
+$mapelDipilihId = isset($_GET['mapel_id']) ? (int) $_GET['mapel_id'] : (int) ($daftarMapel[0]['id'] ?? 0);
 
-$mapelAktif = null;
-foreach ($mapelDiajar as $md) {
-    if ((int) $md['id'] === $mapelAktifId) {
-        $mapelAktif = $md;
+// Bobot komponen penilaian (default 30% tugas, 30% UTS, 40% UAS)
+$bobotTugas = isset($_SESSION['bobot_penilaian']['tugas']) ? (float) $_SESSION['bobot_penilaian']['tugas'] : 30.0;
+$bobotUts   = isset($_SESSION['bobot_penilaian']['uts']) ? (float) $_SESSION['bobot_penilaian']['uts'] : 30.0;
+$bobotUas   = isset($_SESSION['bobot_penilaian']['uas']) ? (float) $_SESSION['bobot_penilaian']['uas'] : 40.0;
+
+$pesanAksi = null;
+$tabelNilaiAda = $adaTabel($pdo, 'nilai');
+$kolomNilai    = $tabelNilaiAda ? $ambilKolom($pdo, 'nilai') : [];
+
+$kolSwN = in_array('siswa_id', $kolomNilai, true) ? 'siswa_id' : (in_array('id_siswa', $kolomNilai, true) ? 'id_siswa' : null);
+$kolKlsN = in_array('kelas_id', $kolomNilai, true) ? 'kelas_id' : (in_array('id_kelas', $kolomNilai, true) ? 'id_kelas' : null);
+$kolMpN = in_array('mata_pelajaran_id', $kolomNilai, true)
+    ? 'mata_pelajaran_id'
+    : (in_array('mapel_id', $kolomNilai, true) ? 'mapel_id' : (in_array('id_mapel', $kolomNilai, true) ? 'id_mapel' : null));
+$kolAngN = in_array('nilai_akhir', $kolomNilai, true)
+    ? 'nilai_akhir'
+    : (in_array('nilai', $kolomNilai, true) ? 'nilai' : (in_array('skor', $kolomNilai, true) ? 'skor' : null));
+$kolKunciN = null;
+foreach (['terkunci', 'is_terkunci', 'dikunci', 'status_kunci', 'locked'] as $candK) {
+    if (in_array($candK, $kolomNilai, true)) {
+        $kolKunciN = $candK;
         break;
     }
 }
 
-$pesanAksi = null;
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $aksi = trim((string) ($_POST['aksi'] ?? ''));
 
-// Proses simpan / update nilai siswa
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') === 'simpan_nilai_mapel') {
-    $tokenValid = true;
-    if (function_exists('validasiTokenKeamanan')) {
-        $tokenPost  = isset($_POST['token_keamanan_form']) && is_string($_POST['token_keamanan_form'])
-            ? $_POST['token_keamanan_form']
-            : null;
-        $tokenValid = (bool) validasiTokenKeamanan($tokenPost);
-    }
+    if ($aksi === 'simpan_bobot') {
+        $bobotTugas = max(0.0, min(100.0, (float) ($_POST['bobot_tugas'] ?? 30)));
+        $bobotUts   = max(0.0, min(100.0, (float) ($_POST['bobot_uts'] ?? 30)));
+        $bobotUas   = max(0.0, min(100.0, (float) ($_POST['bobot_uas'] ?? 40)));
+        $_SESSION['bobot_penilaian'] = [
+            'tugas' => $bobotTugas,
+            'uts'   => $bobotUts,
+            'uas'   => $bobotUas,
+        ];
+        $pesanAksi = ['tipe' => 'success', 'teks' => 'Komponen dan bobot penilaian diperbarui.'];
+    } elseif ($aksi === 'simpan_nilai') {
+        $kelasDipilihId = (int) ($_POST['kelas_id'] ?? $kelasDipilihId);
+        $mapelDipilihId = (int) ($_POST['mapel_id'] ?? $mapelDipilihId);
+        $inputTugas     = $_POST['nilai_tugas'] ?? [];
+        $inputUts       = $_POST['nilai_uts'] ?? [];
+        $inputUas       = $_POST['nilai_uas'] ?? [];
 
-    $mapelPostId = (int) ($_POST['mapel_id'] ?? 0);
-    $siswaPostId = (int) ($_POST['siswa_id'] ?? 0);
-    $kelasPostId = (int) ($_POST['kelas_id'] ?? 0);
-    $tugasRaw    = trim((string) ($_POST['nilai_tugas'] ?? ''));
-    $utsRaw      = trim((string) ($_POST['nilai_uts'] ?? ''));
-    $uasRaw      = trim((string) ($_POST['nilai_uas'] ?? ''));
+        $totalBobot = $bobotTugas + $bobotUts + $bobotUas;
+        $wTugas = $totalBobot > 0 ? ($bobotTugas / $totalBobot) : 0.3;
+        $wUts   = $totalBobot > 0 ? ($bobotUts / $totalBobot) : 0.3;
+        $wUas   = $totalBobot > 0 ? ($bobotUas / $totalBobot) : 0.4;
 
-    $bolehAksesMapel = ($roleCek === 'admin') || ($mapelPostId > 0 && in_array($mapelPostId, $idsMapelSah, true));
+        if (!$tabelNilaiAda || $kolSwN === null || $kolAngN === null) {
+            $pesanAksi = ['tipe' => 'warning', 'teks' => 'Tabel nilai belum memiliki kolom siswa atau nilai yang sesuai.'];
+        } else {
+            try {
+                $pdo->beginTransaction();
+                $tersimpan = 0;
 
-    if (!$tokenValid) {
-        $pesanAksi = ['tipe' => 'danger', 'teks' => 'Token keamanan form tidak valid. Silakan muat ulang halaman.'];
-    } elseif (!$bolehAksesMapel) {
-        $pesanAksi = ['tipe' => 'danger', 'teks' => 'Anda tidak mengampu mata pelajaran ini.'];
-    } elseif ($siswaPostId <= 0) {
-        $pesanAksi = ['tipe' => 'warning', 'teks' => 'Data siswa tidak valid.'];
-    } elseif (!$adaTabel($pdo, 'nilai')) {
-        $pesanAksi = ['tipe' => 'warning', 'teks' => 'Tabel nilai belum tersedia di database.'];
-    } else {
-        $tugasVal = is_numeric($tugasRaw) ? (float) $tugasRaw : 0.0;
-        $utsVal   = is_numeric($utsRaw) ? (float) $utsRaw : 0.0;
-        $uasVal   = is_numeric($uasRaw) ? (float) $uasRaw : 0.0;
-        $akhirVal = round(($tugasVal + $utsVal + $uasVal) / 3, 2);
+                foreach ($inputTugas as $sidRaw => $valTugasRaw) {
+                    $sid = (int) $sidRaw;
+                    if ($sid <= 0) {
+                        continue;
+                    }
 
-        try {
-            $kolNilai = $ambilKolom($pdo, 'nilai');
-            $kolMpN   = in_array('mata_pelajaran_id', $kolNilai, true)
-                ? 'mata_pelajaran_id'
-                : (in_array('mapel_id', $kolNilai, true) ? 'mapel_id' : null);
+                    $tVal = is_numeric($valTugasRaw) ? (float) $valTugasRaw : null;
+                    $uVal = isset($inputUts[$sidRaw]) && is_numeric($inputUts[$sidRaw]) ? (float) $inputUts[$sidRaw] : null;
+                    $aVal = isset($inputUas[$sidRaw]) && is_numeric($inputUas[$sidRaw]) ? (float) $inputUas[$sidRaw] : null;
 
-            $kolTugas = in_array('nilai_tugas', $kolNilai, true) ? 'nilai_tugas' : (in_array('tugas', $kolNilai, true) ? 'tugas' : null);
-            $kolUts   = in_array('nilai_uts', $kolNilai, true) ? 'nilai_uts' : (in_array('uts', $kolNilai, true) ? 'uts' : null);
-            $kolUas   = in_array('nilai_uas', $kolNilai, true) ? 'nilai_uas' : (in_array('uas', $kolNilai, true) ? 'uas' : null);
+                    if ($tVal === null && $uVal === null && $aVal === null) {
+                        continue;
+                    }
 
-            $existingNilaiId = 0;
-            if (in_array('siswa_id', $kolNilai, true)) {
-                $sqlCek = 'SELECT `id` FROM `nilai` WHERE `siswa_id` = :sid';
-                $parCek = [':sid' => $siswaPostId];
-                if ($kolMpN !== null && $mapelPostId > 0) {
-                    $sqlCek .= " AND `{$kolMpN}` = :mid";
-                    $parCek[':mid'] = $mapelPostId;
+                    $nilaiAkhir = round(
+                        (($tVal ?? 0.0) * $wTugas) +
+                        (($uVal ?? 0.0) * $wUts) +
+                        (($aVal ?? 0.0) * $wUas),
+                        2
+                    );
+
+                    // Cek apakah nilai terkunci
+                    if ($kolKunciN !== null) {
+                        $sqlCekKunci = "SELECT MAX(`{$kolKunciN}`) FROM `nilai` WHERE `{$kolSwN}` = :sid";
+                        $paramsKunci = [':sid' => $sid];
+                        if ($kolMpN !== null && $mapelDipilihId > 0) {
+                            $sqlCekKunci .= " AND `{$kolMpN}` = :mid";
+                            $paramsKunci[':mid'] = $mapelDipilihId;
+                        }
+                        $stmtKunci = $pdo->prepare($sqlCekKunci);
+                        $stmtKunci->execute($paramsKunci);
+                        if ((int) ($stmtKunci->fetchColumn() ?: 0) === 1) {
+                            continue;
+                        }
+                    }
+
+                    // Cek baris yang sudah ada
+                    $sqlCari = "SELECT `id` FROM `nilai` WHERE `{$kolSwN}` = :sid";
+                    $paramsCari = [':sid' => $sid];
+                    if ($kolMpN !== null && $mapelDipilihId > 0) {
+                        $sqlCari .= " AND `{$kolMpN}` = :mid";
+                        $paramsCari[':mid'] = $mapelDipilihId;
+                    }
+                    $sqlCari .= " LIMIT 1";
+                    $stmtCari = $pdo->prepare($sqlCari);
+                    $stmtCari->execute($paramsCari);
+                    $existingId = (int) ($stmtCari->fetchColumn() ?: 0);
+
+                    if ($existingId > 0) {
+                        $setKol = ["`{$kolAngN}` = :nilai_akhir"];
+                        $paramsUpd = [':nilai_akhir' => $nilaiAkhir, ':id' => $existingId];
+
+                        if (in_array('nilai_tugas', $kolomNilai, true) && $tVal !== null) {
+                            $setKol[] = '`nilai_tugas` = :tugas';
+                            $paramsUpd[':tugas'] = $tVal;
+                        }
+                        if (in_array('nilai_uts', $kolomNilai, true) && $uVal !== null) {
+                            $setKol[] = '`nilai_uts` = :uts';
+                            $paramsUpd[':uts'] = $uVal;
+                        }
+                        if (in_array('nilai_uas', $kolomNilai, true) && $aVal !== null) {
+                            $setKol[] = '`nilai_uas` = :uas';
+                            $paramsUpd[':uas'] = $aVal;
+                        }
+                        if ($kolKlsN !== null && $kelasDipilihId > 0) {
+                            $setKol[] = "`{$kolKlsN}` = :kid";
+                            $paramsUpd[':kid'] = $kelasDipilihId;
+                        }
+
+                        $pdo->prepare("UPDATE `nilai` SET " . implode(', ', $setKol) . " WHERE `id` = :id")
+                            ->execute($paramsUpd);
+                    } else {
+                        $colsIns = [$kolSwN, $kolAngN];
+                        $valsIns = [':sid', ':nilai_akhir'];
+                        $paramsIns = [':sid' => $sid, ':nilai_akhir' => $nilaiAkhir];
+
+                        if ($kolKlsN !== null && $kelasDipilihId > 0) {
+                            $colsIns[] = $kolKlsN;
+                            $valsIns[] = ':kid';
+                            $paramsIns[':kid'] = $kelasDipilihId;
+                        }
+                        if ($kolMpN !== null && $mapelDipilihId > 0) {
+                            $colsIns[] = $kolMpN;
+                            $valsIns[] = ':mid';
+                            $paramsIns[':mid'] = $mapelDipilihId;
+                        }
+                        if (in_array('nilai_tugas', $kolomNilai, true) && $tVal !== null) {
+                            $colsIns[] = 'nilai_tugas';
+                            $valsIns[] = ':tugas';
+                            $paramsIns[':tugas'] = $tVal;
+                        }
+                        if (in_array('nilai_uts', $kolomNilai, true) && $uVal !== null) {
+                            $colsIns[] = 'nilai_uts';
+                            $valsIns[] = ':uts';
+                            $paramsIns[':uts'] = $uVal;
+                        }
+                        if (in_array('nilai_uas', $kolomNilai, true) && $aVal !== null) {
+                            $colsIns[] = 'nilai_uas';
+                            $valsIns[] = ':uas';
+                            $paramsIns[':uas'] = $aVal;
+                        }
+
+                        $sqlIns = sprintf(
+                            'INSERT INTO `nilai` (%s) VALUES (%s)',
+                            implode(', ', array_map(static fn(string $c): string => "`{$c}`", $colsIns)),
+                            implode(', ', $valsIns)
+                        );
+                        $pdo->prepare($sqlIns)->execute($paramsIns);
+                    }
+                    $tersimpan++;
                 }
-                $sqlCek .= ' ORDER BY `id` DESC LIMIT 1';
-                $stmtCek = $pdo->prepare($sqlCek);
-                $stmtCek->execute($parCek);
-                $existingNilaiId = (int) ($stmtCek->fetchColumn() ?: 0);
+
+                $pdo->commit();
+                $pesanAksi = ['tipe' => 'success', 'teks' => "{$tersimpan} data nilai siswa berhasil disimpan/diperbarui."];
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                $pesanAksi = ['tipe' => 'danger', 'teks' => 'Gagal menyimpan nilai: ' . $e->getMessage()];
             }
-
-            if ($existingNilaiId > 0) {
-                $setUpd = [];
-                $parUpd = [':id' => $existingNilaiId];
-                if ($kolTugas !== null) {
-                    $setUpd[]         = "`{$kolTugas}` = :tugas";
-                    $parUpd[':tugas'] = $tugasVal;
-                }
-                if ($kolUts !== null) {
-                    $setUpd[]       = "`{$kolUts}` = :uts";
-                    $parUpd[':uts'] = $utsVal;
-                }
-                if ($kolUas !== null) {
-                    $setUpd[]       = "`{$kolUas}` = :uas";
-                    $parUpd[':uas'] = $uasVal;
-                }
-                if (in_array('nilai_akhir', $kolNilai, true)) {
-                    $setUpd[]         = '`nilai_akhir` = :akhir';
-                    $parUpd[':akhir'] = $akhirVal;
-                }
-                if ($setUpd !== []) {
-                    $pdo->prepare('UPDATE `nilai` SET ' . implode(', ', $setUpd) . ' WHERE `id` = :id')
-                        ->execute($parUpd);
-                }
-            } else {
-                $colsIns = [];
-                $valsIns = [];
-
-                if (in_array('siswa_id', $kolNilai, true)) {
-                    $colsIns[]            = 'siswa_id';
-                    $valsIns[':siswa_id'] = $siswaPostId;
-                }
-                if ($kelasPostId > 0 && in_array('kelas_id', $kolNilai, true)) {
-                    $colsIns[]            = 'kelas_id';
-                    $valsIns[':kelas_id'] = $kelasPostId;
-                }
-                if ($kolMpN !== null && $mapelPostId > 0) {
-                    $colsIns[]             = $kolMpN;
-                    $valsIns[':' . $kolMpN] = $mapelPostId;
-                }
-                if ($kolTugas !== null) {
-                    $colsIns[]               = $kolTugas;
-                    $valsIns[':' . $kolTugas] = $tugasVal;
-                }
-                if ($kolUts !== null) {
-                    $colsIns[]             = $kolUts;
-                    $valsIns[':' . $kolUts] = $utsVal;
-                }
-                if ($kolUas !== null) {
-                    $colsIns[]             = $kolUas;
-                    $valsIns[':' . $kolUas] = $uasVal;
-                }
-                if (in_array('nilai_akhir', $kolNilai, true)) {
-                    $colsIns[]               = 'nilai_akhir';
-                    $valsIns[':nilai_akhir'] = $akhirVal;
-                }
-
-                if ($colsIns === []) {
-                    throw new RuntimeException('Struktur kolom pada tabel nilai tidak dikenali.');
-                }
-
-                $placeholders = array_map(static fn(string $c): string => ':' . $c, $colsIns);
-                $sqlIns       = sprintf(
-                    'INSERT INTO `nilai` (%s) VALUES (%s)',
-                    implode(', ', array_map(static fn(string $c): string => "`{$c}`", $colsIns)),
-                    implode(', ', $placeholders)
-                );
-                $pdo->prepare($sqlIns)->execute($valsIns);
-            }
-
-            $mapelAktifId = $mapelPostId;
-            $pesanAksi    = ['tipe' => 'success', 'teks' => 'Nilai siswa berhasil disimpan (Nilai Akhir: ' . $akhirVal . ').'];
-        } catch (Throwable $e) {
-            $pesanAksi = ['tipe' => 'danger', 'teks' => 'Gagal menyimpan nilai: ' . $e->getMessage()];
         }
     }
 }
 
-// Ambil daftar siswa untuk mata pelajaran aktif
-$daftarSiswaMapel = [];
-
-try {
-    if ($mapelAktif !== null && $adaTabel($pdo, 'siswa')) {
-        $kolSiswa = $ambilKolom($pdo, 'siswa');
-        $hasKelas = $adaTabel($pdo, 'kelas');
-        $kolKelas = $hasKelas ? $ambilKolom($pdo, 'kelas') : [];
-
-        $selectSiswa = ['s.*'];
-        $joinKelas   = '';
-        if ($hasKelas && in_array('kelas_id', $kolSiswa, true)) {
-            $kolNamaKls    = in_array('nama_kelas', $kolKelas, true)
-                ? 'k.`nama_kelas`'
-                : (in_array('nama', $kolKelas, true) ? 'k.`nama`' : "''");
-            $selectSiswa[] = "{$kolNamaKls} AS `nama_kelas_tampil`";
-            $joinKelas     = ' LEFT JOIN `kelas` k ON k.`id` = s.`kelas_id` ';
+$daftarSiswa = [];
+if ($adaTabel($pdo, 'siswa')) {
+    try {
+        $kolS = $ambilKolom($pdo, 'siswa');
+        $kolNamaS = in_array('nama_siswa', $kolS, true) ? '`nama_siswa`' : "CONCAT('Siswa #', `id`)";
+        $kolNisS  = in_array('nis', $kolS, true) ? '`nis`' : "'-'";
+        $sqlS = "SELECT `id`, {$kolNisS} AS `nis`, {$kolNamaS} AS `nama_siswa` FROM `siswa`";
+        $paramsS = [];
+        if ($kelasDipilihId > 0 && in_array('kelas_id', $kolS, true)) {
+            $sqlS .= " WHERE `kelas_id` = :kid";
+            $paramsS[':kid'] = $kelasDipilihId;
         }
-
-        $whereSiswa  = [];
-        $paramsSiswa = [];
-
-        $kelasTerikat = array_values($kelasTerikatByMapel[$mapelAktifId] ?? []);
-        if ($kelasTerikat !== [] && in_array('kelas_id', $kolSiswa, true)) {
-            $placeholdersK = [];
-            foreach ($kelasTerikat as $idxK => $kidVal) {
-                $ph = ':kid_' . $idxK;
-                $placeholdersK[] = $ph;
-                $paramsSiswa[$ph] = (int) $kidVal;
-            }
-            $whereSiswa[] = 's.`kelas_id` IN (' . implode(', ', $placeholdersK) . ')';
-        } elseif ($adaTabel($pdo, 'siswa_mapel')) {
-            $kolSm = $ambilKolom($pdo, 'siswa_mapel');
-            $kolMpSm = in_array('mata_pelajaran_id', $kolSm, true)
-                ? 'mata_pelajaran_id'
-                : (in_array('mapel_id', $kolSm, true) ? 'mapel_id' : null);
-            if ($kolMpSm !== null && in_array('siswa_id', $kolSm, true)) {
-                $joinKelas    .= " INNER JOIN `siswa_mapel` sm ON sm.`siswa_id` = s.`id` ";
-                $whereSiswa[]  = "sm.`{$kolMpSm}` = :mid_sm";
-                $paramsSiswa[':mid_sm'] = $mapelAktifId;
-            }
-        }
-
-        $sqlS = 'SELECT DISTINCT ' . implode(', ', $selectSiswa) . ' FROM `siswa` s ' . $joinKelas;
-        if ($whereSiswa !== []) {
-            $sqlS .= ' WHERE ' . implode(' AND ', $whereSiswa);
-        }
-        $sqlS .= ' ORDER BY s.`id` ASC';
-
+        $sqlS .= " ORDER BY `id` ASC";
         $stmtS = $pdo->prepare($sqlS);
-        $stmtS->execute($paramsSiswa);
-        $rowsSiswa = $stmtS->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        $stmtS->execute($paramsS);
+        $daftarSiswa = $stmtS->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    } catch (Throwable) {
+        $daftarSiswa = [];
+    }
+}
 
-        // Ambil nilai yang sudah ada jika tabel nilai tersedia
-        $nilaiBySiswa = [];
-        if ($adaTabel($pdo, 'nilai') && $rowsSiswa !== []) {
-            $kolNilai = $ambilKolom($pdo, 'nilai');
-            if (in_array('siswa_id', $kolNilai, true)) {
-                $kolMpN = in_array('mata_pelajaran_id', $kolNilai, true)
-                    ? 'mata_pelajaran_id'
-                    : (in_array('mapel_id', $kolNilai, true) ? 'mapel_id' : null);
-                $sqlN = 'SELECT * FROM `nilai`';
-                $parN = [];
-                if ($kolMpN !== null) {
-                    $sqlN .= " WHERE `{$kolMpN}` = :mid";
-                    $parN[':mid'] = $mapelAktifId;
-                }
-                $sqlN .= ' ORDER BY `id` ASC';
-                $stmtN = $pdo->prepare($sqlN);
-                $stmtN->execute($parN);
-                foreach ($stmtN->fetchAll(PDO::FETCH_ASSOC) as $nRow) {
-                    $sidN = (int) ($nRow['siswa_id'] ?? 0);
-                    if ($sidN > 0) {
-                        $nilaiBySiswa[$sidN] = $nRow;
-                    }
-                }
+$nilaiAdaPerSiswa = [];
+if ($tabelNilaiAda && $kolSwN !== null && $kolAngN !== null) {
+    try {
+        $sqlN = "SELECT * FROM `nilai`";
+        $paramsN = [];
+        $whereN = [];
+        if ($kolMpN !== null && $mapelDipilihId > 0) {
+            $whereN[] = "`{$kolMpN}` = :mid";
+            $paramsN[':mid'] = $mapelDipilihId;
+        }
+        if ($whereN !== []) {
+            $sqlN .= " WHERE " . implode(' AND ', $whereN);
+        }
+        $stmtN = $pdo->prepare($sqlN);
+        $stmtN->execute($paramsN);
+        foreach ($stmtN->fetchAll(PDO::FETCH_ASSOC) ?: [] as $rn) {
+            $sid = (int) ($rn[$kolSwN] ?? 0);
+            if ($sid > 0) {
+                $nilaiAdaPerSiswa[$sid] = $rn;
             }
         }
-
-        foreach ($rowsSiswa as $rs) {
-            $sid = (int) ($rs['id'] ?? 0);
-            $nr  = $nilaiBySiswa[$sid] ?? [];
-            $daftarSiswaMapel[] = [
-                'id'          => $sid,
-                'nis'         => (string) ($rs['nis'] ?? '-'),
-                'nama_siswa'  => (string) ($rs['nama_siswa'] ?? ($rs['nama'] ?? '-')),
-                'kelas_id'    => (int) ($rs['kelas_id'] ?? 0),
-                'nama_kelas'  => (string) ($rs['nama_kelas_tampil'] ?? ($rs['kelas'] ?? '-')),
-                'nilai_tugas' => (string) ($nr['nilai_tugas'] ?? ($nr['tugas'] ?? '')),
-                'nilai_uts'   => (string) ($nr['nilai_uts'] ?? ($nr['uts'] ?? '')),
-                'nilai_uas'   => (string) ($nr['nilai_uas'] ?? ($nr['uas'] ?? '')),
-                'nilai_akhir' => (string) ($nr['nilai_akhir'] ?? '-'),
-            ];
-        }
+    } catch (Throwable) {
+        $nilaiAdaPerSiswa = [];
     }
-} catch (Throwable $e) {
-    echo '<div class="alert alert-warning rounded-3 small">Info data siswa: ' . $escape($e->getMessage()) . '</div>';
 }
 ?>
 
 <div class="d-flex flex-column gap-4 ak-reveal">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <div>
+      <h1 class="h3 fw-bold text-tosca-dark mb-1">Komponen Penilaian &amp; Input Nilai</h1>
+      <p class="text-muted small mb-0">Atur bobot komponen penilaian serta masukkan atau perbarui nilai siswa sesuai kelas dan mata pelajaran.</p>
+    </div>
+    <a href="index.php?halaman=beranda" class="btn btn-outline-tosca btn-sm fw-semibold rounded-3 px-3 py-2">
+      &larr; Kembali ke Beranda
+    </a>
+  </div>
+
   <?php if ($pesanAksi !== null): ?>
-    <div class="alert alert-<?= $escape($pesanAksi['tipe']); ?> alert-dismissible fade show rounded-3 shadow-sm" role="alert">
-      <i class="bi bi-info-circle-fill me-2"></i>
+    <div class="alert alert-<?= $escape($pesanAksi['tipe']); ?> rounded-3 mb-0">
       <?= $escape($pesanAksi['teks']); ?>
-      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
     </div>
   <?php endif; ?>
 
+  <!-- Komponen Penilaian -->
   <section class="card akademika-card border-0 shadow-sm rounded-4 overflow-hidden">
-    <div class="card-header bg-tosca-gradient text-white py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
-      <div>
-        <h1 class="h5 fw-bold mb-0">
-          <i class="bi bi-pencil-square me-2"></i>Siswa Mata Pelajaran &amp; Input Nilai
-        </h1>
-        <small class="text-white-50">Guru: <?= $escape($namaGuruLogin); ?></small>
-      </div>
-
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        <?php if ($mapelDiajar !== []): ?>
-          <form method="GET" class="d-flex align-items-center gap-1 m-0">
-            <input type="hidden" name="halaman" value="input_nilai">
-            <select name="mapel_id" class="form-select form-select-sm" onchange="this.form.submit()">
-              <?php foreach ($mapelDiajar as $mdOpt): ?>
-                <?php $optMid = (int) $mdOpt['id']; ?>
-                <option value="<?= $optMid; ?>" <?= $optMid === $mapelAktifId ? 'selected' : ''; ?>>
-                  <?= $escape((string) $mdOpt['nama']); ?>
-                </option>
-              <?php endforeach; ?>
-            </select>
-          </form>
-        <?php endif; ?>
-
-        <span class="badge rounded-pill bg-light text-tosca-dark px-3 py-2 fw-semibold">
-          <?= count($daftarSiswaMapel); ?> Siswa
-        </span>
-
-        <a href="index.php?halaman=beranda" class="btn btn-light btn-sm fw-semibold text-tosca-dark rounded-3">
-          &larr; Kembali ke Beranda
-        </a>
-      </div>
+    <div class="card-header bg-tosca-gradient text-white py-3 px-4">
+      <h2 class="h6 fw-bold mb-0"><i class="bi bi-sliders me-2"></i>Komponen &amp; Bobot Penilaian</h2>
     </div>
-
     <div class="card-body p-4">
-      <?php if ($mapelAktif === null): ?>
-        <div class="alert alert-info mb-0 rounded-3">
-          Belum ada mata pelajaran yang terhubung dengan akun guru <strong><?= $escape($namaGuruLogin); ?></strong>.
+      <form method="POST" class="row g-3 align-items-end">
+        <input type="hidden" name="aksi" value="simpan_bobot">
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold text-tosca-dark">Bobot Tugas (%)</label>
+          <input type="number" step="0.5" min="0" max="100" name="bobot_tugas" class="form-control" value="<?= $escape((string) $bobotTugas); ?>" required>
         </div>
-      <?php elseif ($daftarSiswaMapel === []): ?>
-        <div class="alert alert-info mb-0 rounded-3">
-          Belum ada data siswa yang tampil untuk mata pelajaran <strong><?= $escape((string) $mapelAktif['nama']); ?></strong>.
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold text-tosca-dark">Bobot UTS (%)</label>
+          <input type="number" step="0.5" min="0" max="100" name="bobot_uts" class="form-control" value="<?= $escape((string) $bobotUts); ?>" required>
         </div>
-      <?php else: ?>
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0">
-            <thead class="table-light">
-              <tr>
-                <th style="width: 60px;">No</th>
-                <th>NIS</th>
-                <th>Nama Siswa</th>
-                <th>Kelas</th>
-                <th>Tugas</th>
-                <th>UTS</th>
-                <th>UAS</th>
-                <th>Nilai Akhir</th>
-                <th class="text-end">Aksi</th>
-              </tr>
-            </thead>
-            <tbody>
-              <?php foreach ($daftarSiswaMapel as $idx => $sw): ?>
-                <tr>
-                  <td><?= $idx + 1; ?></td>
-                  <td class="fw-semibold"><?= $escape($sw['nis']); ?></td>
-                  <td class="fw-semibold text-tosca-dark"><?= $escape($sw['nama_siswa']); ?></td>
-                  <td><?= $escape($sw['nama_kelas'] !== '' ? $sw['nama_kelas'] : '-'); ?></td>
-                  <td><?= $escape($sw['nilai_tugas'] !== '' ? $sw['nilai_tugas'] : '-'); ?></td>
-                  <td><?= $escape($sw['nilai_uts'] !== '' ? $sw['nilai_uts'] : '-'); ?></td>
-                  <td><?= $escape($sw['nilai_uas'] !== '' ? $sw['nilai_uas'] : '-'); ?></td>
-                  <td class="fw-bold text-tosca-dark"><?= $escape($sw['nilai_akhir'] !== '' ? $sw['nilai_akhir'] : '-'); ?></td>
-                  <td class="text-end">
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-tosca fw-semibold rounded-3 btn-input-nilai-mapel"
-                      data-bs-toggle="modal"
-                      data-bs-target="#modalInputNilaiMapel"
-                      data-siswa-id="<?= (int) $sw['id']; ?>"
-                      data-kelas-id="<?= (int) $sw['kelas_id']; ?>"
-                      data-siswa-nama="<?= $escape($sw['nama_siswa']); ?>"
-                      data-siswa-nis="<?= $escape($sw['nis']); ?>"
-                      data-tugas="<?= $escape($sw['nilai_tugas']); ?>"
-                      data-uts="<?= $escape($sw['nilai_uts']); ?>"
-                      data-uas="<?= $escape($sw['nilai_uas']); ?>"
-                    >
-                      <i class="bi bi-pencil-square me-1"></i> Input Nilai
-                    </button>
-                  </td>
-                </tr>
-              <?php endforeach; ?>
-            </tbody>
-          </table>
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold text-tosca-dark">Bobot UAS (%)</label>
+          <input type="number" step="0.5" min="0" max="100" name="bobot_uas" class="form-control" value="<?= $escape((string) $bobotUas); ?>" required>
         </div>
-      <?php endif; ?>
-    </div>
-  </section>
-</div>
-
-<!-- Modal Input Nilai Siswa -->
-<div class="modal fade" id="modalInputNilaiMapel" tabindex="-1" aria-labelledby="modalInputNilaiMapelLabel" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content border-0 rounded-4">
-      <form method="POST">
-        <?= $tokenCsrf; ?>
-        <input type="hidden" name="aksi" value="simpan_nilai_mapel">
-        <input type="hidden" name="mapel_id" value="<?= (int) $mapelAktifId; ?>">
-        <input type="hidden" name="siswa_id" id="modalSiswaId" value="">
-        <input type="hidden" name="kelas_id" id="modalKelasId" value="">
-
-        <div class="modal-header bg-tosca-gradient text-white rounded-top-4">
-          <h5 class="modal-title fw-bold" id="modalInputNilaiMapelLabel">
-            <i class="bi bi-pencil-square me-2"></i>Input Nilai &mdash; <?= $escape((string) ($mapelAktif['nama'] ?? 'Mata Pelajaran')); ?>
-          </h5>
-          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
-        </div>
-
-        <div class="modal-body p-4 d-flex flex-column gap-3">
-          <div class="p-3 border rounded-3 bg-light">
-            <div class="small text-muted">Siswa Terpilih</div>
-            <div class="fw-bold text-tosca-dark" id="modalInfoSiswa">-</div>
-          </div>
-
-          <div class="row g-3">
-            <div class="col-sm-4">
-              <label for="modalNilaiTugas" class="form-label small fw-semibold text-tosca-dark">Nilai Tugas</label>
-              <input type="number" step="0.01" min="0" max="100" name="nilai_tugas" id="modalNilaiTugas" class="form-control" value="0" required>
-            </div>
-            <div class="col-sm-4">
-              <label for="modalNilaiUts" class="form-label small fw-semibold text-tosca-dark">Nilai UTS</label>
-              <input type="number" step="0.01" min="0" max="100" name="nilai_uts" id="modalNilaiUts" class="form-control" value="0" required>
-            </div>
-            <div class="col-sm-4">
-              <label for="modalNilaiUas" class="form-label small fw-semibold text-tosca-dark">Nilai UAS</label>
-              <input type="number" step="0.01" min="0" max="100" name="nilai_uas" id="modalNilaiUas" class="form-control" value="0" required>
-            </div>
-          </div>
-        </div>
-
-        <div class="modal-footer border-top-0 px-4 pb-4">
-          <button type="button" class="btn btn-light rounded-3" data-bs-dismiss="modal">Batal</button>
-          <button type="submit" class="btn btn-tosca fw-semibold px-4 rounded-3">
-            <i class="bi bi-check-circle me-1"></i> Simpan Nilai
+        <div class="col-md-3">
+          <button type="submit" class="btn btn-tosca fw-semibold w-100 rounded-3">
+            Simpan Bobot
           </button>
         </div>
       </form>
     </div>
-  </div>
+  </section>
+
+  <!-- Filter & Form Input Nilai Siswa -->
+  <section class="card akademika-card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="card-header bg-tosca-gradient text-white py-3 px-4">
+      <h2 class="h6 fw-bold mb-0"><i class="bi bi-pencil-square me-2"></i>Input / Perbarui Nilai Siswa</h2>
+    </div>
+    <div class="card-body p-4 d-flex flex-column gap-4">
+      <form method="GET" class="row g-3">
+        <input type="hidden" name="halaman" value="input_nilai">
+        <div class="col-md-5">
+          <label class="form-label small fw-semibold text-tosca-dark">Kelas</label>
+          <select name="kelas_id" class="form-select" onchange="this.form.submit()">
+            <?php foreach ($daftarKelas as $k): ?>
+              <?php $kid = (int) ($k['id'] ?? 0); ?>
+              <option value="<?= $kid; ?>" <?= $kid === $kelasDipilihId ? 'selected' : ''; ?>>
+                <?= $escape((string) ($k['nama_kelas'] ?? '')); ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div class="col-md-5">
+          <label class="form-label small fw-semibold text-tosca-dark">Mata Pelajaran</label>
+          <select name="mapel_id" class="form-select" onchange="this.form.submit()">
+            <?php foreach ($daftarMapel as $m): ?>
+              <?php $mid = (int) ($m['id'] ?? 0); ?>
+              <option value="<?= $mid; ?>" <?= $mid === $mapelDipilihId ? 'selected' : ''; ?>>
+                <?= $escape((string) ($m['nama_mapel'] ?? '')); ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div class="col-md-2 d-flex align-items-end">
+          <button type="submit" class="btn btn-outline-tosca fw-semibold w-100 rounded-3">Tampilkan</button>
+        </div>
+      </form>
+
+      <?php if ($daftarSiswa === []): ?>
+        <div class="alert alert-info mb-0 rounded-3">Belum ada data siswa pada kelas yang dipilih.</div>
+      <?php else: ?>
+        <form method="POST">
+          <input type="hidden" name="aksi" value="simpan_nilai">
+          <input type="hidden" name="kelas_id" value="<?= $kelasDipilihId; ?>">
+          <input type="hidden" name="mapel_id" value="<?= $mapelDipilihId; ?>">
+
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-3">
+              <thead class="table-light">
+                <tr>
+                  <th style="width: 55px;">No</th>
+                  <th>NIS</th>
+                  <th>Nama Siswa</th>
+                  <th style="width: 120px;">Tugas</th>
+                  <th style="width: 120px;">UTS</th>
+                  <th style="width: 120px;">UAS</th>
+                  <th style="width: 130px;" class="text-center">Nilai Akhir</th>
+                  <th style="width: 120px;" class="text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <?php foreach ($daftarSiswa as $i => $s): ?>
+                  <?php
+                  $sid = (int) ($s['id'] ?? 0);
+                  $rowN = $nilaiAdaPerSiswa[$sid] ?? null;
+                  $valTugas = isset($rowN['nilai_tugas']) && $rowN['nilai_tugas'] !== null ? (string) $rowN['nilai_tugas'] : '';
+                  $valUts   = isset($rowN['nilai_uts']) && $rowN['nilai_uts'] !== null ? (string) $rowN['nilai_uts'] : '';
+                  $valUas   = isset($rowN['nilai_uas']) && $rowN['nilai_uas'] !== null ? (string) $rowN['nilai_uas'] : '';
+                  $valAkhir = ($rowN !== null && $kolAngN !== null && isset($rowN[$kolAngN]) && $rowN[$kolAngN] !== '')
+                      ? number_format((float) $rowN[$kolAngN], 1)
+                      : '-';
+                  $terkunciBaris = ($kolKunciN !== null && $rowN !== null && (int) ($rowN[$kolKunciN] ?? 0) === 1);
+                  ?>
+                  <tr>
+                    <td><?= $i + 1; ?></td>
+                    <td><?= $escape((string) ($s['nis'] ?? '-')); ?></td>
+                    <td class="fw-semibold text-tosca-dark"><?= $escape((string) ($s['nama_siswa'] ?? '-')); ?></td>
+                    <td>
+                      <input type="number" step="0.1" min="0" max="100" name="nilai_tugas[<?= $sid; ?>]" class="form-control form-control-sm" value="<?= $escape($valTugas); ?>" <?= $terkunciBaris ? 'readonly' : ''; ?>>
+                    </td>
+                    <td>
+                      <input type="number" step="0.1" min="0" max="100" name="nilai_uts[<?= $sid; ?>]" class="form-control form-control-sm" value="<?= $escape($valUts); ?>" <?= $terkunciBaris ? 'readonly' : ''; ?>>
+                    </td>
+                    <td>
+                      <input type="number" step="0.1" min="0" max="100" name="nilai_uas[<?= $sid; ?>]" class="form-control form-control-sm" value="<?= $escape($valUas); ?>" <?= $terkunciBaris ? 'readonly' : ''; ?>>
+                    </td>
+                    <td class="text-center fw-bold"><?= $escape($valAkhir); ?></td>
+                    <td class="text-center">
+                      <?php if ($terkunciBaris): ?>
+                        <span class="badge bg-danger">Terkunci</span>
+                      <?php elseif ($rowN !== null): ?>
+                        <span class="badge bg-success">Tersimpan</span>
+                      <?php else: ?>
+                        <span class="badge bg-secondary">Kosong</span>
+                      <?php endif; ?>
+                    </td>
+                  </tr>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+          </div>
+
+          <button type="submit" class="btn btn-tosca fw-semibold px-4 rounded-3">
+            <i class="bi bi-check-circle me-1"></i> Simpan Nilai Siswa
+          </button>
+        </form>
+      <?php endif; ?>
+    </div>
+  </section>
 </div>
-
-<script>
-  document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('.btn-input-nilai-mapel').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        const sid   = btn.getAttribute('data-siswa-id') || '';
-        const kid   = btn.getAttribute('data-kelas-id') || '';
-        const nama  = btn.getAttribute('data-siswa-nama') || '';
-        const nis   = btn.getAttribute('data-siswa-nis') || '';
-        const tugas = btn.getAttribute('data-tugas') || '0';
-        const uts   = btn.getAttribute('data-uts') || '0';
-        const uas   = btn.getAttribute('data-uas') || '0';
-
-        document.getElementById('modalSiswaId').value = sid;
-        document.getElementById('modalKelasId').value = kid;
-        document.getElementById('modalInfoSiswa').textContent = nama + (nis ? ' (NIS: ' + nis + ')' : '');
-        document.getElementById('modalNilaiTugas').value = tugas !== '' ? tugas : '0';
-        document.getElementById('modalNilaiUts').value = uts !== '' ? uts : '0';
-        document.getElementById('modalNilaiUas').value = uas !== '' ? uas : '0';
-      });
-    });
-  });
-</script>
