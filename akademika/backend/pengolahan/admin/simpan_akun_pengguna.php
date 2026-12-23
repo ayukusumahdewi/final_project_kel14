@@ -173,7 +173,8 @@ try {
              SET `nama_lengkap` = :nama_lengkap,
                  `password` = :password_val,
                  `role` = :role_val,
-                 `status_akun` = 'aktif'
+                 `status_akun` = 'aktif',
+                 `status_aktif` = 1
              WHERE `id` = :id"
         )->execute([
             ':nama_lengkap' => $namaLengkap,
@@ -184,8 +185,8 @@ try {
         $userId = $existingUserId;
     } else {
         $pdo->prepare(
-            "INSERT INTO `users` (`username`, `nama_lengkap`, `password`, `role`, `status_akun`)
-             VALUES (:username, :nama_lengkap, :password_val, :role_val, 'aktif')"
+            "INSERT INTO `users` (`username`, `nama_lengkap`, `password`, `role`, `status_akun`, `status_aktif`)
+             VALUES (:username, :nama_lengkap, :password_val, :role_val, 'aktif', 1)"
         )->execute([
             ':username'     => $username,
             ':nama_lengkap' => $namaLengkap,

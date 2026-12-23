@@ -154,7 +154,6 @@ try {
         exit;
     }
 
-    // Aksi 'ajukan' atau cek status username
     if ($reqTerakhir && (string) $reqTerakhir['status_verifikasi'] === 'menunggu') {
         $_SESSION['lupa_pw_state']['status']  = 'menunggu';
         $_SESSION['lupa_pw_state']['catatan'] = (string) ($reqTerakhir['catatan_admin'] ?? '');
@@ -172,7 +171,6 @@ try {
         exit;
     }
 
-    // Buat pengajuan baru
     $pdo->prepare(
         "INSERT INTO `permintaan_reset_password` (`user_id`, `username`, `status_verifikasi`)
          VALUES (:uid, :uname, 'menunggu')"
