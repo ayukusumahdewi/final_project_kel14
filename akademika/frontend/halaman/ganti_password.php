@@ -2,12 +2,36 @@
 
 declare(strict_types=1);
 
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
 $escape = static function (string $teks): string {
     return function_exists('escapeHtml') ? escapeHtml($teks) : htmlspecialchars($teks, ENT_QUOTES, 'UTF-8');
 };
 
 $usernameTampil = (string) ($_SESSION['username'] ?? ($namaLengkap ?? 'Pengguna'));
+
+if (function_exists('buatTokenKeamanan')) {
+    $tokenKeamananForm = (string) buatTokenKeamanan();
+} else {
+    if (empty($_SESSION['token_keamanan_form']) || !is_string($_SESSION['token_keamanan_form'])) {
+        $_SESSION['token_keamanan_form'] = bin2hex(random_bytes(32));
+    }
+    $tokenKeamananForm = $_SESSION['token_keamanan_form'];
+}
+
+$flashHalaman = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
+if ($flashHalaman === null && !empty($_SESSION['flash']) && is_array($_SESSION['flash'])) {
+    $flashHalaman = $_SESSION['flash'];
+    unset($_SESSION['flash']);
+}
 ?>
+<?php if ($flashHalaman !== null): ?>
+  <div class="alert alert-<?= $escape((string) ($flashHalaman['tipe'] ?? 'info')); ?> rounded-3 mb-3" role="alert">
+    <?= $escape((string) ($flashHalaman['pesan'] ?? '')); ?>
+  </div>
+<?php endif; ?>
 
 <div class="d-flex flex-column gap-4 ak-reveal">
   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -31,9 +55,7 @@ $usernameTampil = (string) ($_SESSION['username'] ?? ($namaLengkap ?? 'Pengguna'
           </div>
 
           <form action="backend/pengolahan/autentikasi/proses_ganti_password.php" method="POST" class="d-flex flex-column gap-3">
-            <?php if (function_exists('inputTokenKeamanan')): ?>
-              <?= inputTokenKeamanan(); ?>
-            <?php endif; ?>
+            <input type="hidden" name="token_keamanan_form" value="<?= $escape($tokenKeamananForm); ?>">
 
             <div>
               <label for="password_lama" class="form-label small fw-semibold text-tosca-dark">Password Saat Ini / Password Awal</label>
