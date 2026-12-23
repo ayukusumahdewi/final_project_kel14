@@ -44,6 +44,12 @@ $ambilKolom = static function (?PDO $dbConn, string $tabel): array {
     return $kolom;
 };
 
+$flashSiswa = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
+if ($flashSiswa === null && !empty($_SESSION['flash']) && is_array($_SESSION['flash'])) {
+    $flashSiswa = $_SESSION['flash'];
+    unset($_SESSION['flash']);
+}
+
 $pdoKoneksi  = (isset($pdo) && $pdo instanceof PDO) ? $pdo : null;
 $daftarKelas = [];
 $pesanError  = null;
@@ -74,8 +80,27 @@ if ($pdoKoneksi instanceof PDO) {
     }
 }
 
-$tokenCsrf = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+if (function_exists('buatTokenKeamanan')) {
+    $nilaiTokenSiswa = (string) buatTokenKeamanan();
+} else {
+    if (empty($_SESSION['token_keamanan_form']) || !is_string($_SESSION['token_keamanan_form'])) {
+        $_SESSION['token_keamanan_form'] = bin2hex(random_bytes(32));
+    }
+    $nilaiTokenSiswa = $_SESSION['token_keamanan_form'];
+}
+
+$tokenCsrf = '<input type="hidden" name="token_keamanan_form" value="' . $escape($nilaiTokenSiswa) . '">';
 ?>
+
+<?php if ($flashSiswa !== null): ?>
+  <div class="alert alert-<?= $escape((string) ($flashSiswa['tipe'] ?? 'info')); ?> rounded-3 mb-3" role="alert">
+    <?= $escape((string) ($flashSiswa['pesan'] ?? '')); ?>
+  </div>
+<?php endif; ?>
 
 <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2 ak-reveal">
   <div>
