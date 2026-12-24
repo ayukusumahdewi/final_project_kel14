@@ -64,7 +64,7 @@ if (isset($pdo) && $pdo instanceof PDO) {
           <?= count($daftarAkunWaliMurid); ?> Akun
         </span>
         <a href="index.php?halaman=akun_pengguna" class="btn btn-light btn-sm fw-semibold rounded-3">
-          &larr; Kembali ke Kotak
+          &larr; Kembali ke buat akun
         </a>
       </div>
     </div>

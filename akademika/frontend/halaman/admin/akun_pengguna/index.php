@@ -8,6 +8,24 @@ $escape = static function (?string $teks): string {
         : htmlspecialchars((string) $teks, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 };
 
+$renderTokenInput = static function () use ($escape): string {
+    if (function_exists('inputTokenKeamanan')) {
+        $html = (string) inputTokenKeamanan();
+        if (str_contains($html, 'name="token_keamanan_form"')) {
+            return $html;
+        }
+    }
+
+    $tokenNilai = '';
+    if (function_exists('buatTokenKeamanan')) {
+        $tokenNilai = (string) buatTokenKeamanan();
+    } elseif (!empty($_SESSION['token_keamanan_form']) && is_string($_SESSION['token_keamanan_form'])) {
+        $tokenNilai = $_SESSION['token_keamanan_form'];
+    }
+
+    return '<input type="hidden" name="token_keamanan_form" value="' . $escape($tokenNilai) . '">';
+};
+
 $daftarAkunGuru         = isset($daftarAkunGuru) && is_array($daftarAkunGuru) ? $daftarAkunGuru : [];
 $daftarAkunWaliMurid    = isset($daftarAkunWaliMurid) && is_array($daftarAkunWaliMurid) ? $daftarAkunWaliMurid : [];
 $daftarAkunKepalaSekolah = isset($daftarAkunKepalaSekolah) && is_array($daftarAkunKepalaSekolah) ? $daftarAkunKepalaSekolah : [];
@@ -253,7 +271,7 @@ $renderBadgeStatus = static function (string $status) use ($escape): string {
     return '<span class="badge rounded-pill text-bg-secondary">' . $escape($status !== '' ? $status : '-') . '</span>';
 };
 
-$renderBarisAkun = static function (array $rows, string $tipeRole, string $labelIdentitas, string $labelKosong) use ($escape, $renderBadgeStatus): void {
+$renderBarisAkun = static function (array $rows, string $tipeRole, string $labelIdentitas, string $labelKosong) use ($escape, $renderBadgeStatus, $renderTokenInput): void {
     if ($rows === []) {
         echo '<tr><td colspan="5" class="text-center text-muted py-4">' . $escape($labelKosong) . '</td></tr>';
         return;
@@ -301,9 +319,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
                 class="d-inline"
                 onsubmit="return confirm('Yakin ingin menghapus akun <?= $escape($username); ?> (<?= $escape($namaLengkp); ?>)?');"
               >
-                <?php if (function_exists('inputTokenKeamanan')): ?>
-                  <?= inputTokenKeamanan(); ?>
-                <?php endif; ?>
+                <?= $renderTokenInput(); ?>
                 <input type="hidden" name="id" value="<?= $idAkun; ?>">
                 <input type="hidden" name="role" value="<?= $escape($tipeRole); ?>">
                 <input type="hidden" name="kembali_ke" value="<?= $escape($tipeRole); ?>">
@@ -336,6 +352,30 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
     transform: translateY(-2px);
     background: linear-gradient(180deg, #ffffff 0%, #effaf9 100%);
   }
+  .badge-akun-total {
+    background-color: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    font-weight: 600;
+    padding: 0.45rem 0.85rem;
+    backdrop-filter: blur(4px);
+  }
+  .btn-kembali-estetik {
+    background-color: rgba(255, 255, 255, 0.94);
+    color: var(--ak-teks-gelap, #0b3d3d);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    border-radius: 999px;
+    padding: 0.38rem 0.95rem;
+    font-weight: 600;
+    transition: all 0.18s ease;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  }
+  .btn-kembali-estetik:hover {
+    background-color: #ffffff;
+    color: var(--ak-teal, #008080);
+    transform: translateX(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  }
 </style>
 
 <div class="d-flex flex-column gap-4 ak-reveal">
@@ -361,9 +401,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
     </div>
     <div class="card-body p-4">
       <form action="backend/pengolahan/admin/simpan_akun_pengguna.php" method="POST" class="row g-3">
-        <?php if (function_exists('inputTokenKeamanan')): ?>
-          <?= inputTokenKeamanan(); ?>
-        <?php endif; ?>
+        <?= $renderTokenInput(); ?>
         <input type="hidden" name="halaman_asal" value="akun_pengguna">
 
         <div class="col-md-4">
@@ -460,9 +498,11 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
         <small class="text-white-50">Daftar akun login guru (ID Guru / Username)</small>
       </div>
       <div class="d-flex align-items-center gap-2">
-        <span class="badge rounded-pill bg-light text-tosca-dark"><?= count($daftarAkunGuru); ?> Akun</span>
-        <button type="button" class="btn btn-light btn-sm fw-semibold text-tosca-dark rounded-3 btn-kembali-kotak">
-          <i class="bi bi-arrow-left me-1"></i> Kembali ke Kotak
+        <span class="badge rounded-pill badge-akun-total">
+          <i class="bi bi-people-fill me-1"></i><?= count($daftarAkunGuru); ?> Akun
+        </span>
+        <button type="button" class="btn btn-sm btn-kembali-estetik btn-kembali-kotak">
+          <i class="bi bi-arrow-left me-1"></i> Kembali ke Menu Akun
         </button>
       </div>
     </div>
@@ -496,9 +536,11 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
         <small class="text-white-50">Daftar akun login wali murid (NIS / Username)</small>
       </div>
       <div class="d-flex align-items-center gap-2">
-        <span class="badge rounded-pill bg-light text-tosca-dark"><?= count($daftarAkunWaliMurid); ?> Akun</span>
-        <button type="button" class="btn btn-light btn-sm fw-semibold text-tosca-dark rounded-3 btn-kembali-kotak">
-          <i class="bi bi-arrow-left me-1"></i> Kembali ke Kotak
+        <span class="badge rounded-pill badge-akun-total">
+          <i class="bi bi-people-fill me-1"></i><?= count($daftarAkunWaliMurid); ?> Akun
+        </span>
+        <button type="button" class="btn btn-sm btn-kembali-estetik btn-kembali-kotak">
+          <i class="bi bi-arrow-left me-1"></i> Kembali ke Menu Akun
         </button>
       </div>
     </div>
@@ -532,9 +574,11 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
         <small class="text-white-50">Daftar akun login kepala sekolah (ID Guru / Username)</small>
       </div>
       <div class="d-flex align-items-center gap-2">
-        <span class="badge rounded-pill bg-light text-tosca-dark"><?= count($daftarAkunKepalaSekolah); ?> Akun</span>
-        <button type="button" class="btn btn-light btn-sm fw-semibold text-tosca-dark rounded-3 btn-kembali-kotak">
-          <i class="bi bi-arrow-left me-1"></i> Kembali ke Kotak
+        <span class="badge rounded-pill badge-akun-total">
+          <i class="bi bi-people-fill me-1"></i><?= count($daftarAkunKepalaSekolah); ?> Akun
+        </span>
+        <button type="button" class="btn btn-sm btn-kembali-estetik btn-kembali-kotak">
+          <i class="bi bi-arrow-left me-1"></i> Kembali ke Menu Akun
         </button>
       </div>
     </div>
@@ -564,9 +608,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content border-0 rounded-4">
       <form action="backend/pengolahan/admin/edit_akun_pengguna.php" method="POST">
-        <?php if (function_exists('inputTokenKeamanan')): ?>
-          <?= inputTokenKeamanan(); ?>
-        <?php endif; ?>
+        <?= $renderTokenInput(); ?>
         <input type="hidden" name="id" id="editAkunId" value="">
         <input type="hidden" name="role" id="editAkunRole" value="">
         <input type="hidden" name="kembali_ke" id="editAkunKembaliKe" value="">
@@ -581,7 +623,8 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
         <div class="modal-body p-4 d-flex flex-column gap-3">
           <div>
             <label for="editUsername" class="form-label small fw-semibold text-tosca-dark" id="labelEditUsername">ID Guru / NIS (Username)</label>
-            <input type="text" class="form-control" name="username" id="editUsername" required>
+            <input type="text" class="form-control bg-light" id="editUsername" readonly tabindex="-1">
+            <div class="form-text" style="font-size: 0.72rem;">ID Guru / NIS tidak dapat diubah.</div>
           </div>
 
           <div>

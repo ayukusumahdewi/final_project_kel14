@@ -2,107 +2,205 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/../bantuan/token_keamanan.php';
-require_once __DIR__ . '/../bantuan/validasi.php';
-require_once __DIR__ . '/../bantuan/functions.php';
-require_once __DIR__ . '/../konfigurasi/Database.php';
-require_once __DIR__ . '/../kelas/LogAktivitas.php';
+$pathToken = __DIR__ . '/../../bantuan/token_keamanan.php';
+if (!is_file($pathToken)) {
+    $pathToken = __DIR__ . '/../bantuan/token_keamanan.php';
+}
+if (is_file($pathToken)) {
+    require_once $pathToken;
+}
 
-mulaiSessionAman();
+if (function_exists('mulaiSessionAman')) {
+    mulaiSessionAman();
+} elseif (session_status() !== PHP_SESSION_ACTIVE) {
+    session_start();
+}
 
-$kembaliKe = isset($_POST['kembali_ke']) && in_array($_POST['kembali_ke'], ['guru', 'wali_murid'], true)
+foreach ([
+    __DIR__ . '/../../bantuan/validasi.php',
+    __DIR__ . '/../bantuan/validasi.php',
+    __DIR__ . '/../../bantuan/functions.php',
+    __DIR__ . '/../bantuan/functions.php',
+    __DIR__ . '/../konfigurasi/Database.php',
+    __DIR__ . '/../../konfigurasi/Database.php',
+    __DIR__ . '/../../pengolahan/konfigurasi/Database.php',
+    __DIR__ . '/../../kelas/LogAktivitas.php',
+    __DIR__ . '/../kelas/LogAktivitas.php',
+] as $filePendukung) {
+    if (is_file($filePendukung)) {
+        require_once $filePendukung;
+    }
+}
+
+$setPesan = static function (string $tipe, string $teks): void {
+    if (function_exists('setFlashPesan')) {
+        setFlashPesan($tipe, $teks);
+    }
+    $_SESSION['flash_pesan'] = ['tipe' => $tipe, 'pesan' => $teks];
+    $_SESSION['flash']       = ['tipe' => $tipe, 'pesan' => $teks];
+};
+
+$redirectAman = static function (string $url): never {
+    if (function_exists('redirectKe')) {
+        redirectKe($url);
+    }
+    header('Location: ' . $url);
+    exit;
+};
+
+$kembaliKe = isset($_POST['kembali_ke']) && in_array($_POST['kembali_ke'], ['guru', 'wali_murid', 'kepala_sekolah'], true)
     ? (string) $_POST['kembali_ke']
     : 'guru';
 
 $urlKembali = '../../../index.php?halaman=akun_pengguna&lihat=' . urlencode($kembaliKe);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    redirectKe($urlKembali);
+    $redirectAman($urlKembali);
 }
 
-$token = $_POST['token_keamanan_form'] ?? null;
-if (!validasiTokenKeamanan(is_string($token) ? $token : null)) {
-    setFlashPesan('danger', 'Token keamanan form tidak valid.');
-    redirectKe($urlKembali);
+$tokenPost = isset($_POST['token_keamanan_form']) && is_string($_POST['token_keamanan_form'])
+    ? $_POST['token_keamanan_form']
+    : null;
+
+$tokenValid = false;
+if (function_exists('validasiTokenKeamanan')) {
+    $tokenValid = (bool) validasiTokenKeamanan($tokenPost);
+}
+if (!$tokenValid && is_string($tokenPost) && $tokenPost !== '' && !empty($_SESSION['token_keamanan_form']) && is_string($_SESSION['token_keamanan_form'])) {
+    $tokenValid = hash_equals($_SESSION['token_keamanan_form'], $tokenPost);
+}
+
+if (!$tokenValid) {
+    $setPesan('danger', 'Token keamanan form tidak valid. Silakan muat ulang halaman lalu coba edit kembali.');
+    $redirectAman($urlKembali);
 }
 
 $idAkun       = isset($_POST['id']) ? (int) $_POST['id'] : 0;
-$username     = bersihkanTeks($_POST['username'] ?? '');
-$namaLengkap  = bersihkanTeks($_POST['nama_lengkap'] ?? '');
-$statusAkun   = strtolower(bersihkanTeks($_POST['status_akun'] ?? 'aktif'));
+$namaLengkap  = function_exists('bersihkanTeks')
+    ? bersihkanTeks($_POST['nama_lengkap'] ?? '')
+    : trim((string) ($_POST['nama_lengkap'] ?? ''));
+$statusAkun   = strtolower(function_exists('bersihkanTeks')
+    ? bersihkanTeks($_POST['status_akun'] ?? 'aktif')
+    : trim((string) ($_POST['status_akun'] ?? 'aktif')));
 $passwordBaru = (string) ($_POST['password_baru'] ?? '');
 
-if ($idAkun <= 0 || !wajibDiisi($username) || !wajibDiisi($namaLengkap)) {
-    setFlashPesan('danger', 'ID akun, NIP/NIS, dan nama lengkap wajib diisi.');
-    redirectKe($urlKembali);
+$wajibOk = function_exists('wajibDiisi') ? wajibDiisi($namaLengkap) : ($namaLengkap !== '');
+
+if ($idAkun <= 0 || !$wajibOk) {
+    $setPesan('danger', 'ID akun dan nama lengkap wajib diisi.');
+    $redirectAman($urlKembali);
 }
 
 if (!in_array($statusAkun, ['aktif', 'menunggu', 'ditolak'], true)) {
     $statusAkun = 'aktif';
 }
 
-$db  = new Database();
-$pdo = $db->getKoneksi();
+$pdo = null;
+if (class_exists('Database')) {
+    $db = new Database();
+    if (method_exists($db, 'getKoneksi')) {
+        $conn = $db->getKoneksi();
+        if ($conn instanceof PDO) {
+            $pdo = $conn;
+        }
+    } elseif (property_exists($db, 'koneksi') && $db->koneksi instanceof PDO) {
+        $pdo = $db->koneksi;
+    }
+}
+
+if (!($pdo instanceof PDO)) {
+    $setPesan('danger', 'Koneksi database gagal.');
+    $redirectAman($urlKembali);
+}
 
 try {
-    // Cek duplikasi username pada akun lain
-    $stmtCek = $pdo->prepare('SELECT `id` FROM `users` WHERE `username` = :username AND `id` <> :id LIMIT 1');
-    $stmtCek->execute([
-        ':username' => $username,
-        ':id'       => $idAkun,
-    ]);
-    if ($stmtCek->fetchColumn() !== false) {
-        setFlashPesan('danger', 'NIP / NIS (username) sudah digunakan akun lain.');
-        redirectKe($urlKembali);
+    $kolUsers = [];
+    $stmtKol  = $pdo->query('SHOW COLUMNS FROM `users`');
+    if ($stmtKol) {
+        foreach ($stmtKol->fetchAll(PDO::FETCH_ASSOC) as $rowKol) {
+            if (!empty($rowKol['Field'])) {
+                $kolUsers[] = (string) $rowKol['Field'];
+            }
+        }
+    }
+
+    $kolPk = in_array('id', $kolUsers, true) ? 'id' : (in_array('id_user', $kolUsers, true) ? 'id_user' : null);
+    if ($kolPk === null || !in_array('username', $kolUsers, true)) {
+        throw new RuntimeException('Struktur kolom tabel users tidak sesuai.');
+    }
+
+    // Pertahankan username asli dari database agar ID Guru / NIS tidak bisa diubah
+    $stmtAkun = $pdo->prepare("SELECT `{$kolPk}` AS `id`, `username` FROM `users` WHERE `{$kolPk}` = :id LIMIT 1");
+    $stmtAkun->execute([':id' => $idAkun]);
+    $akunAda = $stmtAkun->fetch(PDO::FETCH_ASSOC);
+
+    if (!$akunAda) {
+        $setPesan('danger', 'Data akun tidak ditemukan.');
+        $redirectAman($urlKembali);
+    }
+
+    $usernameTetap = (string) ($akunAda['username'] ?? '');
+
+    $setSql = [];
+    $params = [':id' => $idAkun];
+
+    if (in_array('nama_lengkap', $kolUsers, true)) {
+        $setSql[]              = '`nama_lengkap` = :nama_lengkap';
+        $params[':nama_lengkap'] = $namaLengkap;
+    } elseif (in_array('nama', $kolUsers, true)) {
+        $setSql[]       = '`nama` = :nama';
+        $params[':nama'] = $namaLengkap;
+    }
+
+    if (in_array('status_akun', $kolUsers, true)) {
+        $setSql[]              = '`status_akun` = :status_akun';
+        $params[':status_akun']  = $statusAkun;
+    } elseif (in_array('status', $kolUsers, true)) {
+        $setSql[]          = '`status` = :status';
+        $params[':status'] = $statusAkun;
     }
 
     if ($passwordBaru !== '') {
-        $hashPassword = password_hash($passwordBaru, PASSWORD_BCRYPT);
-        $sql = 'UPDATE `users`
-                SET `username` = :username,
-                    `nama_lengkap` = :nama_lengkap,
-                    `status_akun` = :status_akun,
-                    `password` = :password,
-                    `diperbarui_pada` = NOW()
-                WHERE `id` = :id';
-        $params = [
-            ':username'     => $username,
-            ':nama_lengkap' => $namaLengkap,
-            ':status_akun'  => $statusAkun,
-            ':password'     => $hashPassword,
-            ':id'           => $idAkun,
-        ];
-    } else {
-        $sql = 'UPDATE `users`
-                SET `username` = :username,
-                    `nama_lengkap` = :nama_lengkap,
-                    `status_akun` = :status_akun,
-                    `diperbarui_pada` = NOW()
-                WHERE `id` = :id';
-        $params = [
-            ':username'     => $username,
-            ':nama_lengkap' => $namaLengkap,
-            ':status_akun'  => $statusAkun,
-            ':id'           => $idAkun,
-        ];
+        $kolPw = in_array('password', $kolUsers, true)
+            ? 'password'
+            : (in_array('password_hash', $kolUsers, true) ? 'password_hash' : null);
+        if ($kolPw !== null) {
+            $setSql[]             = "`{$kolPw}` = :password";
+            $params[':password'] = password_hash($passwordBaru, PASSWORD_DEFAULT);
+        }
     }
 
-    $stmtUpdate = $pdo->prepare($sql);
-    $stmtUpdate->execute($params);
+    if (in_array('diperbarui_pada', $kolUsers, true)) {
+        $setSql[] = '`diperbarui_pada` = NOW()';
+    }
 
-    $logModel = new LogAktivitas($pdo);
-    $logModel->catat(
-        isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null,
-        (string) ($_SESSION['nama_lengkap'] ?? 'Admin'),
-        (string) ($_SESSION['role_aktif'] ?? 'admin'),
-        'EDIT_AKUN',
-        'Memperbarui akun pengguna ID ' . $idAkun . ' (' . $username . ')',
-        $username
-    );
+    if ($setSql !== []) {
+        $sql = 'UPDATE `users` SET ' . implode(', ', $setSql) . " WHERE `{$kolPk}` = :id";
+        $stmtUpdate = $pdo->prepare($sql);
+        $stmtUpdate->execute($params);
+    }
 
-    setFlashPesan('success', 'Perubahan akun berhasil disimpan.');
+    if (class_exists('LogAktivitas')) {
+        try {
+            $logModel = new LogAktivitas($pdo);
+            if (method_exists($logModel, 'catat')) {
+                $logModel->catat(
+                    isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null,
+                    (string) ($_SESSION['nama_lengkap'] ?? 'Admin'),
+                    (string) ($_SESSION['role_aktif'] ?? 'admin'),
+                    'EDIT_AKUN',
+                    'Memperbarui akun pengguna ID ' . $idAkun . ' (' . $usernameTetap . ')',
+                    $usernameTetap
+                );
+            }
+        } catch (Throwable) {
+            // Abaikan error log aktivitas agar pembaruan akun tetap tersimpan
+        }
+    }
+
+    $setPesan('success', 'Perubahan akun berhasil disimpan.');
 } catch (Throwable $e) {
-    setFlashPesan('danger', 'Gagal menyimpan perubahan akun: ' . $e->getMessage());
+    $setPesan('danger', 'Gagal menyimpan perubahan akun: ' . $e->getMessage());
 }
 
-redirectKe($urlKembali);
+$redirectAman($urlKembali);
