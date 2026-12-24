@@ -220,6 +220,19 @@ if (isset($pdo) && $pdo instanceof PDO) {
     }
 }
 
+$pesanFlash = null;
+if (function_exists('ambilFlashPesan')) {
+    $pesanFlash = ambilFlashPesan();
+}
+if ($pesanFlash === null && !empty($_SESSION['flash_pesan']) && is_array($_SESSION['flash_pesan'])) {
+    $pesanFlash = $_SESSION['flash_pesan'];
+    unset($_SESSION['flash_pesan']);
+}
+if ($pesanFlash === null && !empty($_SESSION['flash']) && is_array($_SESSION['flash'])) {
+    $pesanFlash = $_SESSION['flash'];
+    unset($_SESSION['flash']);
+}
+
 $lihatTipe = isset($_GET['lihat']) && in_array($_GET['lihat'], ['guru', 'wali_murid', 'kepala_sekolah'], true)
     ? (string) $_GET['lihat']
     : '';
@@ -326,6 +339,19 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
 </style>
 
 <div class="d-flex flex-column gap-4 ak-reveal">
+  <?php if (is_array($pesanFlash) && !empty($pesanFlash['pesan'])): ?>
+    <?php
+    $tipeAlert = (string) ($pesanFlash['tipe'] ?? 'info');
+    if (!in_array($tipeAlert, ['success', 'danger', 'warning', 'info'], true)) {
+        $tipeAlert = 'info';
+    }
+    ?>
+    <div class="alert alert-<?= $escape($tipeAlert); ?> alert-dismissible fade show rounded-3 mb-0" role="alert">
+      <?= $escape((string) $pesanFlash['pesan']); ?>
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+    </div>
+  <?php endif; ?>
+
   <!-- Bagian Buat Akun ID Guru / NIS (disembunyikan saat melihat detail akun guru / wali murid / kepala sekolah) -->
   <section id="bagianBuatAkun" class="card akademika-card <?= $sedangLihatDetail ? 'd-none' : ''; ?>">
     <div class="card-header bg-tosca-gradient text-white py-3 px-4 rounded-top-3">
@@ -483,7 +509,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
             <tr>
               <th class="ps-4" style="width: 60px;">No</th>
               <th>NIS (Username)</th>
-              <th>Nama Lengkap</th>
+              <th>Nama Lengkap Orang Tua</th>
               <th>Status</th>
               <th class="pe-4 text-end" style="width: 170px;">Aksi</th>
             </tr>
@@ -559,7 +585,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
           </div>
 
           <div>
-            <label for="editNamaLengkap" class="form-label small fw-semibold text-tosca-dark">Nama Lengkap</label>
+            <label for="editNamaLengkap" class="form-label small fw-semibold text-tosca-dark" id="labelEditNamaLengkap">Nama Lengkap</label>
             <input type="text" class="form-control" name="nama_lengkap" id="editNamaLengkap" required>
           </div>
 
@@ -598,6 +624,26 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
     const viewKepsek = document.getElementById('viewAkunKepalaSekolah');
     const tombolBuka = document.querySelectorAll('[data-buka-tipe]');
     const tombolKembali = document.querySelectorAll('.btn-kembali-kotak');
+
+    const selectPeran = document.getElementById('peranAkun');
+    const labelNamaLengkap = document.querySelector('label[for="namaLengkapAkun"]');
+    const inputNamaLengkap = document.getElementById('namaLengkapAkun');
+
+    const sinkronLabelNamaLengkap = () => {
+      if (!selectPeran || !labelNamaLengkap || !inputNamaLengkap) return;
+      if (selectPeran.value === 'wali_murid') {
+        labelNamaLengkap.textContent = 'Nama Lengkap Orang Tua';
+        inputNamaLengkap.placeholder = 'Masukkan nama lengkap orang tua';
+      } else {
+        labelNamaLengkap.textContent = 'Nama Lengkap';
+        inputNamaLengkap.placeholder = 'Masukkan nama lengkap';
+      }
+    };
+
+    if (selectPeran) {
+      selectPeran.addEventListener('change', sinkronLabelNamaLengkap);
+      sinkronLabelNamaLengkap();
+    }
 
     const tampilkanTipe = (tipe) => {
       if (bagianBuat) bagianBuat.classList.add('d-none');
@@ -639,6 +685,9 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
         document.getElementById('editAkunRole').value = role;
         document.getElementById('editAkunKembaliKe').value = role;
         document.getElementById('labelEditUsername').textContent = labelIdentitas;
+        document.getElementById('labelEditNamaLengkap').textContent = role === 'wali_murid'
+          ? 'Nama Lengkap Orang Tua'
+          : 'Nama Lengkap';
         document.getElementById('editUsername').value = username;
         document.getElementById('editNamaLengkap').value = nama;
         document.getElementById('editStatusAkun').value = status;
