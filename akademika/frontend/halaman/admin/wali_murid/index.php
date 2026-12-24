@@ -147,7 +147,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $adaTabel($pdo, 'wali_murid')) {
                     $stmtUpd->execute($paramsUpd);
                 }
 
-                // Sinkronkan relasi anak ke tabel wali_murid_siswa
                 if ($hasRelasiWms) {
                     $pdo->prepare('DELETE FROM `wali_murid_siswa` WHERE `wali_murid_id` = :wid')
                         ->execute([':wid' => $idWali]);
@@ -219,7 +218,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $adaTabel($pdo, 'wali_murid')) {
     }
 }
 
-// Ambil relasi siswa per wali_murid_id dari wali_murid_siswa
 $relasiByWali = [];
 if ($hasRelasiWms) {
     try {
@@ -238,7 +236,6 @@ if ($hasRelasiWms) {
     }
 }
 
-// Ambil daftar wali murid
 $daftarWali = [];
 try {
     if ($adaTabel($pdo, 'wali_murid')) {
@@ -327,6 +324,7 @@ try {
           <thead class="table-light">
             <tr>
               <th style="width: 60px;">No</th>
+              <th style="width: 130px;">ID Wali Murid</th>
               <th>Nama Wali Murid</th>
               <th>Siswa (Anak)</th>
               <th>No. HP</th>
@@ -338,7 +336,7 @@ try {
           <tbody>
             <?php if ($daftarWali === []): ?>
               <tr>
-                <td colspan="7" class="text-center text-muted py-4">Belum ada data wali murid.</td>
+                <td colspan="8" class="text-center text-muted py-4">Belum ada data wali murid.</td>
               </tr>
             <?php else: ?>
               <?php foreach ($daftarWali as $idx => $w): ?>
@@ -353,6 +351,11 @@ try {
                 ?>
                 <tr>
                   <td><?= $idx + 1; ?></td>
+                  <td>
+                    <span class="badge rounded-pill bg-light text-tosca-dark border px-3 py-1.5">
+                      #<?= $idWaliRow; ?>
+                    </span>
+                  </td>
                   <td class="fw-bold text-tosca-dark"><?= $escape($namaWaliRow); ?></td>
                   <td><?= $escape($namaAnakRow !== '' ? $namaAnakRow : '-'); ?></td>
                   <td><?= $escape($noHpRow !== '' ? $noHpRow : '-'); ?></td>
