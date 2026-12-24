@@ -137,7 +137,7 @@ $selesaikanKelasId = static function (PDO $dbConn, array $kolomKelas, string $ke
     return null;
 };
 
-$siapkanUserIdGuru = static function (PDO $dbConn, string $namaGuru, string $nip, ?int $sessionUserId): int {
+$siapkanUserIdGuru = static function (PDO $dbConn, string $namaGuru, string $idGuru, ?int $sessionUserId): int {
     $kolomUsers = [];
     $cekUsers   = $dbConn->query("SHOW TABLES LIKE 'users'");
     if ($cekUsers && $cekUsers->fetchColumn()) {
@@ -152,8 +152,8 @@ $siapkanUserIdGuru = static function (PDO $dbConn, string $namaGuru, string $nip
     }
 
     if ($kolomUsers !== []) {
-        $dasarUsername = trim($nip) !== ''
-            ? trim($nip)
+        $dasarUsername = trim($idGuru) !== ''
+            ? trim($idGuru)
             : ('guru_' . strtolower((string) preg_replace('/[^a-zA-Z0-9]+/', '_', $namaGuru)));
         $dasarUsername = trim($dasarUsername, '_');
         if ($dasarUsername === '') {
@@ -247,7 +247,7 @@ try {
     $kolomKelas = $ambilKolomTabel($pdo, 'kelas');
 
     $kolUserId  = $pilihKolom($kolomGuru, ['user_id', 'id_user']);
-    $kolNip     = $pilihKolom($kolomGuru, ['nip', 'nuptk', 'kode_guru']);
+    $kolIdGuru  = $pilihKolom($kolomGuru, ['nip', 'nip_guru', 'kode_guru', 'id_guru']);
     $kolNama    = $pilihKolom($kolomGuru, ['nama_guru', 'nama_lengkap', 'nama']);
     $kolJk      = $pilihKolom($kolomGuru, ['jenis_kelamin', 'jk']);
     $kolNoHp    = $pilihKolom($kolomGuru, ['no_hp', 'telepon', 'no_telepon', 'hp']);
@@ -267,7 +267,7 @@ try {
         $pdo,
         $kolomKelas,
         $selesaikanKelasId,
-        $kolNip,
+        $kolIdGuru,
         $kolNama,
         $kolJk,
         $kolNoHp,
@@ -279,15 +279,16 @@ try {
         $kolTingkat,
         $kolStatus
     ): array {
-        $nip         = bersihkanTeks($post['nip'] ?? '');
-        $namaGuru    = bersihkanTeks($post['nama_guru'] ?? '');
-        $jk          = strtoupper(bersihkanTeks($post['jenis_kelamin'] ?? 'L'));
-        $noHp        = bersihkanTeks($post['no_hp'] ?? '');
-        $email       = bersihkanTeks($post['email'] ?? '');
-        $alamat      = bersihkanTeks($post['alamat'] ?? '');
-        $mapelInput  = bersihkanTeks($post['mata_pelajaran'] ?? '');
-        $kelasInput  = bersihkanTeks($post['kelas_id'] ?? ($post['tingkat'] ?? ''));
-        $statusAktif = isset($post['status_aktif']) && (string) $post['status_aktif'] !== '0' ? 1 : 0;
+        $idGuruMentah = bersihkanTeks($post['id_guru'] ?? ($post['nip'] ?? ''));
+        $idGuru       = preg_replace('/\s+/', '', $idGuruMentah) ?? '';
+        $namaGuru     = bersihkanTeks($post['nama_guru'] ?? '');
+        $jk           = strtoupper(bersihkanTeks($post['jenis_kelamin'] ?? 'L'));
+        $noHp         = bersihkanTeks($post['no_hp'] ?? '');
+        $email        = bersihkanTeks($post['email'] ?? '');
+        $alamat       = bersihkanTeks($post['alamat'] ?? '');
+        $mapelInput   = bersihkanTeks($post['mata_pelajaran'] ?? '');
+        $kelasInput   = bersihkanTeks($post['kelas_id'] ?? ($post['tingkat'] ?? ''));
+        $statusAktif  = isset($post['status_aktif']) && (string) $post['status_aktif'] !== '0' ? 1 : 0;
 
         if (!wajibDiisi($namaGuru)) {
             throw new InvalidArgumentException('Nama guru wajib diisi.');
@@ -297,8 +298,8 @@ try {
             $kolNama => $namaGuru,
         ];
 
-        if ($kolNip !== null) {
-            $payload[$kolNip] = $nip !== '' ? $nip : null;
+        if ($kolIdGuru !== null) {
+            $payload[$kolIdGuru] = $idGuru !== '' ? $idGuru : null;
         }
         if ($kolJk !== null && in_array($jk, ['L', 'P'], true)) {
             $payload[$kolJk] = $jk;
@@ -329,28 +330,28 @@ try {
         }
 
         return [
-            'nip'     => $nip,
+            'id_guru' => $idGuru,
             'nama'    => $namaGuru,
             'payload' => $payload,
         ];
     };
 
     if ($aksi === 'tambah') {
-        $hasil = $susunPayload($_POST);
-        $nip   = $hasil['nip'];
-        $nama  = $hasil['nama'];
-        $data  = $hasil['payload'];
+        $hasil  = $susunPayload($_POST);
+        $idGuru = $hasil['id_guru'];
+        $nama   = $hasil['nama'];
+        $data   = $hasil['payload'];
 
-        if ($kolNip !== null && $nip !== '') {
-            $stmtCek = $pdo->prepare("SELECT `id` FROM `guru` WHERE `{$kolNip}` = :nip LIMIT 1");
-            $stmtCek->execute(['nip' => $nip]);
+        if ($kolIdGuru !== null && $idGuru !== '') {
+            $stmtCek = $pdo->prepare("SELECT `id` FROM `guru` WHERE `{$kolIdGuru}` = :id_guru LIMIT 1");
+            $stmtCek->execute(['id_guru' => $idGuru]);
             if ($stmtCek->fetchColumn()) {
-                throw new InvalidArgumentException("NIP \"{$nip}\" sudah terdaftar pada data guru lain.");
+                throw new InvalidArgumentException("ID Guru \"{$idGuru}\" sudah terdaftar pada data guru lain.");
             }
         }
 
         if ($kolUserId !== null) {
-            $data[$kolUserId] = $siapkanUserIdGuru($pdo, $nama, $nip, $userId);
+            $data[$kolUserId] = $siapkanUserIdGuru($pdo, $nama, $idGuru, $userId);
         }
 
         $cols = array_keys($data);
@@ -370,7 +371,7 @@ try {
                 $namaPengguna,
                 $roleAktif,
                 'TAMBAH_GURU',
-                'Menambahkan data guru baru: ' . $nama . ($nip !== '' ? ' (NIP: ' . $nip . ')' : ''),
+                'Menambahkan data guru baru: ' . $nama . ($idGuru !== '' ? ' (ID Guru: ' . $idGuru . ')' : ''),
                 'guru_id:' . $idBaru
             );
         }
@@ -379,19 +380,19 @@ try {
     } elseif ($aksi === 'edit') {
         $id = (int) ($_POST['id'] ?? 0);
         if ($id <= 0) {
-            throw new InvalidArgumentException('ID guru tidak valid untuk diperbarui.');
+            throw new InvalidArgumentException('ID data guru tidak valid untuk diperbarui.');
         }
 
-        $hasil = $susunPayload($_POST);
-        $nip   = $hasil['nip'];
-        $nama  = $hasil['nama'];
-        $data  = $hasil['payload'];
+        $hasil  = $susunPayload($_POST);
+        $idGuru = $hasil['id_guru'];
+        $nama   = $hasil['nama'];
+        $data   = $hasil['payload'];
 
-        if ($kolNip !== null && $nip !== '') {
-            $stmtCek = $pdo->prepare("SELECT `id` FROM `guru` WHERE `{$kolNip}` = :nip AND `id` != :id LIMIT 1");
-            $stmtCek->execute(['nip' => $nip, 'id' => $id]);
+        if ($kolIdGuru !== null && $idGuru !== '') {
+            $stmtCek = $pdo->prepare("SELECT `id` FROM `guru` WHERE `{$kolIdGuru}` = :id_guru AND `id` != :id LIMIT 1");
+            $stmtCek->execute(['id_guru' => $idGuru, 'id' => $id]);
             if ($stmtCek->fetchColumn()) {
-                throw new InvalidArgumentException("NIP \"{$nip}\" sudah digunakan oleh guru lain.");
+                throw new InvalidArgumentException("ID Guru \"{$idGuru}\" sudah digunakan oleh guru lain.");
             }
         }
 
@@ -411,7 +412,7 @@ try {
                 $namaPengguna,
                 $roleAktif,
                 'EDIT_GURU',
-                'Memperbarui data guru: ' . $nama . ($nip !== '' ? ' (NIP: ' . $nip . ')' : ''),
+                'Memperbarui data guru: ' . $nama . ($idGuru !== '' ? ' (ID Guru: ' . $idGuru . ')' : ''),
                 'guru_id:' . $id
             );
         }
@@ -420,7 +421,7 @@ try {
     } elseif ($aksi === 'hapus') {
         $id = (int) ($_POST['id'] ?? 0);
         if ($id <= 0) {
-            throw new InvalidArgumentException('ID guru tidak valid untuk dihapus.');
+            throw new InvalidArgumentException('ID data guru tidak valid untuk dihapus.');
         }
 
         $stmtLama = $pdo->prepare("SELECT `{$kolNama}` FROM `guru` WHERE `id` = :id LIMIT 1");
