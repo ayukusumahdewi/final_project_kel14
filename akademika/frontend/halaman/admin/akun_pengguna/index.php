@@ -485,11 +485,19 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
     </div>
   <?php endif; ?>
 
+<<<<<<< Updated upstream
   <!-- Bagian Buat Akun ID Guru / ID Wali Murid / NIS (disembunyikan saat melihat detail akun guru / wali murid / kepala sekolah) -->
   <section id="bagianBuatAkun" class="card akademika-card <?= $sedangLihatDetail ? 'd-none' : ''; ?>">
     <div class="card-header bg-tosca-gradient text-white py-3 px-4 rounded-top-3">
       <h1 class="h5 fw-bold mb-0">
         <i class="bi bi-person-plus-fill me-2"></i>Buat Akun Pengguna
+=======
+  <!-- Bagian Buat Akun ID Guru / NIS (disembunyikan saat melihat detail akun guru / wali murid / kepala sekolah) -->
+  <section id="bagianBuatAkun" class="card akademika-card <?= $sedangLihatDetail ? 'd-none' : ''; ?>">
+    <div class="card-header bg-tosca-gradient text-white py-3 px-4 rounded-top-3">
+      <h1 class="h5 fw-bold mb-0">
+        <i class="bi bi-person-plus-fill me-2"></i>Buat Akun ID Guru / NIS
+>>>>>>> Stashed changes
       </h1>
     </div>
     <div class="card-body p-4">
@@ -501,13 +509,22 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
           <label for="peranAkun" class="form-label small fw-semibold text-tosca-dark">Peran Akun</label>
           <select id="peranAkun" name="role" class="form-select" required>
             <option value="guru">Guru (ID Guru)</option>
+<<<<<<< Updated upstream
             <option value="wali_murid">Wali Murid (ID Wali Murid)</option>
+=======
+            <option value="wali_murid">Wali Murid (NIS)</option>
+>>>>>>> Stashed changes
             <option value="kepala_sekolah">Kepala Sekolah</option>
           </select>
         </div>
 
+<<<<<<< Updated upstream
         <div class="col-md-3">
           <label for="usernameNipNis" id="labelUsernameAkun" class="form-label small fw-semibold text-tosca-dark">ID Guru / NIS (Username)</label>
+=======
+        <div class="col-md-4">
+          <label for="usernameNipNis" class="form-label small fw-semibold text-tosca-dark">ID Guru / NIS (Username)</label>
+>>>>>>> Stashed changes
           <input type="text" id="usernameNipNis" name="username" class="form-control" placeholder="Masukkan ID Guru atau NIS" required>
         </div>
 
@@ -617,7 +634,11 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
             </tr>
           </thead>
           <tbody>
+<<<<<<< Updated upstream
             <?php $renderBarisAkun($daftarAkunGuru, 'guru', 'ID Guru (Username)', 'Belum ada data akun guru.', false); ?>
+=======
+            <?php $renderBarisAkun($daftarAkunGuru, 'guru', 'ID Guru (Username)', 'Belum ada data akun guru.'); ?>
+>>>>>>> Stashed changes
           </tbody>
         </table>
       </div>
@@ -648,8 +669,12 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
           <thead class="table-light">
             <tr>
               <th class="ps-4" style="width: 60px;">No</th>
+<<<<<<< Updated upstream
               <th>ID Wali Murid (Username)</th>
               <th>NIS Anak</th>
+=======
+              <th>NIS (Username)</th>
+>>>>>>> Stashed changes
               <th>Nama Lengkap Orang Tua</th>
               <th>Status</th>
               <th class="pe-4 text-end" style="width: 170px;">Aksi</th>
@@ -694,7 +719,11 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
             </tr>
           </thead>
           <tbody>
+<<<<<<< Updated upstream
             <?php $renderBarisAkun($daftarAkunKepalaSekolah, 'kepala_sekolah', 'ID Guru (Username)', 'Belum ada data akun kepala sekolah.', false); ?>
+=======
+            <?php $renderBarisAkun($daftarAkunKepalaSekolah, 'kepala_sekolah', 'ID Guru (Username)', 'Belum ada data akun kepala sekolah.'); ?>
+>>>>>>> Stashed changes
           </tbody>
         </table>
       </div>
@@ -722,6 +751,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
         <div class="modal-body p-4 d-flex flex-column gap-3">
           <div>
             <label for="editUsername" class="form-label small fw-semibold text-tosca-dark" id="labelEditUsername">ID Guru / NIS (Username)</label>
+<<<<<<< Updated upstream
             <input type="text" class="form-control bg-light" id="editUsername" readonly tabindex="-1">
             <div class="form-text" style="font-size: 0.72rem;">Identitas login tidak dapat diubah.</div>
           </div>
@@ -729,6 +759,9 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
           <div class="d-none" id="kolomEditNisAnak">
             <label for="editNisAnak" class="form-label small fw-semibold text-tosca-dark">NIS Anak</label>
             <input type="text" class="form-control" name="nis_anak" id="editNisAnak" placeholder="Masukkan NIS anak">
+=======
+            <input type="text" class="form-control" name="username" id="editUsername" required>
+>>>>>>> Stashed changes
           </div>
 
           <div>
@@ -773,6 +806,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
     const tombolKembali = document.querySelectorAll('.btn-kembali-kotak');
 
     const selectPeran = document.getElementById('peranAkun');
+<<<<<<< Updated upstream
     const labelUsernameAkun = document.getElementById('labelUsernameAkun');
     const inputUsernameAkun = document.getElementById('usernameNipNis');
     const kolomNisAnak = document.getElementById('kolomNisAnak');
@@ -814,12 +848,30 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
           labelNamaLengkap.textContent = 'Nama Lengkap';
           inputNamaLengkap.placeholder = 'Masukkan nama lengkap';
         }
+=======
+    const labelNamaLengkap = document.querySelector('label[for="namaLengkapAkun"]');
+    const inputNamaLengkap = document.getElementById('namaLengkapAkun');
+
+    const sinkronLabelNamaLengkap = () => {
+      if (!selectPeran || !labelNamaLengkap || !inputNamaLengkap) return;
+      if (selectPeran.value === 'wali_murid') {
+        labelNamaLengkap.textContent = 'Nama Lengkap Orang Tua';
+        inputNamaLengkap.placeholder = 'Masukkan nama lengkap orang tua';
+      } else {
+        labelNamaLengkap.textContent = 'Nama Lengkap';
+        inputNamaLengkap.placeholder = 'Masukkan nama lengkap';
+>>>>>>> Stashed changes
       }
     };
 
     if (selectPeran) {
+<<<<<<< Updated upstream
       selectPeran.addEventListener('change', sinkronFormPeran);
       sinkronFormPeran();
+=======
+      selectPeran.addEventListener('change', sinkronLabelNamaLengkap);
+      sinkronLabelNamaLengkap();
+>>>>>>> Stashed changes
     }
 
     const tampilkanTipe = (tipe) => {
@@ -872,7 +924,11 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
         document.getElementById('editAkunRole').value = role;
         document.getElementById('editAkunKembaliKe').value = role;
         document.getElementById('labelEditUsername').textContent = labelIdentitas;
+<<<<<<< Updated upstream
         document.getElementById('labelEditNamaLengkap').textContent = isWali
+=======
+        document.getElementById('labelEditNamaLengkap').textContent = role === 'wali_murid'
+>>>>>>> Stashed changes
           ? 'Nama Lengkap Orang Tua'
           : 'Nama Lengkap';
         document.getElementById('editUsername').value = username;
