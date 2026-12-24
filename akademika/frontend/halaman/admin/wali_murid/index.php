@@ -254,19 +254,66 @@ try {
         $kolPekW  = in_array('pekerjaan', $kolWali, true) ? 'w.`pekerjaan`' : "''";
         $kolAlmtW = in_array('alamat', $kolWali, true) ? 'w.`alamat`' : "''";
 
+        $hasUsers = $adaTabel($pdo, 'users');
+        $kolUsers = $hasUsers ? array_keys($ambilDetailKolom($pdo, 'users')) : [];
+        $kolPkU   = in_array('id', $kolUsers, true)
+            ? 'u.`id`'
+            : (in_array('id_user', $kolUsers, true) ? 'u.`id_user`' : null);
+
+        $hasUserIdWali = in_array('user_id', $kolWali, true);
+
+        if ($hasUsers && $kolPkU !== null && in_array('username', $kolUsers, true) && $hasUserIdWali) {
+            $kolKodeWali  = "COALESCE(NULLIF(TRIM(u.`username`), ''), CONCAT('#', {$kolPkW}))";
+            $sqlJoinUsers = "LEFT JOIN `users` u ON {$kolPkU} = w.`user_id`";
+        } else {
+            $kolKodeWali  = "CONCAT('#', {$kolPkW})";
+            $sqlJoinUsers = '';
+        }
+
         $sqlList = "SELECT
                         {$kolPkW} AS `id`,
+                        {$kolKodeWali} AS `id_wali_kode`,
                         {$kolNamaW} AS `nama_wali`,
                         {$kolHpW} AS `no_hp`,
                         {$kolPekW} AS `pekerjaan`,
                         {$kolAlmtW} AS `alamat`
                     FROM `wali_murid` w
+                    {$sqlJoinUsers}
                     ORDER BY {$kolPkW} ASC";
         $stmtList = $pdo->query($sqlList);
         $rawWali  = $stmtList ? ($stmtList->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
 
+        $usernameByNamaWali = [];
+        if ($hasUsers && in_array('username', $kolUsers, true)) {
+            $kolNamaU = in_array('nama_lengkap', $kolUsers, true)
+                ? 'nama_lengkap'
+                : (in_array('nama', $kolUsers, true) ? 'nama' : null);
+            if ($kolNamaU !== null) {
+                $stmtU = $pdo->query("SELECT `username`, `{$kolNamaU}` AS `nama_u` FROM `users` WHERE TRIM(COALESCE(`username`, '')) <> ''");
+                if ($stmtU) {
+                    foreach ($stmtU->fetchAll(PDO::FETCH_ASSOC) as $uRow) {
+                        $namaKey = strtolower(trim((string) ($uRow['nama_u'] ?? '')));
+                        $usrVal  = trim((string) ($uRow['username'] ?? ''));
+                        if ($namaKey !== '' && $usrVal !== '') {
+                            $usernameByNamaWali[$namaKey] = $usrVal;
+                        }
+                    }
+                }
+            }
+        }
+
         foreach ($rawWali as $rw) {
             $widCurr     = (int) ($rw['id'] ?? 0);
+            $kodeCurr    = trim((string) ($rw['id_wali_kode'] ?? ''));
+            $namaWaliStr = trim((string) ($rw['nama_wali'] ?? ''));
+
+            if (($kodeCurr === '' || $kodeCurr === '#' . $widCurr) && $namaWaliStr !== '') {
+                $kNama = strtolower($namaWaliStr);
+                if (!empty($usernameByNamaWali[$kNama])) {
+                    $kodeCurr = $usernameByNamaWali[$kNama];
+                }
+            }
+
             $sidsRelasi  = $relasiByWali[$widCurr] ?? [];
             $sidPertama  = $sidsRelasi !== [] ? (int) $sidsRelasi[0] : 0;
             $namaAnakArr = [];
@@ -277,9 +324,10 @@ try {
                 }
             }
 
-            $rw['siswa_id']   = $sidPertama;
-            $rw['nama_siswa'] = implode(', ', array_unique($namaAnakArr));
-            $daftarWali[]     = $rw;
+            $rw['id_wali_kode'] = $kodeCurr;
+            $rw['siswa_id']     = $sidPertama;
+            $rw['nama_siswa']   = implode(', ', array_unique($namaAnakArr));
+            $daftarWali[]       = $rw;
         }
     }
 } catch (Throwable $e) {
@@ -324,7 +372,7 @@ try {
           <thead class="table-light">
             <tr>
               <th style="width: 60px;">No</th>
-              <th style="width: 130px;">ID Wali Murid</th>
+              <th style="width: 145px;">ID Wali Murid</th>
               <th>Nama Wali Murid</th>
               <th>Siswa (Anak)</th>
               <th>No. HP</th>
@@ -342,6 +390,10 @@ try {
               <?php foreach ($daftarWali as $idx => $w): ?>
                 <?php
                 $idWaliRow   = (int) ($w['id'] ?? 0);
+                $kodeWaliRow = trim((string) ($w['id_wali_kode'] ?? ''));
+                if ($kodeWaliRow === '') {
+                    $kodeWaliRow = '#' . $idWaliRow;
+                }
                 $siswaIdRow  = (int) ($w['siswa_id'] ?? 0);
                 $namaWaliRow = (string) ($w['nama_wali'] ?? '-');
                 $namaAnakRow = trim((string) ($w['nama_siswa'] ?? ''));
@@ -352,8 +404,8 @@ try {
                 <tr>
                   <td><?= $idx + 1; ?></td>
                   <td>
-                    <span class="badge rounded-pill bg-light text-tosca-dark border px-3 py-1.5">
-                      #<?= $idWaliRow; ?>
+                    <span class="badge rounded-pill bg-light text-tosca-dark border px-3 py-1.5" title="ID Tabel: #<?= $idWaliRow; ?>">
+                      <?= $escape($kodeWaliRow); ?>
                     </span>
                   </td>
                   <td class="fw-bold text-tosca-dark"><?= $escape($namaWaliRow); ?></td>
@@ -368,6 +420,7 @@ try {
                       data-bs-toggle="modal"
                       data-bs-target="#modalEditWaliMurid"
                       data-id="<?= $idWaliRow; ?>"
+                      data-kode-wali="<?= $escape($kodeWaliRow); ?>"
                       data-siswa-id="<?= $siswaIdRow > 0 ? $siswaIdRow : '0'; ?>"
                       data-nama="<?= $escape($namaWaliRow !== '-' ? $namaWaliRow : ''); ?>"
                       data-hp="<?= $escape($noHpRow); ?>"
@@ -418,6 +471,12 @@ try {
         </div>
 
         <div class="modal-body p-4 d-flex flex-column gap-3">
+          <div>
+            <label for="editKodeWali" class="form-label small fw-semibold text-tosca-dark">ID Wali Murid</label>
+            <input type="text" class="form-control rounded-3 bg-light" id="editKodeWali" readonly tabindex="-1">
+            <div class="form-text" style="font-size: 0.72rem;">ID Wali Murid dikunci dan tidak dapat diubah.</div>
+          </div>
+
           <div>
             <label for="editNamaWali" class="form-label small fw-semibold text-tosca-dark">
               Nama Lengkap Wali Murid <span class="text-danger">*</span>
@@ -476,6 +535,7 @@ try {
     document.querySelectorAll('.btn-edit-wali').forEach(function (btn) {
       btn.addEventListener('click', function () {
         document.getElementById('editWaliId').value = btn.getAttribute('data-id') || '';
+        document.getElementById('editKodeWali').value = btn.getAttribute('data-kode-wali') || '';
         document.getElementById('editNamaWali').value = btn.getAttribute('data-nama') || '';
         document.getElementById('editNoHpWali').value = btn.getAttribute('data-hp') || '';
         document.getElementById('editPekerjaanWali').value = btn.getAttribute('data-pekerjaan') || '';

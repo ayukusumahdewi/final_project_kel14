@@ -15,7 +15,7 @@ if (!isset($pdo) || !($pdo instanceof PDO)) {
 
 $escape = static function (?string $teks): string {
     return function_exists('escapeHtml')
-        ? escapeHtml($teks)
+        ? (string) escapeHtml($teks)
         : htmlspecialchars((string) $teks, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 };
 
@@ -119,11 +119,11 @@ $muatDataGuru = static function () use (
         $params  = [];
 
         if ($userIdLogin > 0 && in_array('user_id', $kolGuru, true)) {
-            $kondisi[]       = '`user_id` = :uid';
+            $kondisi[]      = '`user_id` = :uid';
             $params[':uid'] = $userIdLogin;
         }
         if ($usernameLogin !== '' && in_array('nip', $kolGuru, true)) {
-            $kondisi[]       = '`nip` = :nip';
+            $kondisi[]      = '`nip` = :nip';
             $params[':nip'] = $usernameLogin;
         }
 
@@ -174,7 +174,7 @@ try {
     echo '<div class="alert alert-warning rounded-3 small">Info data: ' . $escape($e->getMessage()) . '</div>';
 }
 
-// Proses simpan perubahan biodata guru
+// Proses simpan perubahan biodata guru (NIP dikunci, tidak ikut diubah)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') === 'edit_biodata_guru') {
     $tokenValid = true;
     if (function_exists('validasiTokenKeamanan')) {
@@ -185,7 +185,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
     }
 
     $namaBaru   = trim((string) ($_POST['nama_guru'] ?? ''));
-    $nipBaru    = trim((string) ($_POST['nip'] ?? ''));
     $jkBaru     = strtoupper(trim((string) ($_POST['jenis_kelamin'] ?? '')));
     $noHpBaru   = trim((string) ($_POST['no_hp'] ?? ''));
     $emailBaru  = trim((string) ($_POST['email'] ?? ''));
@@ -217,27 +216,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
                     $params = [':id' => $idGuru];
 
                     if ($kolNamaG !== null) {
-                        $setSql[]         = "`{$kolNamaG}` = :nama_guru";
+                        $setSql[]             = "`{$kolNamaG}` = :nama_guru";
                         $params[':nama_guru'] = $namaBaru;
                     }
-                    if (in_array('nip', $kolGuru, true) && $nipBaru !== '') {
-                        $setSql[]     = '`nip` = :nip';
-                        $params[':nip'] = $nipBaru;
-                    }
                     if (in_array('jenis_kelamin', $kolGuru, true)) {
-                        $setSql[]               = '`jenis_kelamin` = :jk';
+                        $setSql[]      = '`jenis_kelamin` = :jk';
                         $params[':jk'] = in_array($jkBaru, ['L', 'P'], true) ? $jkBaru : null;
                     }
                     if ($kolHpG !== null) {
-                        $setSql[]        = "`{$kolHpG}` = :no_hp";
+                        $setSql[]         = "`{$kolHpG}` = :no_hp";
                         $params[':no_hp'] = $noHpBaru !== '' ? $noHpBaru : null;
                     }
                     if (in_array('email', $kolGuru, true)) {
-                        $setSql[]        = '`email` = :email';
+                        $setSql[]         = '`email` = :email';
                         $params[':email'] = $emailBaru !== '' ? $emailBaru : null;
                     }
                     if (in_array('alamat', $kolGuru, true)) {
-                        $setSql[]         = '`alamat` = :alamat';
+                        $setSql[]          = '`alamat` = :alamat';
                         $params[':alamat'] = $alamatBaru !== '' ? $alamatBaru : null;
                     }
 
@@ -250,27 +245,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
                     $valsIns = [];
 
                     if (in_array('user_id', $kolGuru, true)) {
-                        $colsIns[]         = 'user_id';
+                        $colsIns[]           = 'user_id';
                         $valsIns[':user_id'] = $userIdLogin;
                     }
                     if ($kolNamaG !== null) {
-                        $colsIns[]            = $kolNamaG;
+                        $colsIns[]             = $kolNamaG;
                         $valsIns[':nama_guru'] = $namaBaru;
                     }
                     if (in_array('nip', $kolGuru, true)) {
-                        $colsIns[]     = 'nip';
-                        $valsIns[':nip'] = $nipBaru !== '' ? $nipBaru : ($usernameLogin !== '' ? $usernameLogin : null);
+                        $colsIns[]       = 'nip';
+                        $valsIns[':nip'] = $usernameLogin !== '' ? $usernameLogin : null;
                     }
                     if (in_array('jenis_kelamin', $kolGuru, true)) {
-                        $colsIns[]     = 'jenis_kelamin';
+                        $colsIns[]      = 'jenis_kelamin';
                         $valsIns[':jk'] = in_array($jkBaru, ['L', 'P'], true) ? $jkBaru : null;
                     }
                     if ($kolHpG !== null) {
-                        $colsIns[]        = $kolHpG;
+                        $colsIns[]         = $kolHpG;
                         $valsIns[':no_hp'] = $noHpBaru !== '' ? $noHpBaru : null;
                     }
                     if (in_array('email', $kolGuru, true)) {
-                        $colsIns[]        = 'email';
+                        $colsIns[]         = 'email';
                         $valsIns[':email'] = $emailBaru !== '' ? $emailBaru : null;
                     }
                     if (in_array('alamat', $kolGuru, true)) {
@@ -279,7 +274,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
                     }
 
                     if ($colsIns !== []) {
-                        $placeholders = array_map(static fn(string $c): string => ':' . $c, array_keys($valsIns));
+                        $placeholders = array_keys($valsIns);
                         $sqlIns       = sprintf(
                             'INSERT INTO `guru` (%s) VALUES (%s)',
                             implode(', ', array_map(static fn(string $c): string => "`{$c}`", $colsIns)),
@@ -299,11 +294,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
                     ? 'nama_lengkap'
                     : (in_array('nama', $kolUsers, true) ? 'nama' : null);
                 if ($kolNamaU !== null) {
-                    $setU[]         = "`{$kolNamaU}` = :nama_user";
+                    $setU[]                = "`{$kolNamaU}` = :nama_user";
                     $paramsU[':nama_user'] = $namaBaru;
                 }
                 if (in_array('email', $kolUsers, true)) {
-                    $setU[]         = '`email` = :email_user';
+                    $setU[]                 = '`email` = :email_user';
                     $paramsU[':email_user'] = $emailBaru !== '' ? $emailBaru : null;
                 }
 
@@ -449,7 +444,17 @@ $nilaiAlamatForm = $biodataGuru['alamat'] !== '-' ? $biodataGuru['alamat'] : '';
           <div class="row g-3">
             <div class="col-sm-6">
               <label for="editNipGuru" class="form-label small fw-semibold text-tosca-dark">NIP</label>
-              <input type="text" class="form-control" id="editNipGuru" name="nip" value="<?= $escape($nilaiNipForm); ?>" placeholder="Masukkan NIP">
+              <input
+                type="text"
+                class="form-control bg-light text-muted"
+                id="editNipGuru"
+                value="<?= $escape($nilaiNipForm); ?>"
+                placeholder="-"
+                readonly
+                aria-readonly="true"
+                style="cursor: not-allowed;"
+              >
+              <div class="form-text"><i class="bi bi-lock-fill me-1"></i>NIP tidak dapat diubah.</div>
             </div>
 
             <div class="col-sm-6">

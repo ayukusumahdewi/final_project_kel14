@@ -51,31 +51,84 @@ $ambilKolom = static function (PDO $dbConn, string $tabel): array {
     return $kolom;
 };
 
-$userIdLogin   = (int) ($_SESSION['user_id'] ?? ($_SESSION['id_user'] ?? 0));
+$userIdLogin = 0;
+foreach (['user_id', 'id_user', 'id', 'id_pengguna', 'akun_id'] as $kId) {
+    if (!empty($_SESSION[$kId]) && is_numeric($_SESSION[$kId]) && (int) $_SESSION[$kId] > 0) {
+        $userIdLogin = (int) $_SESSION[$kId];
+        break;
+    }
+}
+
 $usernameLogin = trim((string) ($_SESSION['username'] ?? ''));
+$namaLogin     = trim((string) ($_SESSION['nama_lengkap'] ?? ($_SESSION['nama'] ?? '')));
 
 $daftarAnak = [];
 if ($adaTabel($pdo, 'siswa')) {
     try {
         $kolSw = $ambilKolom($pdo, 'siswa');
-        if (in_array('wali_murid_id', $kolSw, true) && $adaTabel($pdo, 'wali_murid')) {
-            $kolWm = $ambilKolom($pdo, 'wali_murid');
-            if (in_array('user_id', $kolWm, true) && $userIdLogin > 0) {
-                $stmtWm = $pdo->prepare('SELECT `id` FROM `wali_murid` WHERE `user_id` = :uid');
-                $stmtWm->execute([':uid' => $userIdLogin]);
-                $wmIds = $stmtWm->fetchAll(PDO::FETCH_COLUMN) ?: [];
+        $wmIds = [];
 
-                if ($wmIds !== []) {
-                    $placeholders = implode(',', array_fill(0, count($wmIds), '?'));
-                    $stmtAnak = $pdo->prepare("SELECT * FROM `siswa` WHERE `wali_murid_id` IN ({$placeholders}) ORDER BY `id` ASC");
-                    $stmtAnak->execute($wmIds);
-                    $daftarAnak = $stmtAnak->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        if ($adaTabel($pdo, 'wali_murid')) {
+            $kolWm  = $ambilKolom($pdo, 'wali_murid');
+            $kolPkW = in_array('id', $kolWm, true) ? 'id' : (in_array('wali_murid_id', $kolWm, true) ? 'wali_murid_id' : null);
+
+            if ($kolPkW !== null) {
+                if ($userIdLogin > 0 && in_array('user_id', $kolWm, true)) {
+                    $stmtWm = $pdo->prepare("SELECT `{$kolPkW}` FROM `wali_murid` WHERE `user_id` = :uid");
+                    $stmtWm->execute([':uid' => $userIdLogin]);
+                    $wmIds = array_map('intval', $stmtWm->fetchAll(PDO::FETCH_COLUMN) ?: []);
+                }
+
+                if ($wmIds === [] && $usernameLogin !== '' && $adaTabel($pdo, 'users') && in_array('user_id', $kolWm, true)) {
+                    $kolU   = $ambilKolom($pdo, 'users');
+                    $kolPkU = in_array('id', $kolU, true) ? 'id' : (in_array('id_user', $kolU, true) ? 'id_user' : null);
+                    if ($kolPkU !== null && in_array('username', $kolU, true)) {
+                        $stmtWmU = $pdo->prepare(
+                            "SELECT w.`{$kolPkW}` FROM `wali_murid` w
+                             INNER JOIN `users` u ON u.`{$kolPkU}` = w.`user_id`
+                             WHERE LOWER(TRIM(u.`username`)) = LOWER(:usr)"
+                        );
+                        $stmtWmU->execute([':usr' => $usernameLogin]);
+                        $wmIds = array_map('intval', $stmtWmU->fetchAll(PDO::FETCH_COLUMN) ?: []);
+                    }
+                }
+
+                if ($wmIds === [] && $namaLogin !== '') {
+                    $kolNamaW = in_array('nama_wali', $kolWm, true)
+                        ? 'nama_wali'
+                        : (in_array('nama_wali_murid', $kolWm, true) ? 'nama_wali_murid' : (in_array('nama_lengkap', $kolWm, true) ? 'nama_lengkap' : null));
+                    if ($kolNamaW !== null) {
+                        $stmtWmN = $pdo->prepare("SELECT `{$kolPkW}` FROM `wali_murid` WHERE LOWER(TRIM(`{$kolNamaW}`)) = LOWER(:nama)");
+                        $stmtWmN->execute([':nama' => $namaLogin]);
+                        $wmIds = array_map('intval', $stmtWmN->fetchAll(PDO::FETCH_COLUMN) ?: []);
+                    }
                 }
             }
         }
 
+        $wmIds = array_values(array_unique(array_filter($wmIds, static fn(int $id): bool => $id > 0)));
+
+        if ($wmIds !== [] && $adaTabel($pdo, 'wali_murid_siswa')) {
+            $placeholders = implode(',', array_fill(0, count($wmIds), '?'));
+            $sqlWms = "SELECT DISTINCT s.*
+                       FROM `wali_murid_siswa` wms
+                       INNER JOIN `siswa` s ON s.`id` = wms.`siswa_id`
+                       WHERE wms.`wali_murid_id` IN ({$placeholders})
+                       ORDER BY s.`id` ASC";
+            $stmtWms = $pdo->prepare($sqlWms);
+            $stmtWms->execute($wmIds);
+            $daftarAnak = $stmtWms->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        }
+
+        if ($daftarAnak === [] && $wmIds !== [] && in_array('wali_murid_id', $kolSw, true)) {
+            $placeholders = implode(',', array_fill(0, count($wmIds), '?'));
+            $stmtAnak = $pdo->prepare("SELECT * FROM `siswa` WHERE `wali_murid_id` IN ({$placeholders}) ORDER BY `id` ASC");
+            $stmtAnak->execute($wmIds);
+            $daftarAnak = $stmtAnak->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        }
+
         if ($daftarAnak === [] && $usernameLogin !== '' && in_array('nis', $kolSw, true)) {
-            $stmtAnakNis = $pdo->prepare('SELECT * FROM `siswa` WHERE `nis` = :nis ORDER BY `id` ASC');
+            $stmtAnakNis = $pdo->prepare('SELECT * FROM `siswa` WHERE TRIM(`nis`) = :nis ORDER BY `id` ASC');
             $stmtAnakNis->execute([':nis' => $usernameLogin]);
             $daftarAnak = $stmtAnakNis->fetchAll(PDO::FETCH_ASSOC) ?: [];
         }
@@ -84,16 +137,13 @@ if ($adaTabel($pdo, 'siswa')) {
     }
 }
 
-$anakDipilih = $daftarAnak[0] ?? null;
+$anakDipilih     = $daftarAnak[0] ?? null;
 $daftarNilaiAnak = [];
 
 if ($anakDipilih !== null && $adaTabel($pdo, 'nilai')) {
     try {
         $kolN = $ambilKolom($pdo, 'nilai');
         $kolSwN = in_array('siswa_id', $kolN, true) ? 'siswa_id' : (in_array('id_siswa', $kolN, true) ? 'id_siswa' : null);
-        $kolAngN = in_array('nilai_akhir', $kolN, true)
-            ? 'nilai_akhir'
-            : (in_array('nilai', $kolN, true) ? 'nilai' : (in_array('skor', $kolN, true) ? 'skor' : null));
 
         if ($kolSwN !== null) {
             $sqlN = "SELECT * FROM `nilai` WHERE `{$kolSwN}` = :sid ORDER BY `id` ASC";

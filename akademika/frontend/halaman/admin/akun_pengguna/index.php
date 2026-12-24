@@ -83,6 +83,9 @@ if (isset($pdo) && $pdo instanceof PDO) {
         $hasRoles     = $adaTabel($pdo, 'roles');
         $hasWaliMurid = $adaTabel($pdo, 'wali_murid');
         $kolomWali    = $hasWaliMurid ? $ambilKolom($pdo, 'wali_murid') : [];
+        $hasWms       = $adaTabel($pdo, 'wali_murid_siswa');
+        $hasSiswa     = $adaTabel($pdo, 'siswa');
+        $kolomSiswa   = $hasSiswa ? $ambilKolom($pdo, 'siswa') : [];
 
         if ($daftarAkunGuru === [] && $hasUsers) {
             $kolStatusGuru = in_array('status_akun', $kolomUsers, true) ? "u.`status_akun`" : "'aktif'";
@@ -106,6 +109,69 @@ if (isset($pdo) && $pdo instanceof PDO) {
         }
 
         if ($daftarAkunWaliMurid === []) {
+            $nisByWaliId   = [];
+            $nisByUserId   = [];
+            $siswaInfoById = [];
+
+            if ($hasSiswa) {
+                $kolNamaS = in_array('nama_siswa', $kolomSiswa, true)
+                    ? 'nama_siswa'
+                    : (in_array('nama_lengkap', $kolomSiswa, true) ? 'nama_lengkap' : (in_array('nama', $kolomSiswa, true) ? 'nama' : null));
+                $selS = ['`id`'];
+                if (in_array('nis', $kolomSiswa, true)) {
+                    $selS[] = '`nis`';
+                }
+                if ($kolNamaS !== null) {
+                    $selS[] = "`{$kolNamaS}` AS `nama_siswa`";
+                }
+                $stmtS = $pdo->query('SELECT ' . implode(', ', $selS) . ' FROM `siswa`');
+                if ($stmtS) {
+                    foreach ($stmtS->fetchAll(PDO::FETCH_ASSOC) as $sRow) {
+                        $sid = (int) ($sRow['id'] ?? 0);
+                        if ($sid > 0) {
+                            $siswaInfoById[$sid] = [
+                                'nis'  => trim((string) ($sRow['nis'] ?? '')),
+                                'nama' => trim((string) ($sRow['nama_siswa'] ?? '')),
+                            ];
+                        }
+                    }
+                }
+            }
+
+            $widToUid = [];
+            if ($hasWaliMurid && in_array('id', $kolomWali, true) && in_array('user_id', $kolomWali, true)) {
+                $stmtMapWm = $pdo->query('SELECT `id`, `user_id` FROM `wali_murid`');
+                if ($stmtMapWm) {
+                    foreach ($stmtMapWm->fetchAll(PDO::FETCH_ASSOC) as $mRow) {
+                        $widMap = (int) ($mRow['id'] ?? 0);
+                        $uidMap = (int) ($mRow['user_id'] ?? 0);
+                        if ($widMap > 0) {
+                            $widToUid[$widMap] = $uidMap;
+                        }
+                    }
+                }
+            }
+
+            if ($hasWms && $siswaInfoById !== []) {
+                $stmtWms = $pdo->query('SELECT `wali_murid_id`, `siswa_id` FROM `wali_murid_siswa` ORDER BY `id` ASC');
+                if ($stmtWms) {
+                    foreach ($stmtWms->fetchAll(PDO::FETCH_ASSOC) as $relRow) {
+                        $widRel = (int) ($relRow['wali_murid_id'] ?? 0);
+                        $sidRel = (int) ($relRow['siswa_id'] ?? 0);
+                        if ($widRel > 0 && isset($siswaInfoById[$sidRel])) {
+                            $nisStr = $siswaInfoById[$sidRel]['nis'];
+                            if ($nisStr !== '') {
+                                $nisByWaliId[$widRel][] = $nisStr;
+                                $uidRel = $widToUid[$widRel] ?? 0;
+                                if ($uidRel > 0) {
+                                    $nisByUserId[$uidRel][] = $nisStr;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             $waliByKey = [];
 
             if ($hasUsers) {
@@ -127,12 +193,14 @@ if (isset($pdo) && $pdo instanceof PDO) {
                     $stmtWali = $pdo->query($sqlUsersWali);
                     if ($stmtWali) {
                         foreach ($stmtWali->fetchAll(PDO::FETCH_ASSOC) as $uRow) {
-                            $uid = (int) ($uRow['id'] ?? 0);
-                            $key = $uid > 0 ? 'uid_' . $uid : 'usr_' . (string) ($uRow['username'] ?? '');
+                            $uid      = (int) ($uRow['id'] ?? 0);
+                            $key      = $uid > 0 ? 'uid_' . $uid : 'usr_' . (string) ($uRow['username'] ?? '');
+                            $nisArr   = $uid > 0 ? array_values(array_unique($nisByUserId[$uid] ?? [])) : [];
                             $waliByKey[$key] = [
                                 'id'           => $uid,
                                 'username'     => (string) ($uRow['username'] ?? '-'),
                                 'nama_lengkap' => (string) ($uRow['nama_lengkap'] ?? '-'),
+                                'nis_anak'     => implode(', ', $nisArr),
                                 'status_akun'  => (string) ($uRow['status_akun'] ?? 'aktif'),
                             ];
                         }
@@ -188,12 +256,19 @@ if (isset($pdo) && $pdo instanceof PDO) {
                             $nama = trim((string) ($wRow['nama_lengkap'] ?? '-'));
                         }
 
+                        $nisArr = array_values(array_unique(array_merge(
+                            $wid > 0 ? ($nisByWaliId[$wid] ?? []) : [],
+                            $uid > 0 ? ($nisByUserId[$uid] ?? []) : []
+                        )));
+                        $nisGabung = implode(', ', $nisArr);
+
                         $key = $uid > 0 ? 'uid_' . $uid : 'wid_' . $wid;
                         if (!isset($waliByKey[$key])) {
                             $waliByKey[$key] = [
                                 'id'           => $uid > 0 ? $uid : $wid,
                                 'username'     => $username,
                                 'nama_lengkap' => $nama,
+                                'nis_anak'     => $nisGabung,
                                 'status_akun'  => 'aktif',
                             ];
                         } else {
@@ -202,6 +277,9 @@ if (isset($pdo) && $pdo instanceof PDO) {
                             }
                             if (($waliByKey[$key]['username'] === '' || $waliByKey[$key]['username'] === '-') && $username !== '-') {
                                 $waliByKey[$key]['username'] = $username;
+                            }
+                            if (($waliByKey[$key]['nis_anak'] ?? '') === '' && $nisGabung !== '') {
+                                $waliByKey[$key]['nis_anak'] = $nisGabung;
                             }
                         }
                     }
@@ -271,9 +349,11 @@ $renderBadgeStatus = static function (string $status) use ($escape): string {
     return '<span class="badge rounded-pill text-bg-secondary">' . $escape($status !== '' ? $status : '-') . '</span>';
 };
 
-$renderBarisAkun = static function (array $rows, string $tipeRole, string $labelIdentitas, string $labelKosong) use ($escape, $renderBadgeStatus, $renderTokenInput): void {
+$renderBarisAkun = static function (array $rows, string $tipeRole, string $labelIdentitas, string $labelKosong, bool $tampilkanNisAnak = false) use ($escape, $renderBadgeStatus, $renderTokenInput): void {
+    $jumlahKolom = $tampilkanNisAnak ? 6 : 5;
+
     if ($rows === []) {
-        echo '<tr><td colspan="5" class="text-center text-muted py-4">' . $escape($labelKosong) . '</td></tr>';
+        echo '<tr><td colspan="' . $jumlahKolom . '" class="text-center text-muted py-4">' . $escape($labelKosong) . '</td></tr>';
         return;
     }
 
@@ -281,6 +361,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
         $idAkun     = isset($row['id']) ? (int) $row['id'] : 0;
         $username   = (string) ($row['username'] ?? '');
         $namaLengkp = (string) ($row['nama_lengkap'] ?? '');
+        $nisAnakRow = trim((string) ($row['nis_anak'] ?? ''));
         $statusAkun = strtolower(trim((string) ($row['status_akun'] ?? 'aktif')));
         if (!in_array($statusAkun, ['aktif', 'menunggu', 'ditolak'], true)) {
             $statusAkun = 'aktif';
@@ -293,6 +374,17 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
               <?= $escape($username); ?>
             </span>
           </td>
+          <?php if ($tampilkanNisAnak): ?>
+            <td>
+              <?php if ($nisAnakRow !== ''): ?>
+                <a href="index.php?halaman=wali_murid" class="badge rounded-pill bg-light text-tosca-dark border text-decoration-none px-3 py-1.5" title="Lihat di Data Wali Murid">
+                  <?= $escape($nisAnakRow); ?>
+                </a>
+              <?php else: ?>
+                <span class="text-muted">-</span>
+              <?php endif; ?>
+            </td>
+          <?php endif; ?>
           <td class="fw-semibold"><?= $escape($namaLengkp); ?></td>
           <td><?= $renderBadgeStatus($statusAkun); ?></td>
           <td class="pe-4 text-end">
@@ -307,6 +399,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
                 data-label-identitas="<?= $escape($labelIdentitas); ?>"
                 data-username="<?= $escape($username); ?>"
                 data-nama="<?= $escape($namaLengkp); ?>"
+                data-nis-anak="<?= $escape($nisAnakRow); ?>"
                 data-status="<?= $escape($statusAkun); ?>"
                 title="Edit Akun"
               >
@@ -392,11 +485,19 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
     </div>
   <?php endif; ?>
 
+<<<<<<< Updated upstream
+  <!-- Bagian Buat Akun ID Guru / ID Wali Murid / NIS (disembunyikan saat melihat detail akun guru / wali murid / kepala sekolah) -->
+  <section id="bagianBuatAkun" class="card akademika-card <?= $sedangLihatDetail ? 'd-none' : ''; ?>">
+    <div class="card-header bg-tosca-gradient text-white py-3 px-4 rounded-top-3">
+      <h1 class="h5 fw-bold mb-0">
+        <i class="bi bi-person-plus-fill me-2"></i>Buat Akun Pengguna
+=======
   <!-- Bagian Buat Akun ID Guru / NIS (disembunyikan saat melihat detail akun guru / wali murid / kepala sekolah) -->
   <section id="bagianBuatAkun" class="card akademika-card <?= $sedangLihatDetail ? 'd-none' : ''; ?>">
     <div class="card-header bg-tosca-gradient text-white py-3 px-4 rounded-top-3">
       <h1 class="h5 fw-bold mb-0">
         <i class="bi bi-person-plus-fill me-2"></i>Buat Akun ID Guru / NIS
+>>>>>>> Stashed changes
       </h1>
     </div>
     <div class="card-body p-4">
@@ -404,21 +505,35 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
         <?= $renderTokenInput(); ?>
         <input type="hidden" name="halaman_asal" value="akun_pengguna">
 
-        <div class="col-md-4">
+        <div class="col-md-3">
           <label for="peranAkun" class="form-label small fw-semibold text-tosca-dark">Peran Akun</label>
           <select id="peranAkun" name="role" class="form-select" required>
             <option value="guru">Guru (ID Guru)</option>
+<<<<<<< Updated upstream
+            <option value="wali_murid">Wali Murid (ID Wali Murid)</option>
+=======
             <option value="wali_murid">Wali Murid (NIS)</option>
+>>>>>>> Stashed changes
             <option value="kepala_sekolah">Kepala Sekolah</option>
           </select>
         </div>
 
+<<<<<<< Updated upstream
+        <div class="col-md-3">
+          <label for="usernameNipNis" id="labelUsernameAkun" class="form-label small fw-semibold text-tosca-dark">ID Guru / NIS (Username)</label>
+=======
         <div class="col-md-4">
           <label for="usernameNipNis" class="form-label small fw-semibold text-tosca-dark">ID Guru / NIS (Username)</label>
+>>>>>>> Stashed changes
           <input type="text" id="usernameNipNis" name="username" class="form-control" placeholder="Masukkan ID Guru atau NIS" required>
         </div>
 
-        <div class="col-md-4">
+        <div class="col-md-3 d-none" id="kolomNisAnak">
+          <label for="nisAnakAkun" class="form-label small fw-semibold text-tosca-dark">NIS Anak (Penanda Siswa)</label>
+          <input type="text" id="nisAnakAkun" name="nis_anak" class="form-control" placeholder="Masukkan NIS anak">
+        </div>
+
+        <div class="col-md-3" id="kolomNamaLengkapAkun">
           <label for="namaLengkapAkun" class="form-label small fw-semibold text-tosca-dark">Nama Lengkap</label>
           <input type="text" id="namaLengkapAkun" name="nama_lengkap" class="form-control" placeholder="Masukkan nama lengkap" required>
         </div>
@@ -468,7 +583,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
             <span class="fw-bold fs-4 text-tosca-dark">
               <i class="bi bi-person-hearts me-1"></i> Akun Wali Murid
             </span>
-            <span class="text-muted small"><?= count($daftarAkunWaliMurid); ?> Akun Terdaftar &middot; Identitas NIS</span>
+            <span class="text-muted small"><?= count($daftarAkunWaliMurid); ?> Akun Terdaftar &middot; Login ID Wali Murid</span>
           </button>
         </div>
 
@@ -519,7 +634,11 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
             </tr>
           </thead>
           <tbody>
+<<<<<<< Updated upstream
+            <?php $renderBarisAkun($daftarAkunGuru, 'guru', 'ID Guru (Username)', 'Belum ada data akun guru.', false); ?>
+=======
             <?php $renderBarisAkun($daftarAkunGuru, 'guru', 'ID Guru (Username)', 'Belum ada data akun guru.'); ?>
+>>>>>>> Stashed changes
           </tbody>
         </table>
       </div>
@@ -533,7 +652,7 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
         <h2 class="h5 fw-bold mb-0">
           <i class="bi bi-person-hearts me-2"></i>Data Akun Wali Murid
         </h2>
-        <small class="text-white-50">Daftar akun login wali murid (NIS / Username)</small>
+        <small class="text-white-50">Daftar akun login wali murid (ID Wali Murid / Username)</small>
       </div>
       <div class="d-flex align-items-center gap-2">
         <span class="badge rounded-pill badge-akun-total">
@@ -550,14 +669,19 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
           <thead class="table-light">
             <tr>
               <th class="ps-4" style="width: 60px;">No</th>
+<<<<<<< Updated upstream
+              <th>ID Wali Murid (Username)</th>
+              <th>NIS Anak</th>
+=======
               <th>NIS (Username)</th>
+>>>>>>> Stashed changes
               <th>Nama Lengkap Orang Tua</th>
               <th>Status</th>
               <th class="pe-4 text-end" style="width: 170px;">Aksi</th>
             </tr>
           </thead>
           <tbody>
-            <?php $renderBarisAkun($daftarAkunWaliMurid, 'wali_murid', 'NIS (Username)', 'Belum ada data akun wali murid.'); ?>
+            <?php $renderBarisAkun($daftarAkunWaliMurid, 'wali_murid', 'ID Wali Murid (Username)', 'Belum ada data akun wali murid.', true); ?>
           </tbody>
         </table>
       </div>
@@ -595,7 +719,11 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
             </tr>
           </thead>
           <tbody>
+<<<<<<< Updated upstream
+            <?php $renderBarisAkun($daftarAkunKepalaSekolah, 'kepala_sekolah', 'ID Guru (Username)', 'Belum ada data akun kepala sekolah.', false); ?>
+=======
             <?php $renderBarisAkun($daftarAkunKepalaSekolah, 'kepala_sekolah', 'ID Guru (Username)', 'Belum ada data akun kepala sekolah.'); ?>
+>>>>>>> Stashed changes
           </tbody>
         </table>
       </div>
@@ -623,8 +751,17 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
         <div class="modal-body p-4 d-flex flex-column gap-3">
           <div>
             <label for="editUsername" class="form-label small fw-semibold text-tosca-dark" id="labelEditUsername">ID Guru / NIS (Username)</label>
+<<<<<<< Updated upstream
             <input type="text" class="form-control bg-light" id="editUsername" readonly tabindex="-1">
-            <div class="form-text" style="font-size: 0.72rem;">ID Guru / NIS tidak dapat diubah.</div>
+            <div class="form-text" style="font-size: 0.72rem;">Identitas login tidak dapat diubah.</div>
+          </div>
+
+          <div class="d-none" id="kolomEditNisAnak">
+            <label for="editNisAnak" class="form-label small fw-semibold text-tosca-dark">NIS Anak</label>
+            <input type="text" class="form-control" name="nis_anak" id="editNisAnak" placeholder="Masukkan NIS anak">
+=======
+            <input type="text" class="form-control" name="username" id="editUsername" required>
+>>>>>>> Stashed changes
           </div>
 
           <div>
@@ -669,6 +806,49 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
     const tombolKembali = document.querySelectorAll('.btn-kembali-kotak');
 
     const selectPeran = document.getElementById('peranAkun');
+<<<<<<< Updated upstream
+    const labelUsernameAkun = document.getElementById('labelUsernameAkun');
+    const inputUsernameAkun = document.getElementById('usernameNipNis');
+    const kolomNisAnak = document.getElementById('kolomNisAnak');
+    const inputNisAnak = document.getElementById('nisAnakAkun');
+    const kolomNamaLengkap = document.getElementById('kolomNamaLengkapAkun');
+    const labelNamaLengkap = document.querySelector('label[for="namaLengkapAkun"]');
+    const inputNamaLengkap = document.getElementById('namaLengkapAkun');
+
+    const sinkronFormPeran = () => {
+      if (!selectPeran) return;
+      const isWali = selectPeran.value === 'wali_murid';
+
+      if (kolomNisAnak && inputNisAnak) {
+        kolomNisAnak.classList.toggle('d-none', !isWali);
+        inputNisAnak.required = isWali;
+        if (!isWali) inputNisAnak.value = '';
+      }
+
+      if (kolomNamaLengkap) {
+        kolomNamaLengkap.classList.toggle('col-md-3', isWali);
+        kolomNamaLengkap.classList.toggle('col-md-4', !isWali);
+      }
+
+      if (labelUsernameAkun && inputUsernameAkun) {
+        if (isWali) {
+          labelUsernameAkun.textContent = 'ID Wali Murid (Username)';
+          inputUsernameAkun.placeholder = 'Masukkan ID Wali Murid untuk login';
+        } else {
+          labelUsernameAkun.textContent = 'ID Guru / NIS (Username)';
+          inputUsernameAkun.placeholder = 'Masukkan ID Guru atau NIS';
+        }
+      }
+
+      if (labelNamaLengkap && inputNamaLengkap) {
+        if (isWali) {
+          labelNamaLengkap.textContent = 'Nama Lengkap Orang Tua';
+          inputNamaLengkap.placeholder = 'Masukkan nama lengkap orang tua';
+        } else {
+          labelNamaLengkap.textContent = 'Nama Lengkap';
+          inputNamaLengkap.placeholder = 'Masukkan nama lengkap';
+        }
+=======
     const labelNamaLengkap = document.querySelector('label[for="namaLengkapAkun"]');
     const inputNamaLengkap = document.getElementById('namaLengkapAkun');
 
@@ -680,12 +860,18 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
       } else {
         labelNamaLengkap.textContent = 'Nama Lengkap';
         inputNamaLengkap.placeholder = 'Masukkan nama lengkap';
+>>>>>>> Stashed changes
       }
     };
 
     if (selectPeran) {
+<<<<<<< Updated upstream
+      selectPeran.addEventListener('change', sinkronFormPeran);
+      sinkronFormPeran();
+=======
       selectPeran.addEventListener('change', sinkronLabelNamaLengkap);
       sinkronLabelNamaLengkap();
+>>>>>>> Stashed changes
     }
 
     const tampilkanTipe = (tipe) => {
@@ -722,13 +908,27 @@ $renderBarisAkun = static function (array $rows, string $tipeRole, string $label
         const labelIdentitas = btn.getAttribute('data-label-identitas') || 'ID Guru / NIS (Username)';
         const username = btn.getAttribute('data-username') || '';
         const nama = btn.getAttribute('data-nama') || '';
+        const nisAnak = btn.getAttribute('data-nis-anak') || '';
         const status = btn.getAttribute('data-status') || 'aktif';
+
+        const isWali = role === 'wali_murid';
+        const kolomEditNis = document.getElementById('kolomEditNisAnak');
+        const inputEditNis = document.getElementById('editNisAnak');
+
+        if (kolomEditNis && inputEditNis) {
+          kolomEditNis.classList.toggle('d-none', !isWali);
+          inputEditNis.value = isWali ? nisAnak : '';
+        }
 
         document.getElementById('editAkunId').value = id;
         document.getElementById('editAkunRole').value = role;
         document.getElementById('editAkunKembaliKe').value = role;
         document.getElementById('labelEditUsername').textContent = labelIdentitas;
+<<<<<<< Updated upstream
+        document.getElementById('labelEditNamaLengkap').textContent = isWali
+=======
         document.getElementById('labelEditNamaLengkap').textContent = role === 'wali_murid'
+>>>>>>> Stashed changes
           ? 'Nama Lengkap Orang Tua'
           : 'Nama Lengkap';
         document.getElementById('editUsername').value = username;

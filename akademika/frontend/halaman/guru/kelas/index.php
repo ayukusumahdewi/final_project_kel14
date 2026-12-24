@@ -15,7 +15,7 @@ if (!isset($pdo) || !($pdo instanceof PDO)) {
 
 $escape = static function (?string $teks): string {
     return function_exists('escapeHtml')
-        ? escapeHtml($teks)
+        ? (string) escapeHtml($teks)
         : htmlspecialchars((string) $teks, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 };
 
@@ -33,7 +33,7 @@ $namaGuruLogin = $namaLogin;
 $guruById      = [];
 
 try {
-    $stmtAllG = $pdo->query('SELECT `id`, `user_id`, `nip`, `nama_guru`, `mata_pelajaran` FROM `guru` ORDER BY `id` ASC');
+    $stmtAllG = $pdo->query('SELECT `id`, `user_id`, `nip`, `nama_guru` FROM `guru` ORDER BY `id` ASC');
     foreach ($stmtAllG ? ($stmtAllG->fetchAll(PDO::FETCH_ASSOC) ?: []) : [] as $rg) {
         $gid       = (int) ($rg['id'] ?? 0);
         $uidG      = (int) ($rg['user_id'] ?? 0);
@@ -41,11 +41,10 @@ try {
         $namaBaris = trim((string) ($rg['nama_guru'] ?? ''));
 
         $infoG = [
-            'id'             => $gid,
-            'user_id'        => $uidG,
-            'nip'            => $nipG,
-            'nama_guru'      => $namaBaris,
-            'mata_pelajaran' => trim((string) ($rg['mata_pelajaran'] ?? '')),
+            'id'        => $gid,
+            'user_id'   => $uidG,
+            'nip'       => $nipG,
+            'nama_guru' => $namaBaris,
         ];
 
         if ($gid > 0) {
@@ -67,16 +66,48 @@ try {
     echo '<div class="alert alert-warning rounded-3 small">Info data guru: ' . $escape($e->getMessage()) . '</div>';
 }
 
+// Ambil penugasan wali kelas terbaru (utamakan tahun ajaran & semester aktif)
+$waliByKelas = [];
+try {
+    $stmtPwk = $pdo->query(
+        'SELECT pwk.`kelas_id`,
+                pwk.`guru_id`,
+                pwk.`tahun_ajaran_id`,
+                pwk.`semester_id`,
+                ta.`tahun` AS `nama_tahun`,
+                sm.`nama_semester`
+         FROM `penugasan_wali_kelas` pwk
+         LEFT JOIN `tahun_ajaran` ta ON ta.`id` = pwk.`tahun_ajaran_id`
+         LEFT JOIN `semester` sm ON sm.`id` = pwk.`semester_id`
+         ORDER BY COALESCE(ta.`status_aktif`, 0) DESC, COALESCE(sm.`status_aktif`, 0) DESC, pwk.`id` DESC'
+    );
+    foreach ($stmtPwk ? ($stmtPwk->fetchAll(PDO::FETCH_ASSOC) ?: []) : [] as $pwkRow) {
+        $kidPwk = (int) ($pwkRow['kelas_id'] ?? 0);
+        if ($kidPwk > 0 && !isset($waliByKelas[$kidPwk])) {
+            $waliByKelas[$kidPwk] = $pwkRow;
+        }
+    }
+} catch (Throwable $e) {
+    echo '<div class="alert alert-warning rounded-3 small">Info penugasan wali kelas: ' . $escape($e->getMessage()) . '</div>';
+}
+
 $daftarSemuaKelas  = [];
 $daftarKelasDiampu = [];
 
 try {
-    $stmtK = $pdo->query('SELECT `id`, `kode_kelas`, `nama_kelas`, `tingkat`, `tahun_ajaran_id`, `wali_kelas_guru_id` FROM `kelas` ORDER BY `id` ASC');
+    $stmtK = $pdo->query('SELECT `id`, `kode_kelas`, `nama_kelas`, `tingkat` FROM `kelas` ORDER BY `id` ASC');
     foreach ($stmtK ? ($stmtK->fetchAll(PDO::FETCH_ASSOC) ?: []) : [] as $rk) {
-        $kid      = (int) ($rk['id'] ?? 0);
-        $kodeK    = trim((string) ($rk['kode_kelas'] ?? ''));
-        $namaK    = trim((string) ($rk['nama_kelas'] ?? ($kodeK !== '' ? $kodeK : "Kelas #{$kid}")));
-        $wkGuruId = (int) ($rk['wali_kelas_guru_id'] ?? 0);
+        $kid       = (int) ($rk['id'] ?? 0);
+        $kodeK     = trim((string) ($rk['kode_kelas'] ?? ''));
+        $namaK     = trim((string) ($rk['nama_kelas'] ?? ($kodeK !== '' ? $kodeK : "Kelas #{$kid}")));
+        $pwk       = $waliByKelas[$kid] ?? null;
+        $wkGuruId  = $pwk !== null ? (int) ($pwk['guru_id'] ?? 0) : 0;
+        $taId      = $pwk !== null ? (int) ($pwk['tahun_ajaran_id'] ?? 0) : 0;
+        $smId      = $pwk !== null ? (int) ($pwk['semester_id'] ?? 0) : 0;
+        $namaTahun = $pwk !== null ? trim((string) ($pwk['nama_tahun'] ?? '')) : '';
+        $namaSem   = $pwk !== null ? trim((string) ($pwk['nama_semester'] ?? '')) : '';
+        $periode   = trim($namaTahun . ($namaTahun !== '' && $namaSem !== '' ? ' - ' : '') . $namaSem);
+
         $guruWali = $wkGuruId > 0 ? ($guruById[$wkGuruId] ?? null) : null;
         $wkTampil = ($guruWali !== null && $guruWali['nama_guru'] !== '') ? (string) $guruWali['nama_guru'] : '-';
         $nipWk    = ($guruWali !== null && $guruWali['nip'] !== '') ? (string) $guruWali['nip'] : '-';
@@ -86,7 +117,9 @@ try {
             'kode_kelas'         => $kodeK,
             'nama_kelas'         => $namaK,
             'tingkat'            => trim((string) ($rk['tingkat'] ?? '')),
-            'tahun_ajaran_id'    => (int) ($rk['tahun_ajaran_id'] ?? 0),
+            'tahun_ajaran_id'    => $taId,
+            'semester_id'        => $smId,
+            'periode'            => $periode,
             'wali_kelas_guru_id' => $wkGuruId,
             'wali_kelas'         => $wkTampil,
             'nip_wali'           => $nipWk,
@@ -148,7 +181,12 @@ if ($roleCek === 'guru' && $daftarKelasDiampu === []) {
                   <?php foreach ($daftarWaliKelasTampil as $wk): ?>
                     <tr>
                       <td><?= $noUrut++; ?></td>
-                      <td class="fw-bold text-tosca-dark"><?= $escape((string) $wk['nama_kelas']); ?></td>
+                      <td class="fw-bold text-tosca-dark">
+                        <?= $escape((string) $wk['nama_kelas']); ?>
+                        <?php if (!empty($wk['periode'])): ?>
+                          <span class="text-muted small fw-normal">(<?= $escape((string) $wk['periode']); ?>)</span>
+                        <?php endif; ?>
+                      </td>
                       <td><?= $escape((string) $wk['nip_wali']); ?></td>
                       <td class="fw-semibold"><?= $escape((string) $wk['wali_kelas']); ?></td>
                     </tr>
@@ -202,32 +240,55 @@ try {
     echo '<div class="alert alert-warning rounded-3 small">Info siswa kelas: ' . $escape($e->getMessage()) . '</div>';
 }
 
-$daftarMapel = [];
-$kkmDefault  = 75.0;
+$kkmDefault = 75.0;
 try {
-    $stmtMp = $pdo->query('SELECT `id`, `nama_mapel`, `kkm` FROM `mata_pelajaran` ORDER BY `id` ASC');
+    $stmtPeng = $pdo->query('SELECT `kkm_default` FROM `pengaturan_nilai` ORDER BY `id` DESC LIMIT 1');
+    $rowPeng  = $stmtPeng ? $stmtPeng->fetch(PDO::FETCH_ASSOC) : false;
+    if (is_array($rowPeng) && isset($rowPeng['kkm_default']) && is_numeric($rowPeng['kkm_default'])) {
+        $kkmDefault = (float) $rowPeng['kkm_default'];
+    }
+} catch (Throwable) {
+    $kkmDefault = 75.0;
+}
+
+$daftarMapel = [];
+try {
+    $stmtMp      = $pdo->query('SELECT `id`, `nama_mapel` FROM `mata_pelajaran` ORDER BY `id` ASC');
     $daftarMapel = $stmtMp ? ($stmtMp->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
 } catch (Throwable) {
     $daftarMapel = [];
 }
 
-$nilaiSiswaMapel = [];
+$nilaiSiswaMapel   = [];
 $jumlahNilaiTerisi = 0;
 try {
     if ($kelasAktifId > 0) {
-        $stmtN = $pdo->prepare(
-            'SELECT `siswa_id`, `mata_pelajaran_id`, `nilai_akhir`
-             FROM `nilai`
-             WHERE `kelas_id` = :kid'
-        );
-        $stmtN->execute([':kid' => $kelasAktifId]);
+        $sqlNilai    = 'SELECT `siswa_id`, `mata_pelajaran_id`, `nilai_akhir` FROM `nilai` WHERE `kelas_id` = :kid';
+        $paramsNilai = [':kid' => $kelasAktifId];
+
+        $taAktifKelas = (int) ($kelasAktifInfo['tahun_ajaran_id'] ?? 0);
+        $smAktifKelas = (int) ($kelasAktifInfo['semester_id'] ?? 0);
+        if ($taAktifKelas > 0) {
+            $sqlNilai .= ' AND `tahun_ajaran_id` = :ta_id';
+            $paramsNilai[':ta_id'] = $taAktifKelas;
+        }
+        if ($smAktifKelas > 0) {
+            $sqlNilai .= ' AND `semester_id` = :sm_id';
+            $paramsNilai[':sm_id'] = $smAktifKelas;
+        }
+        $sqlNilai .= ' ORDER BY `id` ASC';
+
+        $stmtN = $pdo->prepare($sqlNilai);
+        $stmtN->execute($paramsNilai);
         foreach ($stmtN->fetchAll(PDO::FETCH_ASSOC) ?: [] as $rn) {
             $sid = (int) ($rn['siswa_id'] ?? 0);
             $mid = (int) ($rn['mata_pelajaran_id'] ?? 0);
             $val = $rn['nilai_akhir'] ?? null;
             if ($sid > 0 && $val !== null && $val !== '') {
+                if (!isset($nilaiSiswaMapel[$sid][$mid])) {
+                    $jumlahNilaiTerisi++;
+                }
                 $nilaiSiswaMapel[$sid][$mid] = (float) $val;
-                $jumlahNilaiTerisi++;
             }
         }
     }
@@ -269,6 +330,9 @@ if ($siswaRaporDipilih === null && $daftarSiswaKelas !== []) {
         </h1>
         <small class="text-white-50">
           Wali Kelas: <?= $escape((string) ($kelasAktifInfo['wali_kelas'] ?? $namaGuruLogin)); ?>
+          <?php if (!empty($kelasAktifInfo['periode'])): ?>
+            &middot; Periode: <?= $escape((string) $kelasAktifInfo['periode']); ?>
+          <?php endif; ?>
           &middot; Status Nilai: <strong><?= $statusTerkunciKelas ? 'TERKUNCI' : 'TERBUKA'; ?></strong>
         </small>
       </div>
@@ -369,9 +433,9 @@ if ($siswaRaporDipilih === null && $daftarSiswaKelas !== []) {
               <tbody>
                 <?php foreach ($daftarSiswaKelas as $idx => $sw): ?>
                   <?php
-                  $sidSw = (int) ($sw['id'] ?? 0);
-                  $mapNilaiSw = $nilaiSiswaMapel[$sidSw] ?? [];
-                  $terisiSw = 0;
+                  $sidSw        = (int) ($sw['id'] ?? 0);
+                  $mapNilaiSw   = $nilaiSiswaMapel[$sidSw] ?? [];
+                  $terisiSw     = 0;
                   $totalNilaiSw = 0.0;
 
                   if ($daftarMapel !== []) {
@@ -383,11 +447,11 @@ if ($siswaRaporDipilih === null && $daftarSiswaKelas !== []) {
                           }
                       }
                   } else {
-                      $terisiSw = count($mapNilaiSw);
+                      $terisiSw     = count($mapNilaiSw);
                       $totalNilaiSw = array_sum($mapNilaiSw);
                   }
 
-                  $rataSw = $terisiSw > 0 ? round($totalNilaiSw / $terisiSw, 1) : null;
+                  $rataSw    = $terisiSw > 0 ? round($totalNilaiSw / $terisiSw, 1) : null;
                   $lengkapSw = $terisiSw >= ($daftarMapel !== [] ? count($daftarMapel) : ($terisiSw > 0 ? $terisiSw : 1));
                   ?>
                   <tr>
@@ -465,7 +529,7 @@ if ($siswaRaporDipilih === null && $daftarSiswaKelas !== []) {
                   <?php foreach ($daftarMapel as $mIdx => $mp): ?>
                     <?php
                     $midRap = (int) ($mp['id'] ?? 0);
-                    $kkmRap = isset($mp['kkm']) && is_numeric($mp['kkm']) ? (float) $mp['kkm'] : $kkmDefault;
+                    $kkmRap = $kkmDefault;
                     $valRap = $mapRap[$midRap] ?? null;
                     $tuntas = $valRap !== null && $valRap >= $kkmRap;
                     ?>
