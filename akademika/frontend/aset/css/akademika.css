@@ -1,101 +1,218 @@
-:root {
-  --ak-teal: #008080;
-  --ak-teal-dark: #005f5f;
-  --ak-tosca: #40e0d0;
-  --ak-tosca-mid: #20b2aa;
-  --ak-bg-soft: #eefaf9;
-  --ak-border-soft: #bce8e4;
-  --ak-teks-gelap: #0b3d3d;
+:root,
+[data-bs-theme="light"] {
+  --pal-c1: #00C5CD;
+  --pal-c2: #00CED1;
+  --pal-c3: #20B2AA;
+  --pal-c4: #48D1CC;
+  --pal-c5: #40E0D0;
+  --pal-ink: #043335;
+  --pal-muted-ink: #0a5b5e;
+  --pal-soft: #effdfd;
+  --pal-surface: #f4fdfd;
+  --pal-border: #8be6e2;
+
+  /* Variabel tema aplikasi & Bootstrap */
+  --tosca: var(--pal-c3);
+  --tosca-dark: var(--pal-ink);
+  --tosca-light: var(--pal-soft);
+  --ak-primary: var(--pal-c3);
+  --ak-primary-dark: var(--pal-ink);
+  --ak-primary-light: var(--pal-soft);
+  --ak-accent: var(--pal-c1);
+  --ak-border: var(--pal-border);
+
+  --bs-primary: var(--pal-c3);
+  --bs-primary-rgb: 32, 178, 170;
+  --bs-info: var(--pal-c1);
+  --bs-info-rgb: 0, 197, 205;
+  --bs-link-color: var(--pal-muted-ink);
+  --bs-link-hover-color: var(--pal-ink);
+  --bs-body-color: var(--pal-ink);
+  --bs-body-bg: var(--pal-surface);
 }
 
-body.akademika-body {
-  background-color: var(--ak-bg-soft);
-  color: var(--ak-teks-gelap);
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
+html,
+body {
+  background-color: var(--pal-surface);
+  color: var(--pal-ink);
+}
+
+a {
+  color: var(--pal-muted-ink);
+}
+
+a:hover {
+  color: var(--pal-ink);
+}
+
+/* Utilitas warna tema */
+.text-tosca,
 .text-tosca-dark {
-  color: var(--ak-teal-dark) !important;
+  color: var(--pal-ink) !important;
 }
 
-.text-tosca-primary {
-  color: var(--ak-teal) !important;
+.bg-tosca-light {
+  background-color: var(--pal-soft) !important;
 }
 
+.bg-tosca,
 .bg-tosca-gradient {
-  background: linear-gradient(135deg, var(--ak-teal-dark) 0%, var(--ak-teal) 55%, var(--ak-tosca-mid) 100%) !important;
+  background: linear-gradient(120deg, var(--pal-c3) 0%, var(--pal-c1) 55%, var(--pal-c2) 100%) !important;
   color: #ffffff !important;
 }
 
-.akademika-sidebar {
-  background: linear-gradient(180deg, var(--ak-teal-dark) 0%, var(--ak-teal) 70%, var(--ak-tosca-mid) 100%);
+/* Sidebar, topbar & navigasi */
+.sidebar,
+.ak-sidebar,
+.akademika-sidebar,
+aside.sidebar,
+nav.sidebar {
+  background: linear-gradient(180deg, var(--pal-c3) 0%, var(--pal-c2) 55%, var(--pal-c1) 100%) !important;
+  color: #ffffff !important;
+  border-color: var(--pal-c4) !important;
+}
+
+.sidebar .nav-link,
+.ak-sidebar .nav-link,
+.akademika-sidebar .nav-link,
+aside a,
+nav.sidebar a {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.sidebar .nav-link:hover,
+.ak-sidebar .nav-link:hover,
+.akademika-sidebar .nav-link:hover,
+aside a:hover {
   color: #ffffff;
-}
-
-.akademika-sidebar .nav-link {
-  color: rgba(255, 255, 255, 0.88);
-  border-radius: 0.5rem;
-  padding: 0.55rem 0.75rem;
-  transition: background-color 0.2s ease, color 0.2s ease;
-}
-
-.akademika-sidebar .nav-link:hover {
   background-color: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
 }
 
-.akademika-sidebar .nav-link.active {
-  background: linear-gradient(90deg, var(--ak-tosca-mid), var(--ak-tosca));
-  color: #062b2b !important;
+.sidebar .nav-link.active,
+.ak-sidebar .nav-link.active,
+.akademika-sidebar .nav-link.active,
+.nav-pills .nav-link.active,
+.list-group-item.active {
+  background: linear-gradient(120deg, var(--pal-c5) 0%, var(--pal-c4) 60%, var(--pal-c2) 100%) !important;
+  color: var(--pal-ink) !important;
+  font-weight: 600;
+  border-color: var(--pal-c4) !important;
 }
 
-.akademika-card {
+/* Card & modal */
+.card,
+.akademika-card,
+.modal-content {
+  border-color: var(--pal-border) !important;
   background-color: #ffffff;
-  border: 1px solid var(--ak-border-soft);
-  border-radius: 0.85rem;
-  box-shadow: 0 4px 16px rgba(0, 128, 128, 0.06);
 }
 
-.akademika-card-hover {
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+.card-header.bg-tosca-gradient,
+.card-header.bg-tosca,
+.modal-header.bg-tosca-gradient,
+.modal-header.bg-tosca {
+  background: linear-gradient(120deg, var(--pal-c3) 0%, var(--pal-c1) 55%, var(--pal-c2) 100%) !important;
+  color: #ffffff !important;
 }
 
-.akademika-card-hover:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 22px rgba(0, 128, 128, 0.12);
+/* Tabel */
+.table {
+  color: var(--pal-ink);
+  border-color: var(--pal-border);
 }
 
-.btn-tosca {
-  background: linear-gradient(135deg, var(--ak-teal) 0%, var(--ak-tosca-mid) 100%);
-  border: none;
-  color: #ffffff;
+.table thead th,
+.table-light th,
+thead.table-light th {
+  background-color: var(--pal-soft) !important;
+  color: var(--pal-ink) !important;
+  border-bottom-color: var(--pal-border) !important;
+}
+
+.table-hover tbody tr:hover {
+  background-color: rgba(64, 224, 208, 0.14) !important;
+}
+
+/* Badge & pill */
+.badge.bg-light.text-tosca-dark,
+.badge.bg-info-subtle,
+.badge.bg-primary-subtle,
+.badge.bg-success-subtle {
+  background-color: rgba(64, 224, 208, 0.24) !important;
+  color: var(--pal-ink) !important;
+  border: 1px solid var(--pal-c4) !important;
+}
+
+/* Tombol */
+.btn-tosca,
+.btn-primary {
+  background: linear-gradient(135deg, var(--pal-c5) 0%, var(--pal-c4) 50%, var(--pal-c2) 100%) !important;
+  border-color: var(--pal-c3) !important;
+  color: var(--pal-ink) !important;
+  font-weight: 600;
 }
 
 .btn-tosca:hover,
-.btn-tosca:focus {
-  background: linear-gradient(135deg, var(--ak-teal-dark) 0%, var(--ak-teal) 100%);
-  color: #ffffff;
+.btn-tosca:focus,
+.btn-primary:hover,
+.btn-primary:focus {
+  background: linear-gradient(135deg, var(--pal-c4) 0%, var(--pal-c1) 100%) !important;
+  border-color: var(--pal-c1) !important;
+  color: var(--pal-ink) !important;
 }
 
-.btn-outline-tosca {
-  border-color: var(--ak-teal);
-  color: var(--ak-teal-dark);
+.btn-outline-tosca,
+.btn-outline-primary {
+  color: var(--pal-ink) !important;
+  border-color: var(--pal-c3) !important;
+  background-color: rgba(72, 209, 204, 0.12) !important;
 }
 
 .btn-outline-tosca:hover,
-.btn-outline-tosca:focus {
-  background-color: var(--ak-teal);
-  border-color: var(--ak-teal);
-  color: #ffffff;
+.btn-outline-tosca:focus,
+.btn-outline-primary:hover,
+.btn-outline-primary:focus {
+  color: #ffffff !important;
+  background-color: var(--pal-c3) !important;
+  border-color: var(--pal-c3) !important;
+}
+
+/* Input, select & textarea */
+.form-control,
+.form-select {
+  border-color: var(--pal-border);
+  color: var(--pal-ink);
 }
 
 .form-control:focus,
 .form-select:focus {
-  border-color: var(--ak-tosca-mid);
-  box-shadow: 0 0 0 0.2rem rgba(32, 178, 170, 0.22);
+  border-color: var(--pal-c1) !important;
+  box-shadow: 0 0 0 0.2rem rgba(0, 197, 205, 0.25) !important;
 }
 
-.table thead.table-light th {
-  background-color: #e3f6f5;
-  color: var(--ak-teal-dark);
-  border-bottom-color: var(--ak-border-soft);
+.form-control[readonly] {
+  background-color: var(--pal-soft) !important;
+  color: var(--pal-ink) !important;
+}
+
+/* Pagination & progress */
+.page-item.active .page-link {
+  background-color: var(--pal-c3) !important;
+  border-color: var(--pal-c3) !important;
+  color: #ffffff !important;
+}
+
+.page-link {
+  color: var(--pal-ink);
+  border-color: var(--pal-border);
+}
+
+.progress-bar {
+  background: linear-gradient(90deg, var(--pal-c3) 0%, var(--pal-c1) 100%) !important;
 }
