@@ -136,6 +136,7 @@ if (!$tokenValid) {
 
 $namaLengkap  = trim((string) ($_POST['nama_lengkap'] ?? ($_POST['nama_wali'] ?? ($_POST['nama'] ?? ''))));
 $username     = trim((string) ($_POST['username'] ?? ($_POST['nis'] ?? ($_POST['nip'] ?? ($_POST['id_pengguna'] ?? '')))));
+$nisAnak      = trim((string) ($_POST['nis_anak'] ?? ''));
 $passwordAwal = (string) ($_POST['password_awal'] ?? ($_POST['password'] ?? ''));
 $roleTujuan   = strtolower(trim((string) ($_POST['role_tujuan'] ?? ($_POST['role'] ?? ($_POST['peran'] ?? '')))));
 
@@ -148,7 +149,7 @@ if (str_contains($roleTujuan, 'kepala')) {
 }
 
 if ($namaLengkap === '' || $username === '' || $passwordAwal === '') {
-    $setPesan('danger', 'Peran, ID Guru / NIS (Username), Nama Lengkap Orang tua, dan Password wajib diisi.');
+    $setPesan('danger', 'Peran, ID / Username, Nama Lengkap, dan Password wajib diisi.');
     header('Location: ' . $redirectUrl);
     exit;
 }
@@ -195,10 +196,51 @@ try {
         throw new RuntimeException('Tabel users belum tersedia di database.');
     }
 
-    $kolUsers   = $ambilKolom($pdo, 'users');
-    $kolPkUser  = in_array('id', $kolUsers, true) ? 'id' : (in_array('id_user', $kolUsers, true) ? 'id_user' : null);
+    $kolUsers  = $ambilKolom($pdo, 'users');
+    $kolPkUser = in_array('id', $kolUsers, true) ? 'id' : (in_array('id_user', $kolUsers, true) ? 'id_user' : null);
     if ($kolPkUser === null || !in_array('username', $kolUsers, true)) {
         throw new RuntimeException('Struktur kolom tabel users tidak sesuai.');
+    }
+
+    // Jika peran wali murid dan NIS anak diisi, cari data siswa terlebih dahulu
+    $siswaIdTerkait = 0;
+    $kelasIdSiswa   = null;
+    $tingkatSiswa   = null;
+
+    if ($roleTujuan === 'wali_murid' && $nisAnak !== '') {
+        if (!$adaTabel($pdo, 'siswa')) {
+            throw new RuntimeException('Tabel siswa belum tersedia di database.');
+        }
+        $kolSiswa = $ambilKolom($pdo, 'siswa');
+        if (!in_array('nis', $kolSiswa, true)) {
+            throw new RuntimeException('Kolom nis pada tabel siswa tidak ditemukan.');
+        }
+
+        $selSiswa = ['`id`'];
+        if (in_array('kelas_id', $kolSiswa, true)) {
+            $selSiswa[] = '`kelas_id`';
+        }
+        if (in_array('tingkat', $kolSiswa, true)) {
+            $selSiswa[] = '`tingkat`';
+        }
+
+        $stmtSiswa = $pdo->prepare(
+            'SELECT ' . implode(', ', $selSiswa) . ' FROM `siswa` WHERE TRIM(`nis`) = :nis LIMIT 1'
+        );
+        $stmtSiswa->execute([':nis' => $nisAnak]);
+        $rowSiswa = $stmtSiswa->fetch(PDO::FETCH_ASSOC);
+
+        if (!$rowSiswa) {
+            throw new RuntimeException("Siswa dengan NIS \"{$nisAnak}\" tidak ditemukan. Periksa kembali NIS anak.");
+        }
+
+        $siswaIdTerkait = (int) ($rowSiswa['id'] ?? 0);
+        if (array_key_exists('kelas_id', $rowSiswa) && $rowSiswa['kelas_id'] !== null && $rowSiswa['kelas_id'] !== '') {
+            $kelasIdSiswa = (int) $rowSiswa['kelas_id'];
+        }
+        if (array_key_exists('tingkat', $rowSiswa) && $rowSiswa['tingkat'] !== null && trim((string) $rowSiswa['tingkat']) !== '') {
+            $tingkatSiswa = trim((string) $rowSiswa['tingkat']);
+        }
     }
 
     $hashPassword = password_hash($passwordAwal, PASSWORD_DEFAULT);
@@ -214,7 +256,7 @@ try {
         $paramsU   = [':id' => $existingUserId];
 
         if (in_array('nama_lengkap', $kolUsers, true)) {
-            $setPartsU[]             = '`nama_lengkap` = :nama_lengkap';
+            $setPartsU[]              = '`nama_lengkap` = :nama_lengkap';
             $paramsU[':nama_lengkap'] = $namaLengkap;
         } elseif (in_array('nama', $kolUsers, true)) {
             $setPartsU[]      = '`nama` = :nama';
@@ -222,22 +264,22 @@ try {
         }
 
         if (in_array('password', $kolUsers, true)) {
-            $setPartsU[]             = '`password` = :password_val';
+            $setPartsU[]              = '`password` = :password_val';
             $paramsU[':password_val'] = $hashPassword;
         }
 
         if (in_array('role', $kolUsers, true)) {
-            $setPartsU[]         = '`role` = :role_val';
+            $setPartsU[]          = '`role` = :role_val';
             $paramsU[':role_val'] = $roleTujuan;
         }
 
         if (in_array('role_aktif', $kolUsers, true)) {
-            $setPartsU[]               = '`role_aktif` = :role_aktif_val';
+            $setPartsU[]                = '`role_aktif` = :role_aktif_val';
             $paramsU[':role_aktif_val'] = $roleTujuan;
         }
 
         if (in_array('daftar_role', $kolUsers, true)) {
-            $setPartsU[]                = '`daftar_role` = :daftar_role_val';
+            $setPartsU[]                 = '`daftar_role` = :daftar_role_val';
             $paramsU[':daftar_role_val'] = $roleTujuan;
         }
 
@@ -250,7 +292,7 @@ try {
         }
 
         if ($setPartsU !== []) {
-            $pdo->prepare("UPDATE `users` SET " . implode(', ', $setPartsU) . " WHERE `{$kolPkUser}` = :id")
+            $pdo->prepare('UPDATE `users` SET ' . implode(', ', $setPartsU) . " WHERE `{$kolPkUser}` = :id")
                 ->execute($paramsU);
         }
         $userId = $existingUserId;
@@ -260,8 +302,8 @@ try {
         $paramsU  = [':username' => $username];
 
         if (in_array('nama_lengkap', $kolUsers, true)) {
-            $insColsU[]              = '`nama_lengkap`';
-            $insValsU[]              = ':nama_lengkap';
+            $insColsU[]               = '`nama_lengkap`';
+            $insValsU[]               = ':nama_lengkap';
             $paramsU[':nama_lengkap'] = $namaLengkap;
         } elseif (in_array('nama', $kolUsers, true)) {
             $insColsU[]       = '`nama`';
@@ -270,26 +312,26 @@ try {
         }
 
         if (in_array('password', $kolUsers, true)) {
-            $insColsU[]              = '`password`';
-            $insValsU[]              = ':password_val';
+            $insColsU[]               = '`password`';
+            $insValsU[]               = ':password_val';
             $paramsU[':password_val'] = $hashPassword;
         }
 
         if (in_array('role', $kolUsers, true)) {
-            $insColsU[]          = '`role`';
-            $insValsU[]          = ':role_val';
+            $insColsU[]           = '`role`';
+            $insValsU[]           = ':role_val';
             $paramsU[':role_val'] = $roleTujuan;
         }
 
         if (in_array('role_aktif', $kolUsers, true)) {
-            $insColsU[]                = '`role_aktif`';
-            $insValsU[]                = ':role_aktif_val';
+            $insColsU[]                 = '`role_aktif`';
+            $insValsU[]                 = ':role_aktif_val';
             $paramsU[':role_aktif_val'] = $roleTujuan;
         }
 
         if (in_array('daftar_role', $kolUsers, true)) {
-            $insColsU[]                 = '`daftar_role`';
-            $insValsU[]                 = ':daftar_role_val';
+            $insColsU[]                  = '`daftar_role`';
+            $insValsU[]                  = ':daftar_role_val';
             $paramsU[':daftar_role_val'] = $roleTujuan;
         }
 
@@ -357,27 +399,75 @@ try {
                 ? 'nama_wali'
                 : (in_array('nama_wali_murid', $kolWm, true) ? 'nama_wali_murid' : (in_array('nama_lengkap', $kolWm, true) ? 'nama_lengkap' : null));
 
-            if ($adaWm !== false && $kolPkWm !== null && $kolNamaWm !== null) {
-                $pdo->prepare("UPDATE `wali_murid` SET `{$kolNamaWm}` = :nama WHERE `{$kolPkWm}` = :id")
-                    ->execute([':nama' => $namaLengkap, ':id' => (int) $adaWm]);
+            $waliMuridId = 0;
+
+            if ($adaWm !== false && $kolPkWm !== null) {
+                $waliMuridId = (int) $adaWm;
+                $setWm       = [];
+                $paramsWmUpd = [':id' => $waliMuridId];
+
+                if ($kolNamaWm !== null) {
+                    $setWm[]            = "`{$kolNamaWm}` = :nama";
+                    $paramsWmUpd[':nama'] = $namaLengkap;
+                }
+                if ($kelasIdSiswa !== null && in_array('kelas_id', $kolWm, true)) {
+                    $setWm[]                = '`kelas_id` = :kelas_id';
+                    $paramsWmUpd[':kelas_id'] = $kelasIdSiswa;
+                }
+                if ($tingkatSiswa !== null && in_array('tingkat', $kolWm, true)) {
+                    $setWm[]                = '`tingkat` = :tingkat';
+                    $paramsWmUpd[':tingkat'] = $tingkatSiswa;
+                }
+
+                if ($setWm !== []) {
+                    $pdo->prepare('UPDATE `wali_murid` SET ' . implode(', ', $setWm) . " WHERE `{$kolPkWm}` = :id")
+                        ->execute($paramsWmUpd);
+                }
             } elseif ($adaWm === false) {
                 $insColsWm = ['`user_id`'];
                 $insValsWm = [':uid'];
                 $paramsWm  = [':uid' => $userId];
 
                 if ($kolNamaWm !== null) {
-                    $insColsWm[]        = "`{$kolNamaWm}`";
-                    $insValsWm[]        = ':nama';
-                    $paramsWm[':nama']  = $namaLengkap;
+                    $insColsWm[]       = "`{$kolNamaWm}`";
+                    $insValsWm[]       = ':nama';
+                    $paramsWm[':nama'] = $namaLengkap;
                 }
                 if (in_array('hubungan', $kolWm, true)) {
-                    $insColsWm[]             = '`hubungan`';
-                    $insValsWm[]             = ':hubungan';
-                    $paramsWm[':hubungan']   = 'Wali';
+                    $insColsWm[]           = '`hubungan`';
+                    $insValsWm[]           = ':hubungan';
+                    $paramsWm[':hubungan'] = 'Wali';
+                }
+                if ($kelasIdSiswa !== null && in_array('kelas_id', $kolWm, true)) {
+                    $insColsWm[]           = '`kelas_id`';
+                    $insValsWm[]           = ':kelas_id';
+                    $paramsWm[':kelas_id'] = $kelasIdSiswa;
+                }
+                if ($tingkatSiswa !== null && in_array('tingkat', $kolWm, true)) {
+                    $insColsWm[]          = '`tingkat`';
+                    $insValsWm[]          = ':tingkat';
+                    $paramsWm[':tingkat'] = $tingkatSiswa;
                 }
 
                 $pdo->prepare('INSERT INTO `wali_murid` (' . implode(', ', $insColsWm) . ') VALUES (' . implode(', ', $insValsWm) . ')')
                     ->execute($paramsWm);
+                $waliMuridId = (int) $pdo->lastInsertId();
+            }
+
+            // Simpan relasi anak ke tabel wali_murid_siswa jika NIS anak diisi
+            if ($waliMuridId > 0 && $siswaIdTerkait > 0 && $adaTabel($pdo, 'wali_murid_siswa')) {
+                $kolWms = $ambilKolom($pdo, 'wali_murid_siswa');
+                if (in_array('wali_murid_id', $kolWms, true) && in_array('siswa_id', $kolWms, true)) {
+                    $stmtCekWms = $pdo->prepare(
+                        'SELECT COUNT(*) FROM `wali_murid_siswa` WHERE `wali_murid_id` = :wid AND `siswa_id` = :sid'
+                    );
+                    $stmtCekWms->execute([':wid' => $waliMuridId, ':sid' => $siswaIdTerkait]);
+                    if ((int) $stmtCekWms->fetchColumn() === 0) {
+                        $pdo->prepare(
+                            'INSERT INTO `wali_murid_siswa` (`wali_murid_id`, `siswa_id`) VALUES (:wid, :sid)'
+                        )->execute([':wid' => $waliMuridId, ':sid' => $siswaIdTerkait]);
+                    }
+                }
             }
         }
     }
@@ -389,7 +479,8 @@ try {
         'kepala_sekolah' => 'Kepala Sekolah',
         default          => 'Guru',
     };
-    $setPesan('success', "Akun {$labelPeran} dengan username/ID \"{$username}\" berhasil disimpan.");
+    $infoAnak = ($roleTujuan === 'wali_murid' && $nisAnak !== '') ? " (terhubung ke NIS anak {$nisAnak})" : '';
+    $setPesan('success', "Akun {$labelPeran} dengan username/ID \"{$username}\"{$infoAnak} berhasil disimpan.");
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) {
         $pdo->rollBack();
