@@ -46,6 +46,12 @@ if (class_exists('PerantaraAutentikasi') && method_exists('PerantaraAutentikasi'
     exit;
 }
 
+// Cek durasi sesi login (5 menit = 300 detik) setelah user terverifikasi login
+$fileTimeout = __DIR__ . '/backend/pengendali/sesi_timeout.php';
+if (is_file($fileTimeout)) {
+    require_once $fileTimeout;
+}
+
 $pdo          = null;
 $errorKoneksi = null;
 
@@ -217,6 +223,12 @@ $ruteUmum = [
 ];
 
 $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
+
+$durasiDetik = defined('DURASI_LOGIN_DETIK') ? (int) DURASI_LOGIN_DETIK : 300;
+$patokanSesi = (defined('BATASI_TOTAL_DURASI_LOGIN') && BATASI_TOTAL_DURASI_LOGIN)
+    ? (int) ($_SESSION['waktu_login_awal'] ?? time())
+    : (int) ($_SESSION['aktivitas_terakhir'] ?? time());
+$sisaDetik   = max(1, $durasiDetik - (time() - $patokanSesi));
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -408,10 +420,16 @@ $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
   <script>
     document.addEventListener('DOMContentLoaded', function () {
       const btnToggle = document.getElementById('btnToggleSidebar');
-      if (!btnToggle) return;
-      btnToggle.addEventListener('click', function () {
-        document.body.classList.toggle('sidebar-tertutup');
-      });
+      if (btnToggle) {
+        btnToggle.addEventListener('click', function () {
+          document.body.classList.toggle('sidebar-tertutup');
+        });
+      }
+
+      const sisaMs = <?= $sisaDetik * 1000; ?>;
+      setTimeout(function () {
+        window.location.href = 'login.php?timeout=1';
+      }, sisaMs);
     });
   </script>
 </body>
