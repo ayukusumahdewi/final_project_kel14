@@ -32,7 +32,7 @@ if (function_exists('mulaiSessionAman')) {
 }
 
 $sedangTimeout = isset($_GET['timeout']) && $_GET['timeout'] === '1';
-$pesanTimeout = '';
+$pesanTimeout  = '';
 
 if (!empty($_SESSION['flash_logout'])) {
     $pesanTimeout = (string) $_SESSION['flash_logout'];
@@ -42,24 +42,14 @@ if (!empty($_SESSION['flash_logout'])) {
 if ($sedangTimeout) {
     $_SESSION = [];
 
-    if (ini_get('session.use_cookies')) {
-        $params = session_get_cookie_params();
-        setcookie(
-            session_name(),
-            '',
-            [
-                'expires'  => time() - 42000,
-                'path'     => $params['path'] ?: '/',
-                'domain'   => $params['domain'] ?: '',
-                'secure'   => (bool) $params['secure'],
-                'httponly' => (bool) $params['httponly'],
-                'samesite' => $params['samesite'] ?: 'Lax',
-            ]
-        );
-    }
-
     if ($pesanTimeout === '') {
         $pesanTimeout = 'Sesi login Anda telah berakhir setelah 5 menit. Silakan login kembali.';
+    }
+
+    if (function_exists('buatTokenKeamanan')) {
+        buatTokenKeamanan(true);
+    } else {
+        $_SESSION['token_keamanan_form'] = bin2hex(random_bytes(32));
     }
 } elseif (!empty($_SESSION['user_id'])) {
     header('Location: index.php?halaman=beranda');
@@ -74,7 +64,7 @@ $flash = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
 $errorLogin = isset($_SESSION['error_login']) && is_string($_SESSION['error_login']) ? $_SESSION['error_login'] : '';
 unset($_SESSION['error_login']);
 
-$lupaPwState = is_array($_SESSION['lupa_pw_state'] ?? null) ? $_SESSION['lupa_pw_state'] : null;
+$lupaPwState     = is_array($_SESSION['lupa_pw_state'] ?? null) ? $_SESSION['lupa_pw_state'] : null;
 $lupaUsernameAwal = (string) ($lupaPwState['username'] ?? '');
 $lupaStatusAwal   = (string) ($lupaPwState['status'] ?? '');
 $lupaExpiresAwal  = (string) ($lupaPwState['expires'] ?? '');
@@ -120,8 +110,9 @@ $peranDipilih = isset($_POST['role_pilihan'], $opsiPeran[$_POST['role_pilihan']]
     ? (string) $_POST['role_pilihan']
     : 'admin';
 
-$jalurAwal = $opsiPeran[$peranDipilih]['jalur_login'];
+$jalurAwal    = $opsiPeran[$peranDipilih]['jalur_login'];
 $kelompokAwal = $opsiPeran[$peranDipilih]['login_sebagai'];
+$tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -208,9 +199,7 @@ $kelompokAwal = $opsiPeran[$peranDipilih]['login_sebagai'];
           <?php endif; ?>
 
           <form action="backend/pengolahan/autentikasi/proses_login.php" method="POST" class="d-flex flex-column gap-3">
-            <?php if (function_exists('inputTokenKeamanan')): ?>
-              <?= inputTokenKeamanan(); ?>
-            <?php endif; ?>
+            <?= $tokenHtml; ?>
 
             <input type="hidden" id="jalurLogin" name="jalur_login" value="<?= $escape($jalurAwal); ?>">
             <input type="hidden" id="loginSebagai" name="login_sebagai" value="<?= $escape($kelompokAwal); ?>">
@@ -321,9 +310,7 @@ $kelompokAwal = $opsiPeran[$peranDipilih]['login_sebagai'];
         </div>
 
         <form action="backend/pengolahan/autentikasi/proses_lupa_password.php" method="POST" class="d-flex flex-column gap-3 p-4">
-          <?php if (function_exists('inputTokenKeamanan')): ?>
-            <?= inputTokenKeamanan(); ?>
-          <?php endif; ?>
+          <?= $tokenHtml; ?>
 
           <?php if ($lupaUsernameAwal !== '' && $lupaStatusAwal !== ''): ?>
             <div class="p-3 rounded-3 border bg-light small">
@@ -413,6 +400,37 @@ $kelompokAwal = $opsiPeran[$peranDipilih]['login_sebagai'];
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="frontend/aset/js/animasi.js" defer></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      const jalurInput = document.getElementById('jalurLogin');
+      const sebagaiInput = document.getElementById('loginSebagai');
+      const labelId = document.getElementById('labelIdentifier');
+      const usernameInput = document.getElementById('username');
+
+      document.querySelectorAll('.role-pill-input').forEach(function (radio) {
+        radio.addEventListener('change', function () {
+          if (!radio.checked) return;
+          if (jalurInput) jalurInput.value = radio.getAttribute('data-jalur') || '';
+          if (sebagaiInput) sebagaiInput.value = radio.getAttribute('data-kelompok') || '';
+          if (labelId) labelId.textContent = radio.getAttribute('data-label-id') || 'Username';
+          if (usernameInput) usernameInput.placeholder = radio.getAttribute('data-placeholder-id') || 'Masukkan username';
+        });
+      });
+
+      const btnToggle = document.getElementById('btnTogglePassword');
+      const pwdInput = document.getElementById('password');
+      const ikonToggle = document.getElementById('ikonTogglePassword');
+      if (btnToggle && pwdInput) {
+        btnToggle.addEventListener('click', function () {
+          const isPwd = pwdInput.type === 'password';
+          pwdInput.type = isPwd ? 'text' : 'password';
+          if (ikonToggle) {
+            ikonToggle.className = isPwd ? 'bi bi-eye-slash' : 'bi bi-eye';
+          }
+        });
+      }
+    });
+  </script>
   <?php if ($bukaModalReset): ?>
   <script>
     document.addEventListener('DOMContentLoaded', function () {
