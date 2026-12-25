@@ -507,7 +507,7 @@ try {
                   <th style="width: 100px;" class="text-center">Nilai Akhir</th>
                   <th style="width: 80px;" class="text-center">Predikat</th>
                   <th style="width: 125px;" class="text-center">Status KKM</th>
-                  <th style="width: 85px;" class="text-center">Aksi</th>
+                  <th style="width: 135px;" class="text-center">Aksi</th>
                 </tr>
               </thead>
               <tbody>
@@ -522,19 +522,20 @@ try {
                   $valAkhir = ($rowN !== null && isset($rowN['nilai_akhir'])) ? number_format((float) $rowN['nilai_akhir'], 2) : '-';
                   $predikat = ($rowN !== null && !empty($rowN['predikat'])) ? (string) $rowN['predikat'] : '-';
                   $statKkm  = ($rowN !== null && !empty($rowN['status_kkm'])) ? (string) $rowN['status_kkm'] : 'Belum Tercapai';
+                  $terkunciAwal = ($rowN !== null);
                   ?>
                   <tr>
                     <td><?= $i + 1; ?></td>
                     <td><?= $escape((string) ($s['nis'] ?? '-')); ?></td>
                     <td class="fw-semibold text-tosca-dark"><?= $escape((string) ($s['nama_siswa'] ?? '-')); ?></td>
                     <td>
-                      <input type="number" step="0.01" min="0" max="100" name="nilai_tugas[<?= $sid; ?>]" class="form-control form-control-sm" value="<?= $escape($valTugas); ?>">
+                      <input type="number" step="0.01" min="0" max="100" name="nilai_tugas[<?= $sid; ?>]" class="form-control form-control-sm input-nilai-siswa" value="<?= $escape($valTugas); ?>" <?= $terkunciAwal ? 'readonly' : ''; ?>>
                     </td>
                     <td>
-                      <input type="number" step="0.01" min="0" max="100" name="nilai_uts[<?= $sid; ?>]" class="form-control form-control-sm" value="<?= $escape($valUts); ?>">
+                      <input type="number" step="0.01" min="0" max="100" name="nilai_uts[<?= $sid; ?>]" class="form-control form-control-sm input-nilai-siswa" value="<?= $escape($valUts); ?>" <?= $terkunciAwal ? 'readonly' : ''; ?>>
                     </td>
                     <td>
-                      <input type="number" step="0.01" min="0" max="100" name="nilai_uas[<?= $sid; ?>]" class="form-control form-control-sm" value="<?= $escape($valUas); ?>">
+                      <input type="number" step="0.01" min="0" max="100" name="nilai_uas[<?= $sid; ?>]" class="form-control form-control-sm input-nilai-siswa" value="<?= $escape($valUas); ?>" <?= $terkunciAwal ? 'readonly' : ''; ?>>
                     </td>
                     <td class="text-center fw-bold"><?= $escape($valAkhir); ?></td>
                     <td class="text-center fw-semibold"><?= $escape($predikat); ?></td>
@@ -543,7 +544,10 @@ try {
                         <?= $escape($statKkm); ?>
                       </span>
                     </td>
-                    <td class="text-center">
+                    <td class="text-center text-nowrap">
+                      <button type="button" class="btn btn-outline-tosca btn-sm btn-edit-nilai me-1">
+                        Edit
+                      </button>
                       <?php if ($nilaiId !== ''): ?>
                         <button type="submit"
                                 form="formHapusNilai_<?= $escape($nilaiId); ?>"
@@ -551,8 +555,6 @@ try {
                                 onclick="return confirm('Hapus nilai siswa ini?');">
                           Hapus
                         </button>
-                      <?php else: ?>
-                        <span class="text-muted small">-</span>
                       <?php endif; ?>
                     </td>
                   </tr>
@@ -581,3 +583,25 @@ try {
     </div>
   </section>
 </div>
+
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.btn-edit-nilai').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const tr = btn.closest('tr');
+        if (!tr) return;
+
+        const inputs = tr.querySelectorAll('.input-nilai-siswa');
+        inputs.forEach(function (inp) {
+          inp.removeAttribute('readonly');
+        });
+
+        tr.classList.add('table-active');
+        if (inputs.length > 0) {
+          inputs[0].focus();
+          inputs[0].select();
+        }
+      });
+    });
+  });
+</script>
