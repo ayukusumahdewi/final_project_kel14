@@ -33,11 +33,14 @@ if (isset($pdo) && $pdo instanceof PDO) {
                     $statusRaw = ((int) ($row['status_aktif'] ?? 1)) === 1 ? 'aktif' : 'nonaktif';
                 }
 
+                $isAktif = in_array($statusRaw, ['aktif', 'active', '1'], true);
+
                 $daftarAkunWaliMurid[] = [
                     'id'           => (int) ($row['id'] ?? 0),
                     'username'     => (string) ($row['username'] ?? '-'),
                     'nama_lengkap' => (string) ($row['nama_lengkap'] ?? ($row['username'] ?? '-')),
-                    'status'       => ucfirst($statusRaw),
+                    'status'       => $isAktif ? 'Aktif' : 'Nonaktif',
+                    'is_aktif'     => $isAktif,
                 ];
             }
         }
@@ -94,12 +97,13 @@ if (isset($pdo) && $pdo instanceof PDO) {
               </tr>
             <?php else: ?>
               <?php foreach ($daftarAkunWaliMurid as $idx => $akun): ?>
+                <?php $badgeClass = $akun['is_aktif'] ? 'text-bg-success' : 'text-bg-secondary'; ?>
                 <tr>
                   <td><?= $idx + 1; ?></td>
                   <td class="fw-semibold"><?= $escape($akun['username']); ?></td>
                   <td class="fw-medium"><?= $escape($akun['nama_lengkap']); ?></td>
                   <td>
-                    <span class="badge rounded-pill text-bg-success"><?= $escape($akun['status']); ?></span>
+                    <span class="badge rounded-pill <?= $badgeClass; ?>"><?= $escape($akun['status']); ?></span>
                   </td>
                   <td class="text-end text-muted">-</td>
                 </tr>

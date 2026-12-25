@@ -15,7 +15,7 @@ class Database
         string $host = 'localhost',
         string $dbName = 'db_akademika',
         string $username = 'root',
-        string $password = '123',
+        string $password = 'Aku00',
         string $charset = 'utf8mb4'
     ) {
         $this->host     = (string) ($_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: $host);
