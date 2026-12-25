@@ -21,15 +21,35 @@ if (function_exists('buatTokenKeamanan')) {
     $tokenKeamananForm = $_SESSION['token_keamanan_form'];
 }
 
-$flashHalaman = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
-if ($flashHalaman === null && !empty($_SESSION['flash']) && is_array($_SESSION['flash'])) {
-    $flashHalaman = $_SESSION['flash'];
+$flashMentah = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
+if ($flashMentah === null && !empty($_SESSION['flash']) && is_array($_SESSION['flash'])) {
+    $flashMentah = $_SESSION['flash'];
     unset($_SESSION['flash']);
 }
+
+$flashHalaman = null;
+if (is_array($flashMentah)) {
+    $teksFlash = trim((string) ($flashMentah['pesan'] ?? $flashMentah['message'] ?? ''));
+    if ($teksFlash !== '' && stripos($teksFlash, 'Selamat datang kembali') !== 0) {
+        $tipeFlash = strtolower((string) ($flashMentah['tipe'] ?? $flashMentah['type'] ?? 'info'));
+        $alertClass = match ($tipeFlash) {
+            'error', 'danger', 'gagal' => 'alert-danger',
+            'warning', 'peringatan'    => 'alert-warning',
+            'info'                     => 'alert-info',
+            default                    => 'alert-success',
+        };
+        $flashHalaman = [
+            'class' => $alertClass,
+            'pesan' => $teksFlash,
+        ];
+    }
+}
 ?>
+
 <?php if ($flashHalaman !== null): ?>
-  <div class="alert alert-<?= $escape((string) ($flashHalaman['tipe'] ?? 'info')); ?> rounded-3 mb-3" role="alert">
-    <?= $escape((string) ($flashHalaman['pesan'] ?? '')); ?>
+  <div class="alert <?= $escape($flashHalaman['class']); ?> alert-dismissible fade show rounded-3 mb-3" role="alert">
+    <?= $escape($flashHalaman['pesan']); ?>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
   </div>
 <?php endif; ?>
 
