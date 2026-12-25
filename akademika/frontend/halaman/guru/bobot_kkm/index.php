@@ -51,6 +51,15 @@ $ambilKolom = static function (PDO $dbConn, string $tabel): array {
     return $kolom;
 };
 
+$pilihKolom = static function (array $kolom, array $kandidat): ?string {
+    foreach ($kandidat as $k) {
+        if (in_array($k, $kolom, true)) {
+            return $k;
+        }
+    }
+    return null;
+};
+
 $userIdLogin   = (int) ($_SESSION['user_id'] ?? 0);
 $usernameLogin = trim((string) ($_SESSION['username'] ?? ''));
 $namaGuruLogin = (string) ($namaLengkap ?? ($usernameLogin !== '' ? $usernameLogin : 'Guru'));
@@ -67,8 +76,11 @@ $daftarPredikat = [];
 try {
     foreach (['bobot_nilai', 'pengaturan_bobot', 'bobot_kkm', 'konfigurasi_nilai'] as $tblBobot) {
         if ($adaTabel($pdo, $tblBobot)) {
-            $stmtB = $pdo->query("SELECT * FROM `{$tblBobot}` ORDER BY `id` ASC LIMIT 1");
-            $rowB  = $stmtB ? $stmtB->fetch(PDO::FETCH_ASSOC) : null;
+            $kolBobot = $ambilKolom($pdo, $tblBobot);
+            $kolUrutB = $pilihKolom($kolBobot, ['id', 'id_bobot', 'id_pengaturan', 'id_konfigurasi']) ?? ($kolBobot[0] ?? null);
+            $orderB   = $kolUrutB !== null ? "ORDER BY `{$kolUrutB}` ASC" : '';
+            $stmtB    = $pdo->query("SELECT * FROM `{$tblBobot}` {$orderB} LIMIT 1");
+            $rowB     = $stmtB ? $stmtB->fetch(PDO::FETCH_ASSOC) : null;
             if (is_array($rowB)) {
                 foreach (['bobot_tugas', 'tugas'] as $kT) {
                     if (isset($rowB[$kT]) && is_numeric($rowB[$kT])) {
@@ -101,22 +113,20 @@ try {
 
     if ($adaTabel($pdo, 'mata_pelajaran')) {
         $kolMapel  = $ambilKolom($pdo, 'mata_pelajaran');
-        $kolNamaMp = in_array('nama_mapel', $kolMapel, true)
-            ? 'nama_mapel'
-            : (in_array('nama_mata_pelajaran', $kolMapel, true) ? 'nama_mata_pelajaran' : (in_array('nama', $kolMapel, true) ? 'nama' : null));
-        $kolKodeMp = in_array('kode_mapel', $kolMapel, true)
-            ? 'kode_mapel'
-            : (in_array('kode', $kolMapel, true) ? 'kode' : null);
-        $kolKkmMp  = in_array('kkm', $kolMapel, true)
-            ? 'kkm'
-            : (in_array('nilai_kkm', $kolMapel, true) ? 'nilai_kkm' : null);
+        $kolPkMp   = $pilihKolom($kolMapel, ['id_mapel', 'id']);
+        $kolNamaMp = $pilihKolom($kolMapel, ['nama_mapel', 'nama_mata_pelajaran', 'nama', 'mapel']);
+        $kolKodeMp = $pilihKolom($kolMapel, ['kode_mapel', 'kode_mata_pelajaran', 'kode']);
+        $kolKkmMp  = $pilihKolom($kolMapel, ['kkm', 'nilai_kkm']);
 
         if ($kolNamaMp !== null) {
-            $selCols   = ['`id`', "`{$kolNamaMp}` AS `nama_mapel`"];
-            $selCols[] = $kolKodeMp !== null ? "`{$kolKodeMp}` AS `kode_mapel`" : "'' AS `kode_mapel`";
+            $selCols   = ["`{$kolNamaMp}` AS `nama_mapel`"];
+            $selCols[] = $kolKodeMp !== null
+                ? "`{$kolKodeMp}` AS `kode_mapel`"
+                : ($kolPkMp !== null ? "`{$kolPkMp}` AS `kode_mapel`" : "'' AS `kode_mapel`");
             $selCols[] = $kolKkmMp !== null ? "`{$kolKkmMp}` AS `kkm_mapel`" : 'NULL AS `kkm_mapel`';
 
-            $stmtMp = $pdo->query('SELECT ' . implode(', ', $selCols) . ' FROM `mata_pelajaran` ORDER BY `id` ASC');
+            $kolUrutMp = $kolKodeMp ?? $kolPkMp ?? $kolNamaMp;
+            $stmtMp    = $pdo->query('SELECT ' . implode(', ', $selCols) . " FROM `mata_pelajaran` ORDER BY `{$kolUrutMp}` ASC");
             if ($stmtMp) {
                 foreach ($stmtMp->fetchAll(PDO::FETCH_ASSOC) as $mpRow) {
                     $kkmVal = ($mpRow['kkm_mapel'] !== null && $mpRow['kkm_mapel'] !== '' && is_numeric($mpRow['kkm_mapel']))
@@ -134,7 +144,10 @@ try {
 
     foreach (['predikat_nilai', 'predikat', 'rentang_predikat'] as $tblPred) {
         if ($adaTabel($pdo, $tblPred)) {
-            $stmtP = $pdo->query("SELECT * FROM `{$tblPred}` ORDER BY `id` ASC");
+            $kolPred  = $ambilKolom($pdo, $tblPred);
+            $kolUrutP = $pilihKolom($kolPred, ['id', 'id_predikat', 'urutan', 'minimal', 'nilai_min']) ?? ($kolPred[0] ?? null);
+            $orderP   = $kolUrutP !== null ? "ORDER BY `{$kolUrutP}` ASC" : '';
+            $stmtP    = $pdo->query("SELECT * FROM `{$tblPred}` {$orderP}");
             if ($stmtP) {
                 $daftarPredikat = $stmtP->fetchAll(PDO::FETCH_ASSOC) ?: [];
             }
@@ -158,7 +171,6 @@ $totalBobot = (float) $bobotData['tugas'] + (float) $bobotData['uts'] + (float) 
 ?>
 
 <div class="d-flex flex-column gap-4 ak-reveal">
-  <!-- Ringkasan Bobot Nilai & KKM -->
   <section class="card akademika-card border-0 shadow-sm rounded-4 overflow-hidden">
     <div class="card-header bg-tosca-gradient text-white py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
       <div>
@@ -205,7 +217,6 @@ $totalBobot = (float) $bobotData['tugas'] + (float) $bobotData['uts'] + (float) 
         </div>
       </div>
 
-      <!-- Tabel KKM per Mata Pelajaran -->
       <h2 class="h6 fw-bold text-tosca-dark mb-3">
         <i class="bi bi-check2-square me-1"></i>KKM Mata Pelajaran
       </h2>
@@ -242,7 +253,6 @@ $totalBobot = (float) $bobotData['tugas'] + (float) $bobotData['uts'] + (float) 
         </table>
       </div>
 
-      <!-- Tabel Predikat -->
       <h2 class="h6 fw-bold text-tosca-dark mb-3">
         <i class="bi bi-award me-1"></i>Rentang Predikat Nilai
       </h2>
