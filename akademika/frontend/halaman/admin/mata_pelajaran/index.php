@@ -75,10 +75,28 @@ if ($tingkatInput !== '' && !in_array($tingkatInput, ['1', '2', '3', '4', '5', '
 }
 
 $daftarMapel = [];
+$daftarGuru  = [];
+$petaGuru    = [];
 
 if ($pdoKoneksi instanceof PDO) {
-    $infoKolomMapel = $ambilInfoKolom($pdoKoneksi, 'mata_pelajaran');
-    $kolomMapel     = array_keys($infoKolomMapel);
+    if ($adaTabel($pdoKoneksi, 'mata_pelajaran')) {
+        $infoKolomMapel = $ambilInfoKolom($pdoKoneksi, 'mata_pelajaran');
+        $kolomMapel     = array_keys($infoKolomMapel);
+        $kolGuruCek     = $pilihKolom($kolomMapel, ['guru_id', 'id_guru', 'pengampu_id', 'guru_pengampu_id']);
+
+        if ($kolGuruCek === null) {
+            try {
+                $pdoKoneksi->exec('ALTER TABLE `mata_pelajaran` ADD COLUMN `guru_id` VARCHAR(64) NULL');
+                $infoKolomMapel = $ambilInfoKolom($pdoKoneksi, 'mata_pelajaran');
+                $kolomMapel     = array_keys($infoKolomMapel);
+            } catch (Throwable) {
+                // Abaikan jika tidak memiliki izin ALTER
+            }
+        }
+    } else {
+        $infoKolomMapel = [];
+        $kolomMapel     = [];
+    }
 
     $kolPk         = $pilihKolom($kolomMapel, ['id_mapel', 'id']);
     $kolKode       = $pilihKolom($kolomMapel, ['kode_mapel', 'kode_mata_pelajaran', 'kode']);
@@ -87,12 +105,46 @@ if ($pdoKoneksi instanceof PDO) {
     $kolKelasId    = $pilihKolom($kolomMapel, ['kelas_id', 'id_kelas']);
     $kolKeterangan = $pilihKolom($kolomMapel, ['deskripsi', 'keterangan', 'catatan']);
     $kolStatus     = $pilihKolom($kolomMapel, ['status_aktif', 'status']);
+    $kolGuru       = $pilihKolom($kolomMapel, ['guru_id', 'id_guru', 'pengampu_id', 'guru_pengampu_id']);
 
     $pkInfo   = ($kolPk !== null && isset($infoKolomMapel[$kolPk])) ? $infoKolomMapel[$kolPk] : [];
     $pkTipe   = strtolower((string) ($pkInfo['Type'] ?? ''));
     $pkExtra  = strtolower((string) ($pkInfo['Extra'] ?? ''));
     $pkIsInt  = (bool) preg_match('/\b(tiny|small|medium|big)?int\b/', $pkTipe);
     $pkIsAuto = str_contains($pkExtra, 'auto_increment');
+
+    $guruInfo  = ($kolGuru !== null && isset($infoKolomMapel[$kolGuru])) ? $infoKolomMapel[$kolGuru] : [];
+    $guruTipe  = strtolower((string) ($guruInfo['Type'] ?? ''));
+    $guruIsInt = (bool) preg_match('/\b(tiny|small|medium|big)?int\b/', $guruTipe);
+
+    if ($adaTabel($pdoKoneksi, 'guru')) {
+        $infoKolomGuru = $ambilInfoKolom($pdoKoneksi, 'guru');
+        $kolomGuru     = array_keys($infoKolomGuru);
+        $kolPkGuru     = $pilihKolom($kolomGuru, ['id', 'id_guru']);
+        $kolNamaGuru   = $pilihKolom($kolomGuru, ['nama_guru', 'nama_lengkap', 'nama']) ?? $kolPkGuru;
+        $kolNipGuru    = $pilihKolom($kolomGuru, ['nip', 'kode_guru', 'username']);
+
+        if ($kolPkGuru !== null && $kolNamaGuru !== null) {
+            try {
+                $selG = ["`{$kolPkGuru}` AS `id`", "`{$kolNamaGuru}` AS `nama_guru`"];
+                $selG[] = $kolNipGuru !== null ? "`{$kolNipGuru}` AS `nip`" : "'' AS `nip`";
+                $stmtG = $pdoKoneksi->query('SELECT ' . implode(', ', $selG) . " FROM `guru` ORDER BY `{$kolNamaGuru}` ASC");
+                foreach ($stmtG ? ($stmtG->fetchAll(PDO::FETCH_ASSOC) ?: []) : [] as $gRow) {
+                    $gid = trim((string) ($gRow['id'] ?? ''));
+                    if ($gid === '') {
+                        continue;
+                    }
+                    $gnama = trim((string) ($gRow['nama_guru'] ?? 'Guru #' . $gid));
+                    $gnip  = trim((string) ($gRow['nip'] ?? ''));
+                    $label = $gnip !== '' ? "{$gnama} ({$gnip})" : $gnama;
+                    $daftarGuru[] = ['id' => $gid, 'label' => $label];
+                    $petaGuru[$gid] = $label;
+                }
+            } catch (Throwable) {
+                $daftarGuru = [];
+            }
+        }
+    }
 
     $cariKelasIdAman = static function (string $tingkatVal) use ($pdoKoneksi, $adaTabel): ?int {
         if ($tingkatVal === '' || !ctype_digit($tingkatVal)) {
@@ -109,6 +161,17 @@ if ($pdoKoneksi instanceof PDO) {
             }
         }
         return $kandidatId;
+    };
+
+    $normalisasiGuruId = static function (string $guruVal) use ($guruIsInt): int|string|null {
+        $guruVal = trim($guruVal);
+        if ($guruVal === '') {
+            return null;
+        }
+        if ($guruIsInt) {
+            return ctype_digit($guruVal) ? (int) $guruVal : null;
+        }
+        return $guruVal;
     };
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi_mapel'])) {
@@ -134,6 +197,7 @@ if ($pdoKoneksi instanceof PDO) {
                     $namaMapel    = isset($_POST['nama_mapel']) && is_string($_POST['nama_mapel']) ? trim($_POST['nama_mapel']) : '';
                     $tingkatVal   = isset($_POST['tingkat']) && is_string($_POST['tingkat']) ? trim($_POST['tingkat']) : '';
                     $ketMapel     = isset($_POST['keterangan']) && is_string($_POST['keterangan']) ? trim($_POST['keterangan']) : '';
+                    $guruValInput = isset($_POST['guru_pengampu_id']) && is_string($_POST['guru_pengampu_id']) ? trim($_POST['guru_pengampu_id']) : '';
 
                     if ($idMapelInput === '') {
                         throw new InvalidArgumentException('ID Mapel wajib diisi.');
@@ -183,6 +247,9 @@ if ($pdoKoneksi instanceof PDO) {
                     }
                     if ($kolKeterangan !== null) {
                         $payload[$kolKeterangan] = $ketMapel !== '' ? $ketMapel : null;
+                    }
+                    if ($kolGuru !== null) {
+                        $payload[$kolGuru] = $normalisasiGuruId($guruValInput);
                     }
                     if ($kolStatus !== null) {
                         $payload[$kolStatus] = 1;
@@ -234,9 +301,10 @@ if ($pdoKoneksi instanceof PDO) {
                         $pkBarisMapel = $kodeLabel;
                     }
 
-                    $namaMapel  = isset($_POST['nama_mapel']) && is_string($_POST['nama_mapel']) ? trim($_POST['nama_mapel']) : '';
-                    $tingkatVal = isset($_POST['tingkat']) && is_string($_POST['tingkat']) ? trim($_POST['tingkat']) : '';
-                    $ketMapel   = isset($_POST['keterangan']) && is_string($_POST['keterangan']) ? trim($_POST['keterangan']) : '';
+                    $namaMapel    = isset($_POST['nama_mapel']) && is_string($_POST['nama_mapel']) ? trim($_POST['nama_mapel']) : '';
+                    $tingkatVal   = isset($_POST['tingkat']) && is_string($_POST['tingkat']) ? trim($_POST['tingkat']) : '';
+                    $ketMapel     = isset($_POST['keterangan']) && is_string($_POST['keterangan']) ? trim($_POST['keterangan']) : '';
+                    $guruValInput = isset($_POST['guru_pengampu_id']) && is_string($_POST['guru_pengampu_id']) ? trim($_POST['guru_pengampu_id']) : '';
 
                     if ($pkBarisMapel === '') {
                         throw new InvalidArgumentException('ID Mapel tidak valid.');
@@ -262,6 +330,9 @@ if ($pdoKoneksi instanceof PDO) {
                     }
                     if ($kolKeterangan !== null) {
                         $payload[$kolKeterangan] = $ketMapel !== '' ? $ketMapel : null;
+                    }
+                    if ($kolGuru !== null) {
+                        $payload[$kolGuru] = $normalisasiGuruId($guruValInput);
                     }
 
                     $setBagian = [];
@@ -347,7 +418,7 @@ if ($pdoKoneksi instanceof PDO) {
                 } elseif ($errCode === '1451') {
                     $pesanError = 'Mata pelajaran tidak dapat dihapus karena masih digunakan pada data nilai atau penugasan guru.';
                 } elseif ($errCode === '1452') {
-                    $pesanError = 'Gagal menyimpan karena referensi kelas tidak ditemukan di tabel kelas.';
+                    $pesanError = 'Gagal menyimpan karena referensi kelas atau guru pengampu tidak ditemukan.';
                 } else {
                     $pesanError = 'Gagal memproses mata pelajaran: ' . $e->getMessage();
                 }
@@ -373,6 +444,7 @@ if ($pdoKoneksi instanceof PDO) {
                 $tgkRaw   = ($kolTingkat !== null && isset($rm[$kolTingkat])) ? trim((string) $rm[$kolTingkat]) : '';
                 $klsIdRaw = ($kolKelasId !== null && isset($rm[$kolKelasId])) ? trim((string) $rm[$kolKelasId]) : '';
                 $ketVal   = ($kolKeterangan !== null && isset($rm[$kolKeterangan])) ? (string) $rm[$kolKeterangan] : '';
+                $guruRaw  = ($kolGuru !== null && isset($rm[$kolGuru])) ? trim((string) $rm[$kolGuru]) : '';
 
                 $tingkatAngka = $ekstrakTingkat($tgkRaw);
                 if ($tingkatAngka === '' && preg_match('/^[1-6]$/', $klsIdRaw)) {
@@ -383,6 +455,10 @@ if ($pdoKoneksi instanceof PDO) {
                     ? 'Kelas ' . $tingkatAngka
                     : ($tgkRaw !== '' ? $tgkRaw : 'Belum Diatur');
 
+                $guruLabel = ($guruRaw !== '' && isset($petaGuru[$guruRaw]))
+                    ? $petaGuru[$guruRaw]
+                    : ($guruRaw !== '' ? 'Guru #' . $guruRaw : '-');
+
                 $daftarMapel[] = [
                     'pk_id'         => $pkVal,
                     'id_mapel'      => $kodeVal,
@@ -390,6 +466,8 @@ if ($pdoKoneksi instanceof PDO) {
                     'tingkat_angka' => $tingkatAngka,
                     'kelas_label'   => $kelasLabel,
                     'keterangan'    => $ketVal,
+                    'guru_id'       => $guruRaw,
+                    'guru_label'    => $guruLabel,
                 ];
             }
         } catch (Throwable $e) {
@@ -428,7 +506,7 @@ if (!$modePilihKelas) {
             }
 
             if ($kataKunci !== '') {
-                $haystack = strtolower($m['id_mapel'] . ' ' . $m['nama_mapel'] . ' ' . $m['kelas_label'] . ' ' . $m['keterangan']);
+                $haystack = strtolower($m['id_mapel'] . ' ' . $m['nama_mapel'] . ' ' . $m['kelas_label'] . ' ' . $m['guru_label'] . ' ' . $m['keterangan']);
                 if (!str_contains($haystack, strtolower($kataKunci))) {
                     return false;
                 }
@@ -489,7 +567,7 @@ $actionUrl = 'index.php?halaman=mata_pelajaran' . ($tingkatInput !== '' ? '&ting
     <div class="card-body p-4">
       <div class="mb-3 pb-2 border-bottom">
         <h2 class="h5 fw-bold text-tosca-dark mb-0">Tambah Mata Pelajaran</h2>
-        <small class="text-muted">Isi ID dan nama mata pelajaran lalu klik Simpan</small>
+        <small class="text-muted">Isi ID, nama mata pelajaran, dan guru pengampu lalu klik Simpan</small>
       </div>
 
       <form action="index.php?halaman=mata_pelajaran" method="POST" class="row g-3">
@@ -504,7 +582,7 @@ $actionUrl = 'index.php?halaman=mata_pelajaran' . ($tingkatInput !== '' ? '&ting
           </div>
         </div>
 
-        <div class="col-12 col-md-8 col-lg-4">
+        <div class="col-12 col-md-8 col-lg-3">
           <label for="namaMapel" class="form-label small fw-semibold">Nama Mata Pelajaran <span class="text-danger">*</span></label>
           <input type="text" id="namaMapel" name="nama_mapel" class="form-control" placeholder="Contoh: Matematika" required>
         </div>
@@ -519,15 +597,25 @@ $actionUrl = 'index.php?halaman=mata_pelajaran' . ($tingkatInput !== '' ? '&ting
           </select>
         </div>
 
-        <div class="col-12 col-md-8 col-lg-2">
-          <label for="ketMapel" class="form-label small fw-semibold">Keterangan</label>
-          <input type="text" id="ketMapel" name="keterangan" class="form-control" placeholder="Opsional">
+        <div class="col-12 col-md-4 col-lg-3">
+          <label for="guruPengampuMapel" class="form-label small fw-semibold">Guru Pengampu</label>
+          <select id="guruPengampuMapel" name="guru_pengampu_id" class="form-select">
+            <option value="">-- Pilih Guru Pengampu --</option>
+            <?php foreach ($daftarGuru as $gOpt): ?>
+              <option value="<?= $escape($gOpt['id']); ?>"><?= $escape($gOpt['label']); ?></option>
+            <?php endforeach; ?>
+          </select>
         </div>
 
-        <div class="col-12 col-lg-2 d-flex align-items-end">
+        <div class="col-12 col-md-4 col-lg-2 d-flex align-items-end">
           <button type="submit" class="btn btn-tosca w-100 fw-semibold">
             <i class="bi bi-plus-circle me-1"></i> Simpan
           </button>
+        </div>
+
+        <div class="col-12">
+          <label for="ketMapel" class="form-label small fw-semibold">Keterangan</label>
+          <input type="text" id="ketMapel" name="keterangan" class="form-control" placeholder="Opsional">
         </div>
       </form>
     </div>
@@ -594,7 +682,7 @@ $actionUrl = 'index.php?halaman=mata_pelajaran' . ($tingkatInput !== '' ? '&ting
         <input type="hidden" name="tingkat" value="<?= $escape($tingkatInput); ?>">
 
         <div class="col-12 col-md-8">
-          <label for="cariMapel" class="form-label small fw-semibold mb-1">Cari ID / Nama Mata Pelajaran</label>
+          <label for="cariMapel" class="form-label small fw-semibold mb-1">Cari ID / Nama / Guru Pengampu</label>
           <input type="text" id="cariMapel" name="cari" class="form-control form-control-sm" value="<?= $escape($kataKunci); ?>" placeholder="Ketik kata kunci...">
         </div>
 
@@ -621,6 +709,7 @@ $actionUrl = 'index.php?halaman=mata_pelajaran' . ($tingkatInput !== '' ? '&ting
               <th>ID Mapel</th>
               <th>Nama Mata Pelajaran</th>
               <th>Kelas</th>
+              <th>Guru Pengampu</th>
               <th>Keterangan</th>
               <th style="width: 165px;">Aksi</th>
             </tr>
@@ -628,7 +717,7 @@ $actionUrl = 'index.php?halaman=mata_pelajaran' . ($tingkatInput !== '' ? '&ting
           <tbody>
             <?php if ($mapelTersaring === []): ?>
               <tr>
-                <td colspan="6" class="text-center text-muted py-4">Belum ada data mata pelajaran pada pilihan ini.</td>
+                <td colspan="7" class="text-center text-muted py-4">Belum ada data mata pelajaran pada pilihan ini.</td>
               </tr>
             <?php else: ?>
               <?php foreach ($mapelTersaring as $idx => $m): ?>
@@ -637,6 +726,7 @@ $actionUrl = 'index.php?halaman=mata_pelajaran' . ($tingkatInput !== '' ? '&ting
                   <td class="fw-bold"><?= $escape($m['id_mapel']); ?></td>
                   <td class="fw-semibold"><?= $escape($m['nama_mapel']); ?></td>
                   <td><?= $escape($m['kelas_label']); ?></td>
+                  <td><?= $m['guru_label'] !== '-' ? $escape($m['guru_label']) : '<span class="text-muted">-</span>'; ?></td>
                   <td><?= $m['keterangan'] !== '' ? $escape($m['keterangan']) : '<span class="text-muted">-</span>'; ?></td>
                   <td>
                     <div class="d-flex gap-1">
@@ -649,6 +739,7 @@ $actionUrl = 'index.php?halaman=mata_pelajaran' . ($tingkatInput !== '' ? '&ting
                         data-id-mapel="<?= $escape($m['id_mapel']); ?>"
                         data-nama="<?= $escape($m['nama_mapel']); ?>"
                         data-tingkat="<?= $escape($m['tingkat_angka']); ?>"
+                        data-guru-id="<?= $escape($m['guru_id']); ?>"
                         data-keterangan="<?= $escape($m['keterangan']); ?>"
                       >
                         <i class="bi bi-pencil-square me-1"></i>Edit
@@ -712,6 +803,16 @@ $actionUrl = 'index.php?halaman=mata_pelajaran' . ($tingkatInput !== '' ? '&ting
           </div>
 
           <div class="col-12 col-md-7">
+            <label for="editGuruPengampuMapel" class="form-label small fw-semibold">Guru Pengampu</label>
+            <select id="editGuruPengampuMapel" name="guru_pengampu_id" class="form-select">
+              <option value="">-- Pilih Guru Pengampu --</option>
+              <?php foreach ($daftarGuru as $gOptEdit): ?>
+                <option value="<?= $escape($gOptEdit['id']); ?>"><?= $escape($gOptEdit['label']); ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+
+          <div class="col-12">
             <label for="editKetMapel" class="form-label small fw-semibold">Keterangan</label>
             <input type="text" id="editKetMapel" name="keterangan" class="form-control">
           </div>
@@ -741,6 +842,7 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('editIdMapelInput').value = tombol.getAttribute('data-id-mapel') || '';
     document.getElementById('editNamaMapel').value = tombol.getAttribute('data-nama') || '';
     document.getElementById('editTingkatMapel').value = tombol.getAttribute('data-tingkat') || '';
+    document.getElementById('editGuruPengampuMapel').value = tombol.getAttribute('data-guru-id') || '';
     document.getElementById('editKetMapel').value = tombol.getAttribute('data-keterangan') || '';
   });
 });

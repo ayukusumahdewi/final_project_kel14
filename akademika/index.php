@@ -240,22 +240,40 @@ $sisaDetik   = max(1, $durasiDetik - (time() - $patokanSesi));
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link href="frontend/aset/css/akademika.css" rel="stylesheet">
   <style>
-    #sidebarUtama {
-      width: 260px;
-      min-width: 260px;
-      min-height: 100vh;
-      flex-shrink: 0;
-      transition: width 0.25s ease, min-width 0.25s ease, padding 0.25s ease, opacity 0.2s ease;
+    @media (min-width: 992px) {
+      #sidebarUtama {
+        width: 260px;
+        min-width: 260px;
+        min-height: 100vh;
+        flex-shrink: 0;
+        transition: width 0.25s ease, min-width 0.25s ease, padding 0.25s ease, opacity 0.2s ease;
+      }
+      body.sidebar-tertutup #sidebarUtama {
+        width: 0;
+        min-width: 0;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        overflow: hidden;
+        opacity: 0;
+        pointer-events: none;
+      }
     }
-    body.sidebar-tertutup #sidebarUtama {
-      width: 0;
-      min-width: 0;
-      flex-shrink: 1;
-      padding-left: 0 !important;
-      padding-right: 0 !important;
-      overflow: hidden;
-      opacity: 0;
-      pointer-events: none;
+    @media (max-width: 991.98px) {
+      #sidebarUtama {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 260px;
+        min-width: 260px;
+        z-index: 1045;
+        transform: translateX(0);
+        overflow-y: auto;
+        transition: transform 0.25s ease;
+      }
+      body.sidebar-tertutup #sidebarUtama {
+        transform: translateX(-100%);
+      }
     }
   </style>
 </head>
@@ -423,11 +441,8 @@ $sisaDetik   = max(1, $durasiDetik - (time() - $patokanSesi));
   <script src="frontend/aset/js/animasi.js" defer></script>
   <script>
     document.addEventListener('DOMContentLoaded', function () {
-      const btnToggle = document.getElementById('btnToggleSidebar');
-      if (btnToggle) {
-        btnToggle.addEventListener('click', function () {
-          document.body.classList.toggle('sidebar-tertutup');
-        });
+      if (window.innerWidth < 992) {
+        document.body.classList.add('sidebar-tertutup');
       }
 
       const sisaMs = <?= (int) ($sisaDetik * 1000); ?>;

@@ -80,6 +80,55 @@
     }
   };
 
+  const pasangToggleSidebar = () => {
+    const btn = document.getElementById('btnToggleSidebar');
+    const sidebar = document.getElementById('sidebarUtama') || document.querySelector('.akademika-sidebar');
+
+    if (window.innerWidth < 992 && !document.body.dataset.sidebarInit) {
+      document.body.dataset.sidebarInit = '1';
+      document.body.classList.add('sidebar-tertutup');
+    }
+
+    if (btn) {
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        document.body.classList.toggle('sidebar-tertutup');
+      };
+    }
+
+    if (sidebar && !sidebar.dataset.navBound) {
+      sidebar.dataset.navBound = '1';
+      sidebar.querySelectorAll('a.nav-link').forEach((link) => {
+        link.addEventListener('click', () => {
+          if (window.innerWidth < 992) {
+            document.body.classList.add('sidebar-tertutup');
+          }
+        });
+      });
+    }
+  };
+
+  document.addEventListener('click', (e) => {
+    const targetEl = e.target instanceof Element ? e.target : null;
+    if (!targetEl) return;
+
+    const btn = targetEl.closest('#btnToggleSidebar');
+    if (btn) {
+      e.preventDefault();
+      e.stopPropagation();
+      document.body.classList.toggle('sidebar-tertutup');
+      return;
+    }
+
+    if (window.innerWidth < 992 && !document.body.classList.contains('sidebar-tertutup')) {
+      const klikSidebar = targetEl.closest('#sidebarUtama, .akademika-sidebar');
+      if (!klikSidebar) {
+        document.body.classList.add('sidebar-tertutup');
+      }
+    }
+  }, true);
+
   document.addEventListener('DOMContentLoaded', () => {
     const revealEls = Array.from(document.querySelectorAll('.ak-reveal, main .card, main .alert'));
     revealEls.forEach((el, idx) => {
@@ -134,12 +183,15 @@
       });
     }
 
-    const btnToggleSidebar = document.getElementById('btnToggleSidebar');
-    if (btnToggleSidebar) {
-      btnToggleSidebar.addEventListener('click', () => {
-        document.body.classList.toggle('sidebar-tertutup');
-      });
-    }
+    pasangToggleSidebar();
+
+    window.addEventListener('resize', () => {
+      if (window.innerWidth >= 992) {
+        document.body.classList.remove('sidebar-tertutup');
+      } else {
+        document.body.classList.add('sidebar-tertutup');
+      }
+    });
 
     const sisaDetikRaw = Number(document.body.dataset.sisaDetik || 0);
     if (Number.isFinite(sisaDetikRaw) && sisaDetikRaw > 0) {
@@ -151,5 +203,8 @@
     renderCharts();
   });
 
-  window.addEventListener('load', renderCharts);
+  window.addEventListener('load', () => {
+    pasangToggleSidebar();
+    renderCharts();
+  });
 })();
