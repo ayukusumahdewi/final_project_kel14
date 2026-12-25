@@ -2,12 +2,44 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/../bantuan/token_keamanan.php';
-require_once __DIR__ . '/../bantuan/validasi.php';
-require_once __DIR__ . '/../bantuan/functions.php';
-require_once __DIR__ . '/../konfigurasi/Database.php';
-require_once __DIR__ . '/../kelas/User.php';
-require_once __DIR__ . '/../kelas/LogAktivitas.php';
+$muatFile = static function (array $kandidat): void {
+    foreach ($kandidat as $path) {
+        if (is_file($path)) {
+            require_once $path;
+            return;
+        }
+    }
+};
+
+$muatFile([
+    __DIR__ . '/../bantuan/token_keamanan.php',
+    __DIR__ . '/../../bantuan/token_keamanan.php',
+]);
+
+$muatFile([
+    __DIR__ . '/../bantuan/validasi.php',
+    __DIR__ . '/../../bantuan/validasi.php',
+]);
+
+$muatFile([
+    __DIR__ . '/../bantuan/functions.php',
+    __DIR__ . '/../../bantuan/functions.php',
+]);
+
+$muatFile([
+    __DIR__ . '/../konfigurasi/Database.php',
+    __DIR__ . '/../../konfigurasi/Database.php',
+]);
+
+$muatFile([
+    __DIR__ . '/../kelas/User.php',
+    __DIR__ . '/../../kelas/User.php',
+]);
+
+$muatFile([
+    __DIR__ . '/../kelas/LogAktivitas.php',
+    __DIR__ . '/../../kelas/LogAktivitas.php',
+]);
 
 mulaiSessionAman();
 
@@ -82,7 +114,6 @@ $namaRoleDimiliki = array_values(array_unique(array_filter(array_map(
     $daftarRole
 ))));
 
-// Jika tabel role kosong namun username adalah admin atau user_id === 1, fallback ke admin
 if ($namaRoleDimiliki === [] && (strtolower($username) === 'admin' || strtolower((string) ($user['username'] ?? '')) === 'admin' || $userId === 1)) {
     $namaRoleDimiliki = ['admin'];
 }
@@ -120,7 +151,6 @@ if ($jalurLogin === 'wali_murid' || $pilihanRole === 'wali_murid') {
         redirectKe('../../../login.php');
     }
 } else {
-    // Jika pilihan peran belum dikirim dari form, gunakan peran pertama yang dimiliki akun
     $roleTerpilih = $namaRoleDimiliki[0] ?? null;
 }
 
@@ -131,12 +161,15 @@ if (!is_string($roleTerpilih) || $roleTerpilih === '') {
 
 session_regenerate_id(true);
 
-$_SESSION['user_id']       = $userId;
-$_SESSION['username']      = (string) $user['username'];
-$_SESSION['nama_lengkap']  = (string) $user['nama_lengkap'];
-$_SESSION['daftar_role']   = $namaRoleDimiliki;
-$_SESSION['role_aktif']    = $roleTerpilih;
-$_SESSION['last_activity'] = time();
+$sekarang = time();
+$_SESSION['user_id']          = $userId;
+$_SESSION['username']         = (string) $user['username'];
+$_SESSION['nama_lengkap']     = (string) $user['nama_lengkap'];
+$_SESSION['daftar_role']      = $namaRoleDimiliki;
+$_SESSION['role_aktif']       = $roleTerpilih;
+$_SESSION['waktu_login_awal']   = $sekarang;
+$_SESSION['aktivitas_terakhir'] = $sekarang;
+$_SESSION['last_activity']      = $sekarang;
 
 $userModel->perbaruiTerakhirLogin($userId);
 $logModel->catat(

@@ -125,45 +125,6 @@ $kelompokAwal = $opsiPeran[$peranDipilih]['login_sebagai'];
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link href="frontend/aset/css/akademika.css" rel="stylesheet">
-  <style>
-    .login-shell {
-      min-height: 100vh;
-      background: linear-gradient(135deg, #d9f7f4 0%, #eefaf9 55%, #c7f1ed 100%);
-    }
-    .login-card {
-      border: 1px solid #bce8e4;
-      border-radius: 1.15rem;
-      overflow: hidden;
-      box-shadow: 0 14px 36px rgba(0, 95, 95, 0.14);
-    }
-    .login-info-panel {
-      background: linear-gradient(155deg, #005f5f 0%, #008080 52%, #20b2aa 85%, #40e0d0 100%);
-      color: #ffffff;
-    }
-    .login-feature-item {
-      background: rgba(255, 255, 255, 0.14);
-      border: 1px solid rgba(255, 255, 255, 0.24);
-      border-radius: 0.75rem;
-    }
-    .role-pill-input:checked + .role-pill-label {
-      background: linear-gradient(135deg, #005f5f 0%, #008080 55%, #20b2aa 100%);
-      color: #ffffff;
-      border-color: #005f5f;
-      box-shadow: 0 4px 12px rgba(0, 95, 95, 0.18);
-    }
-    .role-pill-label {
-      border: 1px solid #bce8e4;
-      background-color: #f4fcfb;
-      color: #0b3d3d;
-      border-radius: 0.65rem;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    .role-pill-label:hover {
-      border-color: #20b2aa;
-      background-color: #e6f7f6;
-    }
-  </style>
 </head>
 <body class="akademika-body login-shell d-flex align-items-center py-4 px-3">
   <div class="container" style="max-width: 1020px;">
@@ -172,42 +133,42 @@ $kelompokAwal = $opsiPeran[$peranDipilih]['login_sebagai'];
         <!-- Panel Kiri: Informasi Website Akademika -->
         <div class="col-12 col-lg-6 login-info-panel p-4 p-md-5 d-flex flex-column justify-content-between">
           <div>
-            <div class="d-inline-flex align-items-center gap-2 px-3 py-1.5 rounded-pill mb-4" style="background: rgba(255,255,255,0.18);">
-              <i class="bi bi-mortarboard-fill fs-5"></i>
-              <span class="fw-bold tracking-wide">AKADEMIKA</span>
+            <div class="d-inline-flex align-items-center gap-2 px-3 py-1.5 rounded-pill mb-4" style="background: rgba(255,255,255,0.55);">
+              <i class="bi bi-mortarboard-fill fs-5 text-tosca-primary"></i>
+              <span class="fw-bold tracking-wide text-tosca-dark">AKADEMIKA</span>
             </div>
 
-            <h1 class="h3 fw-bold mb-3">Sistem Informasi Manajemen Akademik Sekolah</h1>
-            <p class="mb-4" style="color: rgba(255,255,255,0.92);">
+            <h1 class="h3 fw-bold mb-3 text-tosca-dark">Sistem Informasi Manajemen Akademik Sekolah</h1>
+            <p class="mb-4 text-tosca-dark" style="opacity: 0.9;">
               <strong>AKADEMIKA</strong> digunakan untuk mengelola data akademik sekolah secara terpusat—mulai dari pendataan siswa, guru, wali murid, mata pelajaran, hingga pengaturan bobot, KKM, dan penilaian siswa.
             </p>
 
             <div class="d-flex flex-column gap-2.5 small">
               <div class="login-feature-item p-3 d-flex align-items-start gap-2.5">
-                <i class="bi bi-people-fill fs-5 mt-0.5"></i>
+                <i class="bi bi-people-fill fs-5 mt-0.5 text-tosca-primary"></i>
                 <div>
-                  <div class="fw-semibold">Pendataan Akademik Terstruktur</div>
-                  <div style="color: rgba(255,255,255,0.88);">Mengelola data siswa, guru, wali murid, dan mata pelajaran per tingkat kelas.</div>
+                  <div class="fw-semibold text-tosca-dark">Pendataan Akademik Terstruktur</div>
+                  <div class="text-muted">Mengelola data siswa, guru, wali murid, dan mata pelajaran per tingkat kelas.</div>
                 </div>
               </div>
               <div class="login-feature-item p-3 d-flex align-items-start gap-2.5">
-                <i class="bi bi-sliders fs-5 mt-0.5"></i>
+                <i class="bi bi-sliders fs-5 mt-0.5 text-tosca-primary"></i>
                 <div>
-                  <div class="fw-semibold">Pengaturan Bobot &amp; KKM</div>
-                  <div style="color: rgba(255,255,255,0.88);">Menentukan persentase komponen nilai serta batas KKM sebagai acuan evaluasi hasil belajar.</div>
+                  <div class="fw-semibold text-tosca-dark">Pengaturan Bobot &amp; KKM</div>
+                  <div class="text-muted">Menentukan persentase komponen nilai serta batas KKM sebagai acuan evaluasi hasil belajar.</div>
                 </div>
               </div>
               <div class="login-feature-item p-3 d-flex align-items-start gap-2.5">
-                <i class="bi bi-shield-lock-fill fs-5 mt-0.5"></i>
+                <i class="bi bi-shield-lock-fill fs-5 mt-0.5 text-tosca-primary"></i>
                 <div>
-                  <div class="fw-semibold">Akses Sesuai Peran Pengguna</div>
-                  <div style="color: rgba(255,255,255,0.88);">Mendukung login sebagai Admin, Guru, Wali Murid, dan Kepala Sekolah.</div>
+                  <div class="fw-semibold text-tosca-dark">Akses Sesuai Peran Pengguna</div>
+                  <div class="text-muted">Mendukung login sebagai Admin, Guru, Wali Murid, dan Kepala Sekolah.</div>
                 </div>
               </div>
             </div>
           </div>
 
-          <div class="pt-4 mt-4 border-top small" style="border-color: rgba(255,255,255,0.22) !important; color: rgba(255,255,255,0.85);">
+          <div class="pt-4 mt-4 border-top small text-muted" style="border-color: var(--ak-border) !important;">
             AKADEMIKA &copy; <?= date('Y'); ?> &middot; Portal Akademik Sekolah
           </div>
         </div>
@@ -330,44 +291,6 @@ $kelompokAwal = $opsiPeran[$peranDipilih]['login_sebagai'];
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script>
-    document.addEventListener('DOMContentLoaded', function () {
-      const radios = document.querySelectorAll('.role-pill-input');
-      const jalurInput = document.getElementById('jalurLogin');
-      const kelompokInput = document.getElementById('loginSebagai');
-      const labelId = document.getElementById('labelIdentifier');
-      const inputId = document.getElementById('username');
-      const btnTogglePass = document.getElementById('btnTogglePassword');
-      const inputPass = document.getElementById('password');
-      const ikonPass = document.getElementById('ikonTogglePassword');
-
-      const sinkronPeran = (radio) => {
-        if (!radio) return;
-        const jalur = radio.getAttribute('data-jalur');
-        const kelompok = radio.getAttribute('data-kelompok');
-        const teksLabel = radio.getAttribute('data-label-id');
-        const teksPlaceholder = radio.getAttribute('data-placeholder-id');
-
-        if (jalurInput && jalur) jalurInput.value = jalur;
-        if (kelompokInput && kelompok) kelompokInput.value = kelompok;
-        if (labelId && teksLabel) labelId.textContent = teksLabel;
-        if (inputId && teksPlaceholder) inputId.placeholder = teksPlaceholder;
-      };
-
-      radios.forEach((radio) => {
-        radio.addEventListener('change', () => sinkronPeran(radio));
-        if (radio.checked) sinkronPeran(radio);
-      });
-
-      if (btnTogglePass && inputPass && ikonPass) {
-        btnTogglePass.addEventListener('click', function () {
-          const tersembunyi = inputPass.type === 'password';
-          inputPass.type = tersembunyi ? 'text' : 'password';
-          ikonPass.classList.toggle('bi-eye', !tersembunyi);
-          ikonPass.classList.toggle('bi-eye-slash', tersembunyi);
-        });
-      }
-    });
-  </script>
+  <script src="frontend/aset/js/animasi.js" defer></script>
 </body>
 </html>

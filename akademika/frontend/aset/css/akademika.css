@@ -1,218 +1,239 @@
-:root,
-[data-bs-theme="light"] {
-  --pal-c1: #00C5CD;
-  --pal-c2: #00CED1;
-  --pal-c3: #20B2AA;
-  --pal-c4: #48D1CC;
-  --pal-c5: #40E0D0;
-  --pal-ink: #043335;
-  --pal-muted-ink: #0a5b5e;
-  --pal-soft: #effdfd;
-  --pal-surface: #f4fdfd;
-  --pal-border: #8be6e2;
-
-  /* Variabel tema aplikasi & Bootstrap */
-  --tosca: var(--pal-c3);
-  --tosca-dark: var(--pal-ink);
-  --tosca-light: var(--pal-soft);
-  --ak-primary: var(--pal-c3);
-  --ak-primary-dark: var(--pal-ink);
-  --ak-primary-light: var(--pal-soft);
-  --ak-accent: var(--pal-c1);
-  --ak-border: var(--pal-border);
-
-  --bs-primary: var(--pal-c3);
-  --bs-primary-rgb: 32, 178, 170;
-  --bs-info: var(--pal-c1);
-  --bs-info-rgb: 0, 197, 205;
-  --bs-link-color: var(--pal-muted-ink);
-  --bs-link-hover-color: var(--pal-ink);
-  --bs-body-color: var(--pal-ink);
-  --bs-body-bg: var(--pal-surface);
+:root {
+  --ak-bg-peach: #ffd8be;
+  --ak-bg-cream: #f7ece8;
+  --ak-bg-lavender: #dcd6f7;
+  --ak-bg-blue: #c8d8ff;
+  --ak-surface: rgba(255, 250, 248, 0.78);
+  --ak-surface-strong: rgba(255, 252, 250, 0.92);
+  --ak-sidebar-bg: rgba(248, 236, 234, 0.74);
+  --ak-border: rgba(120, 108, 150, 0.22);
+  --ak-text-dark: #2c2742;
+  --ak-text-muted: #67617d;
+  --ak-accent: #7b68ee;
+  --ak-accent-hover: #6552dc;
+  --ak-accent-soft: rgba(123, 104, 238, 0.14);
+  --ak-shadow: 0 14px 36px rgba(68, 56, 104, 0.12);
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
+body.akademika-body {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  color: var(--ak-text-dark);
+  overflow-x: hidden;
+  background:
+    radial-gradient(circle at 12% 14%, rgba(255, 196, 155, 0.75), transparent 38%),
+    radial-gradient(circle at 88% 18%, rgba(196, 206, 255, 0.78), transparent 42%),
+    radial-gradient(circle at 75% 88%, rgba(224, 204, 250, 0.72), transparent 45%),
+    linear-gradient(135deg, var(--ak-bg-cream) 0%, #efeaf7 55%, var(--ak-bg-blue) 100%);
+  background-attachment: fixed;
 }
 
-html,
-body {
-  background-color: var(--pal-surface);
-  color: var(--pal-ink);
-}
-
-a {
-  color: var(--pal-muted-ink);
-}
-
-a:hover {
-  color: var(--pal-ink);
-}
-
-/* Utilitas warna tema */
-.text-tosca,
 .text-tosca-dark {
-  color: var(--pal-ink) !important;
+  color: var(--ak-text-dark) !important;
 }
 
-.bg-tosca-light {
-  background-color: var(--pal-soft) !important;
+.text-tosca-primary {
+  color: var(--ak-accent) !important;
 }
 
-.bg-tosca,
 .bg-tosca-gradient {
-  background: linear-gradient(120deg, var(--pal-c3) 0%, var(--pal-c1) 55%, var(--pal-c2) 100%) !important;
+  background: linear-gradient(135deg, #8b78f6 0%, #6c8cff 100%) !important;
   color: #ffffff !important;
+  border: none;
 }
 
-/* Sidebar, topbar & navigasi */
-.sidebar,
-.ak-sidebar,
-.akademika-sidebar,
-aside.sidebar,
-nav.sidebar {
-  background: linear-gradient(180deg, var(--pal-c3) 0%, var(--pal-c2) 55%, var(--pal-c1) 100%) !important;
-  color: #ffffff !important;
-  border-color: var(--pal-c4) !important;
+.btn {
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
 }
 
-.sidebar .nav-link,
-.ak-sidebar .nav-link,
-.akademika-sidebar .nav-link,
-aside a,
-nav.sidebar a {
-  color: rgba(255, 255, 255, 0.92);
+.btn:hover {
+  transform: translateY(-1px);
 }
 
-.sidebar .nav-link:hover,
-.ak-sidebar .nav-link:hover,
-.akademika-sidebar .nav-link:hover,
-aside a:hover {
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn-tosca {
+  background: linear-gradient(135deg, #8b78f6 0%, #6c8cff 100%);
+  border: none;
   color: #ffffff;
-  background-color: rgba(255, 255, 255, 0.14);
-}
-
-.sidebar .nav-link.active,
-.ak-sidebar .nav-link.active,
-.akademika-sidebar .nav-link.active,
-.nav-pills .nav-link.active,
-.list-group-item.active {
-  background: linear-gradient(120deg, var(--pal-c5) 0%, var(--pal-c4) 60%, var(--pal-c2) 100%) !important;
-  color: var(--pal-ink) !important;
-  font-weight: 600;
-  border-color: var(--pal-c4) !important;
-}
-
-/* Card & modal */
-.card,
-.akademika-card,
-.modal-content {
-  border-color: var(--pal-border) !important;
-  background-color: #ffffff;
-}
-
-.card-header.bg-tosca-gradient,
-.card-header.bg-tosca,
-.modal-header.bg-tosca-gradient,
-.modal-header.bg-tosca {
-  background: linear-gradient(120deg, var(--pal-c3) 0%, var(--pal-c1) 55%, var(--pal-c2) 100%) !important;
-  color: #ffffff !important;
-}
-
-/* Tabel */
-.table {
-  color: var(--pal-ink);
-  border-color: var(--pal-border);
-}
-
-.table thead th,
-.table-light th,
-thead.table-light th {
-  background-color: var(--pal-soft) !important;
-  color: var(--pal-ink) !important;
-  border-bottom-color: var(--pal-border) !important;
-}
-
-.table-hover tbody tr:hover {
-  background-color: rgba(64, 224, 208, 0.14) !important;
-}
-
-/* Badge & pill */
-.badge.bg-light.text-tosca-dark,
-.badge.bg-info-subtle,
-.badge.bg-primary-subtle,
-.badge.bg-success-subtle {
-  background-color: rgba(64, 224, 208, 0.24) !important;
-  color: var(--pal-ink) !important;
-  border: 1px solid var(--pal-c4) !important;
-}
-
-/* Tombol */
-.btn-tosca,
-.btn-primary {
-  background: linear-gradient(135deg, var(--pal-c5) 0%, var(--pal-c4) 50%, var(--pal-c2) 100%) !important;
-  border-color: var(--pal-c3) !important;
-  color: var(--pal-ink) !important;
-  font-weight: 600;
+  box-shadow: 0 6px 18px rgba(108, 124, 240, 0.25);
 }
 
 .btn-tosca:hover,
-.btn-tosca:focus,
-.btn-primary:hover,
-.btn-primary:focus {
-  background: linear-gradient(135deg, var(--pal-c4) 0%, var(--pal-c1) 100%) !important;
-  border-color: var(--pal-c1) !important;
-  color: var(--pal-ink) !important;
+.btn-tosca:focus {
+  color: #ffffff;
+  filter: brightness(1.04);
+  box-shadow: 0 10px 22px rgba(108, 124, 240, 0.32);
 }
 
-.btn-outline-tosca,
-.btn-outline-primary {
-  color: var(--pal-ink) !important;
-  border-color: var(--pal-c3) !important;
-  background-color: rgba(72, 209, 204, 0.12) !important;
+.btn-outline-tosca {
+  color: var(--ak-text-dark);
+  border-color: var(--ak-border);
+  background-color: var(--ak-surface-strong);
 }
 
 .btn-outline-tosca:hover,
-.btn-outline-tosca:focus,
-.btn-outline-primary:hover,
-.btn-outline-primary:focus {
-  color: #ffffff !important;
-  background-color: var(--pal-c3) !important;
-  border-color: var(--pal-c3) !important;
+.btn-outline-tosca:focus {
+  color: #ffffff;
+  background: linear-gradient(135deg, #8b78f6 0%, #6c8cff 100%);
+  border-color: transparent;
 }
 
-/* Input, select & textarea */
+/* Sidebar & Navbar Glass */
+.akademika-sidebar {
+  background: var(--ak-sidebar-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-right: 1px solid var(--ak-border);
+}
+
+.akademika-sidebar a.text-white {
+  color: var(--ak-text-dark) !important;
+}
+
+.akademika-sidebar .nav-link {
+  color: var(--ak-text-muted);
+  border-radius: 0.75rem;
+  margin-bottom: 0.2rem;
+  padding: 0.6rem 0.85rem;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.akademika-sidebar .nav-link:hover {
+  color: var(--ak-text-dark);
+  background-color: rgba(255, 255, 255, 0.55);
+  transform: translateX(4px);
+}
+
+.akademika-sidebar .nav-link.active {
+  color: #ffffff !important;
+  background: linear-gradient(135deg, #8b78f6 0%, #6c8cff 100%);
+  font-weight: 600;
+  box-shadow: 0 6px 16px rgba(108, 124, 240, 0.25);
+}
+
+.navbar.bg-white,
+footer.bg-white {
+  background-color: var(--ak-surface) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-color: var(--ak-border) !important;
+}
+
+/* Card, Table & Form Controls */
+.akademika-card,
+.card.bg-white,
+.card {
+  background-color: var(--ak-surface) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--ak-border) !important;
+  border-radius: 1.15rem !important;
+  box-shadow: var(--ak-shadow) !important;
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+
 .form-control,
-.form-select {
-  border-color: var(--pal-border);
-  color: var(--pal-ink);
+.form-select,
+.input-group-text {
+  background-color: var(--ak-surface-strong) !important;
+  border-color: var(--ak-border) !important;
+  color: var(--ak-text-dark) !important;
+  border-radius: 0.7rem;
 }
 
 .form-control:focus,
 .form-select:focus {
-  border-color: var(--pal-c1) !important;
-  box-shadow: 0 0 0 0.2rem rgba(0, 197, 205, 0.25) !important;
+  border-color: var(--ak-accent) !important;
+  box-shadow: 0 0 0 0.2rem var(--ak-accent-soft) !important;
 }
 
-.form-control[readonly] {
-  background-color: var(--pal-soft) !important;
-  color: var(--pal-ink) !important;
+.table {
+  --bs-table-bg: transparent;
+  --bs-table-hover-bg: rgba(255, 255, 255, 0.6);
+  color: var(--ak-text-dark);
 }
 
-/* Pagination & progress */
-.page-item.active .page-link {
-  background-color: var(--pal-c3) !important;
-  border-color: var(--pal-c3) !important;
-  color: #ffffff !important;
+/* Halaman Login */
+.login-shell {
+  min-height: 100vh;
 }
 
-.page-link {
-  color: var(--pal-ink);
-  border-color: var(--pal-border);
+.login-card {
+  border-radius: 1.35rem !important;
+  overflow: hidden;
 }
 
-.progress-bar {
-  background: linear-gradient(90deg, var(--pal-c3) 0%, var(--pal-c1) 100%) !important;
+.login-info-panel {
+  background:
+    radial-gradient(circle at 20% 20%, rgba(255, 198, 162, 0.75), transparent 55%),
+    radial-gradient(circle at 85% 80%, rgba(166, 186, 255, 0.78), transparent 55%),
+    linear-gradient(150deg, #f8dfd4 0%, #ece6fa 52%, #d8e2ff 100%);
+  color: var(--ak-text-dark);
+  border-right: 1px solid var(--ak-border);
+}
+
+.login-feature-item {
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 0.85rem;
+  backdrop-filter: blur(8px);
+}
+
+.role-pill-label {
+  border: 1px solid var(--ak-border);
+  background-color: rgba(255, 255, 255, 0.65);
+  color: var(--ak-text-dark);
+  border-radius: 0.7rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.role-pill-label:hover {
+  background-color: rgba(255, 255, 255, 0.92);
+  border-color: var(--ak-accent);
+  transform: translateY(-1px);
+}
+
+.role-pill-input:checked + .role-pill-label {
+  background: linear-gradient(135deg, #8b78f6 0%, #6c8cff 100%);
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 6px 16px rgba(108, 124, 240, 0.25);
+}
+
+/* Animasi JS */
+.ak-reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ak-reveal.ak-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.ak-hover-lift {
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.ak-hover-lift:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 16px 34px rgba(68, 56, 104, 0.16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ak-reveal,
+  .ak-hover-lift,
+  .card,
+  .btn,
+  .role-pill-label,
+  .akademika-sidebar .nav-link {
+    transition: none !important;
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
 }
