@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 if (!isset($pdo) || !($pdo instanceof PDO)) {
-    echo '<div class="alert alert-danger rounded-3">Koneksi database tidak tersedia.</div>';
+    echo '<div class="alert alert-danger rounded-3 ak-reveal ak-visible">Koneksi database tidak tersedia.</div>';
     return;
 }
 
@@ -15,13 +15,64 @@ $escape = static function (string $teks): string {
     return function_exists('escapeHtml') ? escapeHtml($teks) : htmlspecialchars($teks, ENT_QUOTES, 'UTF-8');
 };
 
+$ambilKolomTabel = static function (PDO $dbConn, string $tabel): array {
+    if (!preg_match('/^[a-zA-Z0-9_]+$/', $tabel)) {
+        return [];
+    }
+    try {
+        $kolom = [];
+        $stmt = $dbConn->query("SHOW COLUMNS FROM `{$tabel}`");
+        if ($stmt) {
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                if (!empty($row['Field'])) {
+                    $kolom[] = (string) $row['Field'];
+                }
+            }
+        }
+        return $kolom;
+    } catch (Throwable) {
+        return [];
+    }
+};
+
+$adaTabel = static function (PDO $dbConn, string $tabel): bool {
+    if (!preg_match('/^[a-zA-Z0-9_]+$/', $tabel)) {
+        return false;
+    }
+    try {
+        $stmt = $dbConn->query("SHOW TABLES LIKE " . $dbConn->quote($tabel));
+        return (bool) ($stmt && $stmt->fetchColumn());
+    } catch (Throwable) {
+        return false;
+    }
+};
+
+$pilihKolom = static function (array $kolom, array $kandidat): ?string {
+    foreach ($kandidat as $k) {
+        if (in_array($k, $kolom, true)) {
+            return $k;
+        }
+    }
+    return null;
+};
+
 $pesanAksi = null;
 $tipeAksi  = 'info';
+$errorDb   = null;
+
+$tabelReset = $adaTabel($pdo, 'permintaan_reset_password')
+    ? 'permintaan_reset_password'
+    : ($adaTabel($pdo, 'reset_password') ? 'reset_password' : null);
+
+$kolomReset = $tabelReset !== null ? $ambilKolomTabel($pdo, $tabelReset) : [];
+$colStatus  = $pilihKolom($kolomReset, ['status_verifikasi', 'status']) ?? 'status_verifikasi';
+$colUserId  = $pilihKolom($kolomReset, ['user_id', 'id_user']);
+$colUnameR  = $pilihKolom($kolomReset, ['username', 'user_login', 'identifier']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi_reset'])) {
     $tokenValid = true;
     if (function_exists('validasiTokenKeamanan')) {
-        $tokenPost  = isset($_POST['token_keamanan_form']) && is_string($_POST['token_keamanan_form'])
+        $tokenPost = isset($_POST['token_keamanan_form']) && is_string($_POST['token_keamanan_form'])
             ? $_POST['token_keamanan_form']
             : null;
         $tokenValid = validasiTokenKeamanan($tokenPost);
@@ -30,104 +81,105 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi_reset'])) {
     if (!$tokenValid) {
         $pesanAksi = 'Token keamanan tidak valid.';
         $tipeAksi  = 'danger';
+    } elseif ($tabelReset === null) {
+        $pesanAksi = 'Tabel permintaan reset password belum tersedia.';
+        $tipeAksi  = 'warning';
     } else {
         $reqId = (int) ($_POST['req_id'] ?? 0);
         $aksi  = (string) ($_POST['aksi_reset'] ?? '');
 
         if ($reqId > 0 && in_array($aksi, ['setujui', 'tolak'], true)) {
-            $statusBaru = $aksi === 'setujui' ? 'disetujui' : 'ditolak';
-            $stmt = $pdo->prepare('UPDATE permintaan_reset_password SET status_verifikasi = :status WHERE id = :id');
-            $stmt->execute([
-                'status' => $statusBaru,
-                'id'     => $reqId,
-            ]);
+            try {
+                $statusBaru = $aksi === 'setujui' ? 'disetujui' : 'ditolak';
+                $stmt = $pdo->prepare("UPDATE `{$tabelReset}` SET `{$colStatus}` = :status WHERE `id` = :id");
+                $stmt->execute([
+                    'status' => $statusBaru,
+                    'id'     => $reqId,
+                ]);
 
-            $pesanAksi = $aksi === 'setujui'
-                ? 'Verifikasi lupa password disetujui. Pengguna kini dapat mengisi password baru.'
-                : 'Pengajuan lupa password telah ditolak.';
-            $tipeAksi = $aksi === 'setujui' ? 'success' : 'warning';
-        }
-    }
-}
-
-$ambilKolomTabel = static function (PDO $dbConn, string $tabel): array {
-    if (!preg_match('/^[a-zA-Z0-9_]+$/', $tabel)) {
-        return [];
-    }
-    $kolom = [];
-    $stmt = $dbConn->query("SHOW COLUMNS FROM `{$tabel}`");
-    if ($stmt) {
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            if (!empty($row['Field'])) {
-                $kolom[] = (string) $row['Field'];
+                $pesanAksi = $aksi === 'setujui'
+                    ? 'Verifikasi lupa password disetujui. Pengguna kini dapat mengisi password baru.'
+                    : 'Pengajuan lupa password telah ditolak.';
+                $tipeAksi = $aksi === 'setujui' ? 'success' : 'warning';
+            } catch (Throwable $e) {
+                $pesanAksi = 'Gagal memperbarui status permintaan: ' . $e->getMessage();
+                $tipeAksi  = 'danger';
             }
         }
     }
-    return $kolom;
-};
-
-$adaTabel = static function (PDO $dbConn, string $tabel): bool {
-    if (!preg_match('/^[a-zA-Z0-9_]+$/', $tabel)) {
-        return false;
-    }
-    $stmt = $dbConn->query("SHOW TABLES LIKE " . $dbConn->quote($tabel));
-    return (bool) ($stmt && $stmt->fetchColumn());
-};
+}
 
 $daftarPermintaan = [];
 
-$kolomUsers = $ambilKolomTabel($pdo, 'users');
-$kolomNama  = in_array('nama_lengkap', $kolomUsers, true)
-    ? 'u.nama_lengkap'
-    : (in_array('nama', $kolomUsers, true) ? 'u.nama' : 'u.username');
+if ($tabelReset === null) {
+    $errorDb = 'Tabel permintaan reset password tidak ditemukan di database.';
+} else {
+    try {
+        $kolomUsers = $ambilKolomTabel($pdo, 'users');
+        $colNamaU   = $pilihKolom($kolomUsers, ['nama_lengkap', 'nama', 'username']) ?? 'username';
+        $colUnameU  = $pilihKolom($kolomUsers, ['username', 'nip', 'nis']) ?? 'username';
 
-$sqlRoleSelect = 'NULL AS role';
-$sqlRoleJoin   = '';
+        $selectUname = $colUnameR !== null
+            ? "COALESCE(r.`{$colUnameR}`, u.`{$colUnameU}`)"
+            : "u.`{$colUnameU}`";
 
-if ($adaTabel($pdo, 'user_roles')) {
-    $kolomUr = $ambilKolomTabel($pdo, 'user_roles');
-    $sqlRoleJoin = 'LEFT JOIN user_roles ur ON ur.user_id = u.id';
+        $sqlRoleSelect = 'NULL AS role';
+        $sqlRoleJoin   = '';
 
-    foreach (['role', 'nama_role', 'peran', 'role_name'] as $kandidatRole) {
-        if (in_array($kandidatRole, $kolomUr, true)) {
-            $sqlRoleSelect = "ur.`{$kandidatRole}` AS role";
-            break;
-        }
-    }
-
-    if ($sqlRoleSelect === 'NULL AS role' && in_array('role_id', $kolomUr, true) && $adaTabel($pdo, 'roles')) {
-        $kolomRoles = $ambilKolomTabel($pdo, 'roles');
-        $sqlRoleJoin .= ' LEFT JOIN roles rl ON rl.id = ur.role_id';
-        foreach (['nama_role', 'role', 'nama', 'peran'] as $kandidatNamaRole) {
-            if (in_array($kandidatNamaRole, $kolomRoles, true)) {
-                $sqlRoleSelect = "rl.`{$kandidatNamaRole}` AS role";
-                break;
+        if ($adaTabel($pdo, 'user_roles')) {
+            $kolomUr     = $ambilKolomTabel($pdo, 'user_roles');
+            $sqlRoleJoin = 'LEFT JOIN `user_roles` ur ON ur.`user_id` = u.`id`';
+            $colRoleUr   = $pilihKolom($kolomUr, ['role', 'nama_role', 'peran', 'role_name']);
+            if ($colRoleUr !== null) {
+                $sqlRoleSelect = "ur.`{$colRoleUr}` AS role";
+            } elseif (in_array('role_id', $kolomUr, true) && $adaTabel($pdo, 'roles')) {
+                $kolomRoles  = $ambilKolomTabel($pdo, 'roles');
+                $sqlRoleJoin .= ' LEFT JOIN `roles` rl ON rl.`id` = ur.`role_id`';
+                $colRoleRl   = $pilihKolom($kolomRoles, ['nama_role', 'role', 'nama', 'peran']);
+                if ($colRoleRl !== null) {
+                    $sqlRoleSelect = "rl.`{$colRoleRl}` AS role";
+                }
             }
+        } elseif (in_array('role', $kolomUsers, true)) {
+            $sqlRoleSelect = 'u.`role` AS role';
+        } elseif (in_array('peran', $kolomUsers, true)) {
+            $sqlRoleSelect = 'u.`peran` AS role';
         }
+
+        if ($colUserId !== null && $adaTabel($pdo, 'users')) {
+            $sql = "
+                SELECT r.`id`, r.`{$colUserId}` AS user_id, {$selectUname} AS username,
+                       r.`{$colStatus}` AS status_verifikasi,
+                       u.`{$colNamaU}` AS nama_lengkap, {$sqlRoleSelect}
+                FROM `{$tabelReset}` r
+                INNER JOIN `users` u ON u.`id` = r.`{$colUserId}`
+                {$sqlRoleJoin}
+                WHERE LOWER(TRIM(r.`{$colStatus}`)) = 'menunggu'
+                ORDER BY r.`id` DESC
+            ";
+        } else {
+            $unameExpr = $colUnameR !== null ? "r.`{$colUnameR}`" : "'-'";
+            $sql = "
+                SELECT r.`id`, 0 AS user_id, {$unameExpr} AS username,
+                       r.`{$colStatus}` AS status_verifikasi,
+                       {$unameExpr} AS nama_lengkap, NULL AS role
+                FROM `{$tabelReset}` r
+                WHERE LOWER(TRIM(r.`{$colStatus}`)) = 'menunggu'
+                ORDER BY r.`id` DESC
+            ";
+        }
+
+        $stmt = $pdo->query($sql);
+        if ($stmt) {
+            $daftarPermintaan = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        }
+    } catch (Throwable $e) {
+        $errorDb = 'Gagal memuat antrean lupa password: ' . $e->getMessage();
     }
-} elseif (in_array('role', $kolomUsers, true)) {
-    $sqlRoleSelect = 'u.role AS role';
-} elseif (in_array('peran', $kolomUsers, true)) {
-    $sqlRoleSelect = 'u.peran AS role';
-}
-
-$sql = "
-    SELECT r.id, r.user_id, r.username, r.status_verifikasi, r.dibuat_pada,
-           {$kolomNama} AS nama_lengkap, {$sqlRoleSelect}
-    FROM permintaan_reset_password r
-    INNER JOIN users u ON u.id = r.user_id
-    {$sqlRoleJoin}
-    WHERE r.status_verifikasi = 'menunggu'
-    ORDER BY r.id DESC
-";
-
-$stmt = $pdo->query($sql);
-if ($stmt) {
-    $daftarPermintaan = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 }
 ?>
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 ak-reveal">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 ak-reveal ak-visible">
   <div>
     <h1 class="h4 fw-bold text-tosca-dark mb-1">Persetujuan Lupa Password</h1>
     <p class="text-muted small mb-0">Verifikasi pengajuan lupa password dari Guru atau Wali Murid</p>
@@ -138,14 +190,21 @@ if ($stmt) {
 </div>
 
 <?php if ($pesanAksi !== null): ?>
-  <div class="alert alert-<?= $escape($tipeAksi); ?> alert-dismissible fade show rounded-3 shadow-sm mb-4 ak-reveal" role="alert">
+  <div class="alert alert-<?= $escape($tipeAksi); ?> alert-dismissible fade show rounded-3 shadow-sm mb-4 ak-reveal ak-visible" role="alert">
     <i class="bi bi-check-circle-fill me-2"></i>
     <?= $escape($pesanAksi); ?>
     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
   </div>
 <?php endif; ?>
 
-<div class="card akademika-card ak-reveal">
+<?php if ($errorDb !== null): ?>
+  <div class="alert alert-warning rounded-3 mb-4 ak-reveal ak-visible" role="alert">
+    <i class="bi bi-exclamation-triangle-fill me-2"></i>
+    <?= $escape($errorDb); ?>
+  </div>
+<?php endif; ?>
+
+<div class="card akademika-card ak-reveal ak-visible">
   <div class="card-body p-4">
     <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
       <div>

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 $roleCek = strtolower((string) ($roleAktif ?? ($_SESSION['role_aktif'] ?? ($_SESSION['role'] ?? ''))));
 if ($roleCek !== 'admin') {
-    echo '<div class="alert alert-danger rounded-3">Akses ditolak. Halaman ini khusus Admin.</div>';
+    echo '<div class="alert alert-danger rounded-3 ak-reveal ak-visible">Akses ditolak. Halaman ini khusus Admin.</div>';
     return;
 }
 
@@ -44,7 +44,6 @@ $ambilKolom = static function (?PDO $dbConn, string $tabel): array {
     return $kolom;
 };
 
-// Sesuaikan awalan khusus lokal sekolah (NIS) dan nasional (NISN)
 $awalanNis  = 'NIS-';
 $awalanNisn = '00';
 
@@ -101,12 +100,12 @@ $tokenCsrf = '<input type="hidden" name="token_keamanan_form" value="' . $escape
 ?>
 
 <?php if ($flashSiswa !== null): ?>
-  <div class="alert alert-<?= $escape((string) ($flashSiswa['tipe'] ?? 'info')); ?> rounded-3 mb-3" role="alert">
+  <div class="alert alert-<?= $escape((string) ($flashSiswa['tipe'] ?? 'info')); ?> rounded-3 mb-3 ak-reveal ak-visible" role="alert">
     <?= $escape((string) ($flashSiswa['pesan'] ?? '')); ?>
   </div>
 <?php endif; ?>
 
-<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2 ak-reveal">
+<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2 ak-reveal ak-visible">
   <div>
     <h1 class="h4 fw-bold text-tosca-dark mb-1">Data Siswa</h1>
     <p class="text-muted small mb-0">Tambah data siswa baru dan buka halaman data siswa per kelas (1–6).</p>
@@ -117,14 +116,14 @@ $tokenCsrf = '<input type="hidden" name="token_keamanan_form" value="' . $escape
 </div>
 
 <?php if ($pesanError !== null): ?>
-  <div class="alert alert-warning rounded-3 ak-reveal" role="alert">
+  <div class="alert alert-warning rounded-3 ak-reveal ak-visible" role="alert">
     <i class="bi bi-exclamation-triangle-fill me-2"></i>
     Kendala memuat data kelas: <?= $escape($pesanError); ?>
   </div>
 <?php endif; ?>
 
 <!-- Form Tambah Data Siswa -->
-<div class="card akademika-card mb-4 ak-reveal">
+<div class="card akademika-card mb-4 ak-reveal ak-visible">
   <div class="card-body p-4">
     <div class="mb-3 pb-2 border-bottom">
       <h2 class="h5 fw-bold text-tosca-dark mb-0">Tambah Data Siswa</h2>
@@ -199,7 +198,7 @@ $tokenCsrf = '<input type="hidden" name="token_keamanan_form" value="' . $escape
 </div>
 
 <!-- Kotak Pilihan Data Siswa Per Kelas (1, 2, 3, 4, 5, 6) -->
-<div class="card akademika-card ak-reveal">
+<div class="card akademika-card ak-reveal ak-visible">
   <div class="card-body p-4">
     <div class="mb-3 pb-2 border-bottom">
       <h2 class="h5 fw-bold text-tosca-dark mb-0">Data Siswa Per Kelas</h2>

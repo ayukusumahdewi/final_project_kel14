@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 $roleCek = strtolower((string) ($roleAktif ?? ($_SESSION['role_aktif'] ?? ($_SESSION['role'] ?? ''))));
 if ($roleCek !== 'admin') {
-    echo '<div class="alert alert-danger rounded-3">Akses ditolak. Halaman ini khusus Admin.</div>';
+    echo '<div class="alert alert-danger rounded-3 ak-reveal ak-visible">Akses ditolak. Halaman ini khusus Admin.</div>';
     return;
 }
 
@@ -219,12 +219,12 @@ $inputBalik = '<input type="hidden" name="redirect_ke" value="' . $escape($urlKe
 ?>
 
 <?php if ($flashKelas !== null): ?>
-  <div class="alert alert-<?= $escape((string) ($flashKelas['tipe'] ?? 'info')); ?> rounded-3 mb-3" role="alert">
+  <div class="alert alert-<?= $escape((string) ($flashKelas['tipe'] ?? 'info')); ?> rounded-3 mb-3 ak-reveal ak-visible" role="alert">
     <?= $escape((string) ($flashKelas['pesan'] ?? '')); ?>
   </div>
 <?php endif; ?>
 
-<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2 ak-reveal">
+<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2 ak-reveal ak-visible">
   <div>
     <h1 class="h4 fw-bold text-tosca-dark mb-1"><?= $escape($judulHalaman); ?></h1>
     <p class="text-muted small mb-0">Kelola siswa per rombel (A, B, C) dan edit atau hapus data siswa.</p>
@@ -235,14 +235,14 @@ $inputBalik = '<input type="hidden" name="redirect_ke" value="' . $escape($urlKe
 </div>
 
 <?php if ($pesanError !== null): ?>
-  <div class="alert alert-warning rounded-3 ak-reveal" role="alert">
+  <div class="alert alert-warning rounded-3 ak-reveal ak-visible" role="alert">
     <i class="bi bi-exclamation-triangle-fill me-2"></i>
     Kendala memuat data: <?= $escape($pesanError); ?>
   </div>
 <?php endif; ?>
 
 <!-- Navigasi Cepat Kelas 1-6 dan Rombel A-C -->
-<div class="card akademika-card mb-4 ak-reveal">
+<div class="card akademika-card mb-4 ak-reveal ak-visible">
   <div class="card-body p-3 p-md-4">
     <div class="d-flex flex-wrap gap-1 mb-3">
       <?php foreach (['1', '2', '3', '4', '5', '6'] as $tgk): ?>
@@ -293,7 +293,7 @@ $inputBalik = '<input type="hidden" name="redirect_ke" value="' . $escape($urlKe
 </div>
 
 <!-- Tabel Siswa -->
-<div class="card akademika-card ak-reveal">
+<div class="card akademika-card ak-reveal ak-visible">
   <div class="card-body p-4">
     <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
       <h2 class="h6 fw-bold text-tosca-dark mb-0">Daftar Siswa</h2>
@@ -372,11 +372,11 @@ $inputBalik = '<input type="hidden" name="redirect_ke" value="' . $escape($urlKe
 <div class="modal fade" id="modalEditSiswa" tabindex="-1" aria-labelledby="modalEditSiswaLabel" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content border-0 shadow">
-      <div class="modal-header bg-tosca-gradient text-white">
+      <div class="modal-header bg-tosca-gradient text-tosca-dark">
         <h5 class="modal-title fw-bold" id="modalEditSiswaLabel">
           <i class="bi bi-pencil-square me-2"></i>Edit Data Siswa
         </h5>
-        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
       </div>
 
       <form action="backend/pengolahan/pengendali/admin/SiswaController.php" method="POST">

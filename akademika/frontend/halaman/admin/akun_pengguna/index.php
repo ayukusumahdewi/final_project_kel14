@@ -2,18 +2,32 @@
 
 declare(strict_types=1);
 
-$baseAkademika = dirname(__DIR__, 4);
-
-foreach ([
-    $baseAkademika . '/bantuan/token_keamanan.php',
-    $baseAkademika . '/bantuan/functions.php',
-    $baseAkademika . '/konfigurasi/Database.php',
-    $baseAkademika . '/perantara/PerantaraAutentikasi.php',
-] as $fileWajib) {
-    if (is_file($fileWajib)) {
-        require_once $fileWajib;
+$muatBerkas = static function (array $kandidat): void {
+    foreach ($kandidat as $path) {
+        if (is_file($path)) {
+            require_once $path;
+            return;
+        }
     }
-}
+};
+
+$muatBerkas([
+    __DIR__ . '/../../../backend/bantuan/token_keamanan.php',
+    __DIR__ . '/../../../backend/pengolahan/bantuan/token_keamanan.php',
+    dirname(__DIR__, 3) . '/bantuan/token_keamanan.php',
+]);
+
+$muatBerkas([
+    __DIR__ . '/../../../backend/bantuan/functions.php',
+    __DIR__ . '/../../../backend/pengolahan/bantuan/functions.php',
+    dirname(__DIR__, 3) . '/bantuan/functions.php',
+]);
+
+$muatBerkas([
+    __DIR__ . '/../../../backend/konfigurasi/Database.php',
+    __DIR__ . '/../../../backend/pengolahan/konfigurasi/Database.php',
+    dirname(__DIR__, 3) . '/konfigurasi/Database.php',
+]);
 
 if (function_exists('mulaiSessionAman')) {
     mulaiSessionAman();
@@ -34,7 +48,7 @@ $alihkanHalaman = static function (string $url): never {
 };
 
 if (empty($_SESSION['user_id'])) {
-    $alihkanHalaman('../../../../login.php');
+    $alihkanHalaman('login.php');
 }
 
 $roleAktif = strtolower((string) ($_SESSION['role_aktif'] ?? ($_SESSION['role'] ?? '')));
@@ -747,7 +761,7 @@ $lihatTipe = isset($_GET['lihat']) && in_array($_GET['lihat'], ['guru', 'wali_mu
 $sedangLihatDetail = ($lihatTipe !== '');
 ?>
 
-<div class="d-flex flex-column gap-4 ak-reveal">
+<div class="d-flex flex-column gap-4 ak-reveal ak-visible">
   <?php if ($pesanErrorDb !== ''): ?>
     <div class="alert alert-danger rounded-3 small mb-0" role="alert">
       <?= $escape($pesanErrorDb); ?>
@@ -775,7 +789,7 @@ $sedangLihatDetail = ($lihatTipe !== '');
 
   <?php if (!$sedangLihatDetail): ?>
     <section class="card akademika-card border-0 shadow-sm rounded-4">
-      <div class="card-header bg-tosca-gradient text-white py-3 px-4 rounded-top-4">
+      <div class="card-header bg-tosca-gradient text-tosca-dark py-3 px-4 rounded-top-4">
         <h1 class="h5 fw-bold mb-0">
           <i class="bi bi-person-plus-fill me-2"></i>Buat Akun Pengguna
         </h1>
@@ -881,7 +895,7 @@ $sedangLihatDetail = ($lihatTipe !== '');
       $kolSpan = $lihatTipe === 'wali_murid' ? '6' : '5';
     ?>
     <section class="card akademika-card border-0 shadow-sm rounded-4">
-      <div class="card-header bg-tosca-gradient text-white py-3 px-4 rounded-top-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <div class="card-header bg-tosca-gradient text-tosca-dark py-3 px-4 rounded-top-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
         <h2 class="h5 fw-bold mb-0"><?= $escape($judulDetail); ?></h2>
         <div class="d-flex align-items-center gap-2">
           <span class="badge rounded-pill bg-light text-dark px-3 py-2">
@@ -973,9 +987,9 @@ $sedangLihatDetail = ($lihatTipe !== '');
             <input type="hidden" name="lihat_balik" value="<?= $escape($lihatTipe); ?>">
             <input type="hidden" name="id_akun" id="edit_id_akun" value="">
 
-            <div class="modal-header bg-tosca-gradient text-white rounded-top-4">
+            <div class="modal-header bg-tosca-gradient text-tosca-dark rounded-top-4">
               <h5 class="modal-title fw-bold" id="modalEditAkunLabel">Edit Akun</h5>
-              <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
 
             <div class="modal-body p-4 d-flex flex-column gap-3">
