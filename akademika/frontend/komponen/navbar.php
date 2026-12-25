@@ -15,7 +15,13 @@ $labelRoleAktif = $labelRoleMap[$roleAktif] ?? strtoupper(str_replace('_', ' ', 
   <nav class="navbar navbar-expand-lg bg-white border-bottom sticky-top px-3 px-lg-4 py-2 shadow-sm">
     <div class="container-fluid px-0">
       <div class="d-flex align-items-center gap-2">
-        <button class="btn btn-outline-tosca d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarOffcanvas" aria-controls="sidebarOffcanvas" aria-label="Buka Menu">
+        <button
+          id="btnToggleSidebar"
+          class="btn btn-outline-tosca"
+          type="button"
+          aria-controls="sidebarUtama"
+          aria-label="Buka atau Tutup Menu"
+        >
           <i class="bi bi-list fs-5"></i>
         </button>
         <span class="fw-bold text-tosca-dark d-lg-none">AKADEMIKA</span>

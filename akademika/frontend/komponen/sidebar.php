@@ -17,7 +17,7 @@ if ($halamanAktifSidebar === '') {
 $menuAdminSidebar = [
     ['halaman' => 'beranda',          'label' => 'Beranda',                     'ikon' => 'bi-house-door'],
     ['halaman' => 'persetujuan_akun', 'label' => 'Persetujuan Password (ACC)',  'ikon' => 'bi-person-check'],
-    ['halaman' => 'akun_pengguna',    'label' => 'Buat Akun',         'ikon' => 'bi-person-plus'],
+    ['halaman' => 'akun_pengguna',    'label' => 'Buat Akun',                   'ikon' => 'bi-person-plus'],
     ['halaman' => 'siswa',            'label' => 'Data Siswa',                  'ikon' => 'bi-people'],
     ['halaman' => 'guru',             'label' => 'Data Guru',                   'ikon' => 'bi-person-badge'],
     ['halaman' => 'wali_murid',       'label' => 'Data Wali Murid',             'ikon' => 'bi-person-hearts'],
