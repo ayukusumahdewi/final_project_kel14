@@ -132,7 +132,7 @@ $aliasHalamanSidebar = [
 
 $menuAdmin = [
     ['halaman' => 'beranda',          'label' => 'Beranda',                    'ikon' => 'bi-house-door'],
-    ['halaman' => 'persetujuan_akun', 'label' => 'Persetujuan Password (ACC)', 'ikon' => 'bi-person-check', 'badge' => $jumlahMenungguAcc],
+    ['halaman' => 'persetujuan_akun', 'label' => 'Persetujuan Password', 'ikon' => 'bi-person-check', 'badge' => $jumlahMenungguAcc],
     ['halaman' => 'akun_pengguna',    'label' => 'Buat Akun NIP / NIS',        'ikon' => 'bi-person-plus'],
     ['halaman' => 'siswa',            'label' => 'Data Siswa',                 'ikon' => 'bi-people'],
     ['halaman' => 'guru',             'label' => 'Data Guru',                  'ikon' => 'bi-person-badge'],

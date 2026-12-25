@@ -155,10 +155,13 @@ if ($pdoKoneksi instanceof PDO) {
 }
 
 $totalBobotAktif = $bobotRingkas['tugas'] + $bobotRingkas['uh'] + $bobotRingkas['uts'] + $bobotRingkas['uas'];
+$jsonPerKelas    = htmlspecialchars(json_encode(array_values($siswaPerKelas), JSON_THROW_ON_ERROR), ENT_QUOTES, 'UTF-8');
 ?>
 
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
 <!-- Kartu Total Siswa, Total Guru, Bobot Nilai -->
-<div class="row g-3 mb-4 ak-reveal">
+<div class="row g-3 mb-4 ak-reveal ak-visible">
   <div class="col-12 col-md-4">
     <div class="card akademika-card h-100">
       <div class="card-body p-4">
@@ -191,7 +194,7 @@ $totalBobotAktif = $bobotRingkas['tugas'] + $bobotRingkas['uh'] + $bobotRingkas[
 </div>
 
 <!-- Diagram Data Siswa & Total Guru -->
-<div class="row g-4 ak-reveal">
+<div class="row g-4 ak-reveal ak-visible">
   <div class="col-12 col-lg-7">
     <div class="card akademika-card h-100">
       <div class="card-body p-4">
@@ -200,7 +203,7 @@ $totalBobotAktif = $bobotRingkas['tugas'] + $bobotRingkas['uh'] + $bobotRingkas[
           <small class="text-muted">Jumlah data siswa pada tiap tingkat kelas</small>
         </div>
         <div style="position: relative; height: 280px;">
-          <canvas id="diagramPerKelas"></canvas>
+          <canvas id="diagramPerKelas" data-per-kelas="<?= $jsonPerKelas; ?>"></canvas>
         </div>
       </div>
     </div>
@@ -214,76 +217,13 @@ $totalBobotAktif = $bobotRingkas['tugas'] + $bobotRingkas['uh'] + $bobotRingkas[
           <small class="text-muted">Perbandingan jumlah total siswa dan total guru</small>
         </div>
         <div style="position: relative; height: 280px;">
-          <canvas id="diagramProporsi"></canvas>
+          <canvas
+            id="diagramProporsi"
+            data-total-siswa="<?= (int) $jumlahSiswa; ?>"
+            data-total-guru="<?= (int) $jumlahGuru; ?>"
+          ></canvas>
         </div>
       </div>
     </div>
   </div>
 </div>
-
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-  if (typeof Chart === 'undefined') return;
-
-  const labelKelas = ['Kelas 1', 'Kelas 2', 'Kelas 3', 'Kelas 4', 'Kelas 5', 'Kelas 6'];
-  const dataSiswaPerKelas = <?= json_encode(array_values($siswaPerKelas), JSON_THROW_ON_ERROR); ?>;
-
-  const ctxKelas = document.getElementById('diagramPerKelas');
-  if (ctxKelas) {
-    new Chart(ctxKelas, {
-      type: 'bar',
-      data: {
-        labels: labelKelas,
-        datasets: [
-          {
-            label: 'Data Siswa',
-            data: dataSiswaPerKelas,
-            borderWidth: 1,
-            borderRadius: 6
-          }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        scales: {
-          y: {
-            beginAtZero: true,
-            ticks: {
-              precision: 0
-            }
-          }
-        }
-      }
-    });
-  }
-
-  const ctxProporsi = document.getElementById('diagramProporsi');
-  if (ctxProporsi) {
-    new Chart(ctxProporsi, {
-      type: 'doughnut',
-      data: {
-        labels: ['Total Siswa', 'Total Guru'],
-        datasets: [{
-          label: 'Jumlah Data',
-          data: [
-            <?= (int) $jumlahSiswa; ?>,
-            <?= (int) $jumlahGuru; ?>
-          ],
-          borderWidth: 1
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: {
-            position: 'bottom'
-          }
-        }
-      }
-    });
-  }
-});
-</script>
