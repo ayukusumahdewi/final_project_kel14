@@ -279,3 +279,26 @@ footer.bg-white {
     opacity: 1 !important;
   }
 }
+
+/* Area tengah biarkan mengikuti latar utama dashboard/login */
+body.akademika-body main.flex-grow-1 {
+  background: transparent;
+}
+
+/* Warna sidebar dibedakan namun tetap selaras dengan palet panel login */
+#sidebarUtama,
+.akademika-sidebar {
+  width: 260px;
+  min-width: 260px;
+  flex-shrink: 0;
+  margin-left: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(255, 198, 162, 0.78), transparent 58%),
+    radial-gradient(circle at 85% 88%, rgba(182, 196, 255, 0.75), transparent 60%),
+    linear-gradient(165deg, #f9e3d8 0%, #efe9fc 55%, #dfe7ff 100%);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-right: 1px solid var(--ak-border);
+  transition: margin-left 0.3s cubic-bezier(0.22, 1, 0.36, 1), transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
