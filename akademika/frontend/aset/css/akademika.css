@@ -121,6 +121,41 @@ footer.bg-white {
   border-color: var(--ak-border) !important;
 }
 
+/* Notifikasi / Alert Tema Akademika */
+.alert {
+  --bs-alert-bg: rgba(226, 222, 255, 0.9);
+  --bs-alert-border-color: rgba(123, 104, 238, 0.38);
+  --bs-alert-color: #27224b;
+  border-radius: 0.95rem !important;
+  border-width: 1px !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 22px rgba(68, 56, 104, 0.08);
+  font-weight: 500;
+  background-color: var(--bs-alert-bg) !important;
+  border-color: var(--bs-alert-border-color) !important;
+  color: var(--bs-alert-color) !important;
+}
+
+.alert-success,
+.alert-info {
+  --bs-alert-bg: rgba(224, 229, 255, 0.92);
+  --bs-alert-border-color: rgba(108, 140, 255, 0.42);
+  --bs-alert-color: #232854;
+}
+
+.alert-warning {
+  --bs-alert-bg: rgba(255, 228, 204, 0.92);
+  --bs-alert-border-color: rgba(235, 165, 92, 0.48);
+  --bs-alert-color: #5a3811;
+}
+
+.alert-danger {
+  --bs-alert-bg: rgba(255, 214, 224, 0.92);
+  --bs-alert-border-color: rgba(228, 110, 134, 0.45);
+  --bs-alert-color: #69192b;
+}
+
 /* Card, Table & Form Controls */
 .akademika-card,
 .card.bg-white,
