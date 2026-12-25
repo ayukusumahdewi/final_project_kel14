@@ -741,19 +741,6 @@ if ($pdo instanceof PDO) {
     }
 }
 
-$pesanFlash = null;
-if (function_exists('ambilFlashPesan')) {
-    $pesanFlash = ambilFlashPesan();
-}
-if ($pesanFlash === null && !empty($_SESSION['flash_pesan']) && is_array($_SESSION['flash_pesan'])) {
-    $pesanFlash = $_SESSION['flash_pesan'];
-    unset($_SESSION['flash_pesan']);
-}
-if ($pesanFlash === null && !empty($_SESSION['flash']) && is_array($_SESSION['flash'])) {
-    $pesanFlash = $_SESSION['flash'];
-    unset($_SESSION['flash']);
-}
-
 $lihatTipe = isset($_GET['lihat']) && in_array($_GET['lihat'], ['guru', 'wali_murid', 'kepala_sekolah'], true)
     ? (string) $_GET['lihat']
     : '';
@@ -766,25 +753,6 @@ $sedangLihatDetail = ($lihatTipe !== '');
     <div class="alert alert-danger rounded-3 small mb-0" role="alert">
       <?= $escape($pesanErrorDb); ?>
     </div>
-  <?php endif; ?>
-
-  <?php if (!empty($pesanFlash) && is_array($pesanFlash)): ?>
-    <?php
-      $tipeFlash = strtolower((string) ($pesanFlash['tipe'] ?? $pesanFlash['type'] ?? 'success'));
-      $teksFlash = (string) ($pesanFlash['pesan'] ?? $pesanFlash['message'] ?? '');
-      $alertClass = match ($tipeFlash) {
-          'error', 'danger', 'gagal' => 'alert-danger',
-          'warning', 'peringatan'    => 'alert-warning',
-          'info'                     => 'alert-info',
-          default                    => 'alert-success',
-      };
-    ?>
-    <?php if ($teksFlash !== ''): ?>
-      <div class="alert <?= $alertClass; ?> alert-dismissible fade show rounded-3 small mb-0" role="alert">
-        <?= $escape($teksFlash); ?>
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
-      </div>
-    <?php endif; ?>
   <?php endif; ?>
 
   <?php if (!$sedangLihatDetail): ?>

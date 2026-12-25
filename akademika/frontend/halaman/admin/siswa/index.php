@@ -47,12 +47,6 @@ $ambilKolom = static function (?PDO $dbConn, string $tabel): array {
 $awalanNis  = 'NIS-';
 $awalanNisn = '00';
 
-$flashSiswa = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
-if ($flashSiswa === null && !empty($_SESSION['flash']) && is_array($_SESSION['flash'])) {
-    $flashSiswa = $_SESSION['flash'];
-    unset($_SESSION['flash']);
-}
-
 $pdoKoneksi  = (isset($pdo) && $pdo instanceof PDO) ? $pdo : null;
 $daftarKelas = [];
 $pesanError  = null;
@@ -98,12 +92,6 @@ if (function_exists('buatTokenKeamanan')) {
 
 $tokenCsrf = '<input type="hidden" name="token_keamanan_form" value="' . $escape($nilaiTokenSiswa) . '">';
 ?>
-
-<?php if ($flashSiswa !== null): ?>
-  <div class="alert alert-<?= $escape((string) ($flashSiswa['tipe'] ?? 'info')); ?> rounded-3 mb-3 ak-reveal ak-visible" role="alert">
-    <?= $escape((string) ($flashSiswa['pesan'] ?? '')); ?>
-  </div>
-<?php endif; ?>
 
 <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2 ak-reveal ak-visible">
   <div>
