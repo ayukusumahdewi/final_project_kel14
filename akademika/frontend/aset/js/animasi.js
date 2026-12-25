@@ -118,6 +118,14 @@
       e.preventDefault();
       e.stopPropagation();
       document.body.classList.toggle('sidebar-tertutup');
+      return;
+    }
+
+    if (window.innerWidth < 992 && !document.body.classList.contains('sidebar-tertutup')) {
+      const klikSidebar = targetEl.closest('#sidebarUtama, .akademika-sidebar');
+      if (!klikSidebar) {
+        document.body.classList.add('sidebar-tertutup');
+      }
     }
   }, true);
 

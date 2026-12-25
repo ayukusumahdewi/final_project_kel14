@@ -15,16 +15,46 @@
   --ak-shadow: 0 14px 36px rgba(68, 56, 104, 0.12);
 }
 
+html,
+body.akademika-body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
 body.akademika-body {
   font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
   color: var(--ak-text-dark);
-  overflow-x: hidden;
   background:
     radial-gradient(circle at 12% 14%, rgba(255, 196, 155, 0.75), transparent 38%),
     radial-gradient(circle at 88% 18%, rgba(196, 206, 255, 0.78), transparent 42%),
     radial-gradient(circle at 75% 88%, rgba(224, 204, 250, 0.72), transparent 45%),
     linear-gradient(135deg, var(--ak-bg-cream) 0%, #efeaf7 55%, var(--ak-bg-blue) 100%);
   background-attachment: fixed;
+}
+
+.d-flex.min-vh-100 {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.d-flex.min-vh-100 > .flex-grow-1,
+body.akademika-body main.flex-grow-1 {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  flex: 1 1 auto;
+  background: transparent;
+}
+
+main .row {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+main .card,
+main canvas {
+  max-width: 100%;
 }
 
 .text-tosca-dark {
@@ -96,15 +126,27 @@ header,
   cursor: pointer !important;
 }
 
+/* Sidebar Utama: warna pastel selaras panel login */
 #sidebarUtama,
 .akademika-sidebar {
   width: 260px;
   min-width: 260px;
-  background: var(--ak-sidebar-bg);
+  flex-shrink: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(255, 198, 162, 0.78), transparent 58%),
+    radial-gradient(circle at 85% 88%, rgba(182, 196, 255, 0.75), transparent 60%),
+    linear-gradient(165deg, #f9e3d8 0%, #efe9fc 55%, #dfe7ff 100%);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border-right: 1px solid var(--ak-border);
-  transition: width 0.25s ease, min-width 0.25s ease, transform 0.25s ease;
+  transition:
+    width 0.28s ease,
+    min-width 0.28s ease,
+    padding 0.28s ease,
+    opacity 0.2s ease,
+    border-width 0.28s ease,
+    transform 0.28s ease;
 }
 
 .akademika-sidebar a.text-white {
@@ -116,6 +158,7 @@ header,
   border-radius: 0.75rem;
   margin-bottom: 0.2rem;
   padding: 0.6rem 0.85rem;
+  white-space: nowrap;
   transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
 }
 
@@ -132,13 +175,21 @@ header,
   box-shadow: 0 6px 16px rgba(108, 124, 240, 0.25);
 }
 
+/* Laptop / Desktop (>= 992px) */
 @media (min-width: 992px) {
   body.sidebar-tertutup #sidebarUtama,
   body.sidebar-tertutup .akademika-sidebar {
-    display: none !important;
+    width: 0;
+    min-width: 0;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    border-right-width: 0 !important;
+    opacity: 0;
+    pointer-events: none;
   }
 }
 
+/* Tablet (768px - 991.98px) & HP (< 768px) */
 @media (max-width: 991.98px) {
   #sidebarUtama,
   .akademika-sidebar {
@@ -148,13 +199,94 @@ header,
     left: 0;
     width: 260px;
     min-width: 260px;
+    max-width: 82vw;
     z-index: 1045;
     transform: translateX(0);
+    overflow-y: auto;
+    box-shadow: 0 18px 42px rgba(44, 39, 66, 0.22);
   }
 
   body.sidebar-tertutup #sidebarUtama,
   body.sidebar-tertutup .akademika-sidebar {
     transform: translateX(-100%);
+    box-shadow: none;
+  }
+
+  body:not(.sidebar-tertutup)::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: rgba(44, 39, 66, 0.32);
+    backdrop-filter: blur(2px);
+    z-index: 1040;
+  }
+
+  header,
+  .navbar,
+  .topbar,
+  .top-bar,
+  .ak-topbar {
+    z-index: 1042;
+  }
+
+  #btnToggleSidebar {
+    z-index: 1050;
+  }
+}
+
+/* Penyesuaian khusus ukuran Tablet (768px - 991.98px) */
+@media (min-width: 768px) and (max-width: 991.98px) {
+  main.flex-grow-1 {
+    padding: 1.25rem !important;
+  }
+
+  .akademika-card .card-body,
+  .card .card-body {
+    padding: 1.35rem !important;
+  }
+}
+
+/* Penyesuaian khusus ukuran HP (< 768px) */
+@media (max-width: 767.98px) {
+  body.akademika-body {
+    font-size: 0.94rem;
+    background-attachment: scroll;
+  }
+
+  main.flex-grow-1 {
+    padding: 0.85rem !important;
+  }
+
+  .navbar {
+    padding-left: 0.65rem !important;
+    padding-right: 0.65rem !important;
+  }
+
+  .akademika-card,
+  .card.bg-white,
+  .card {
+    border-radius: 1rem !important;
+  }
+
+  .akademika-card .card-body,
+  .card .card-body {
+    padding: 1rem !important;
+  }
+
+  .card-header {
+    padding: 0.85rem 1rem !important;
+  }
+
+  .table th,
+  .table td {
+    white-space: nowrap;
+    padding: 0.55rem 0.65rem;
+    font-size: 0.84rem;
+  }
+
+  .login-info-panel {
+    border-right: 0;
+    border-bottom: 1px solid var(--ak-border);
   }
 }
 
@@ -272,33 +404,12 @@ footer.bg-white {
   .card,
   .btn,
   .role-pill-label,
-  .akademika-sidebar .nav-link {
+  .akademika-sidebar .nav-link,
+  #sidebarUtama,
+  .akademika-sidebar {
     transition: none !important;
     animation: none !important;
     transform: none !important;
     opacity: 1 !important;
   }
-}
-
-/* Area tengah biarkan mengikuti latar utama dashboard/login */
-body.akademika-body main.flex-grow-1 {
-  background: transparent;
-}
-
-/* Warna sidebar dibedakan namun tetap selaras dengan palet panel login */
-#sidebarUtama,
-.akademika-sidebar {
-  width: 260px;
-  min-width: 260px;
-  flex-shrink: 0;
-  margin-left: 0;
-  overflow: hidden;
-  background:
-    radial-gradient(circle at 18% 12%, rgba(255, 198, 162, 0.78), transparent 58%),
-    radial-gradient(circle at 85% 88%, rgba(182, 196, 255, 0.75), transparent 60%),
-    linear-gradient(165deg, #f9e3d8 0%, #efe9fc 55%, #dfe7ff 100%);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-right: 1px solid var(--ak-border);
-  transition: margin-left 0.3s cubic-bezier(0.22, 1, 0.36, 1), transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
