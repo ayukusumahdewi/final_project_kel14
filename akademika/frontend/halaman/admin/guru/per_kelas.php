@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 $roleCek = strtolower((string) ($roleAktif ?? ($_SESSION['role_aktif'] ?? ($_SESSION['role'] ?? ''))));
 if ($roleCek !== 'admin') {
-    echo '<div class="alert alert-danger rounded-3">Akses ditolak. Halaman ini khusus Admin.</div>';
+    echo '<div class="alert alert-danger rounded-3 ak-reveal ak-visible">Akses ditolak. Halaman ini khusus Admin.</div>';
     return;
 }
 
 if (!isset($pdo) || !($pdo instanceof PDO)) {
-    echo '<div class="alert alert-danger rounded-3">Koneksi database tidak tersedia.</div>';
+    echo '<div class="alert alert-danger rounded-3 ak-reveal ak-visible">Koneksi database tidak tersedia.</div>';
     return;
 }
 
@@ -24,7 +24,7 @@ $formatPesanErrorGuru = static function (Throwable $e, string $aksiDefault = 'me
     $errCode   = ($e instanceof PDOException) ? (string) ($e->errorInfo[1] ?? '') : '';
     $sqlState  = (string) $e->getCode();
 
-    if ($errCode === '1364' || $sqlState === 'HY000' && stripos($pesanAsli, "Field 'nip'") !== false) {
+    if ($errCode === '1364' || ($sqlState === 'HY000' && stripos($pesanAsli, "Field 'nip'") !== false)) {
         return 'ID Guru wajib diisi sebelum menyimpan data guru.';
     }
     if ($errCode === '1062' || $sqlState === '23000') {
@@ -156,71 +156,71 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array((string) ($_POST['aksi'] ?
                     $paramsIns  = [];
 
                     if ($kolIdGuru !== null) {
-                        $insertCols[]          = "`{$kolIdGuru}`";
-                        $insertVals[]          = ':id_guru_val';
-                        $paramsIns[':id_guru_val'] = $idGuruBaru;
+                        $insertCols[]                  = "`{$kolIdGuru}`";
+                        $insertVals[]                  = ':id_guru_val';
+                        $paramsIns[':id_guru_val']     = $idGuruBaru;
                     }
 
                     if ($kolPkGuru !== null && $kolPkGuru !== $kolIdGuru) {
-                        $insertCols[]       = "`{$kolPkGuru}`";
-                        $insertVals[]       = ':pk_val';
-                        $paramsIns[':pk_val'] = $idGuruBaru;
+                        $insertCols[]          = "`{$kolPkGuru}`";
+                        $insertVals[]          = ':pk_val';
+                        $paramsIns[':pk_val']  = $idGuruBaru;
                     }
 
                     if (in_array('nama_guru', $kolGuru, true)) {
-                        $insertCols[]             = '`nama_guru`';
-                        $insertVals[]             = ':nama_guru';
-                        $paramsIns[':nama_guru'] = $namaGuruBaru;
+                        $insertCols[]                = '`nama_guru`';
+                        $insertVals[]                = ':nama_guru';
+                        $paramsIns[':nama_guru']     = $namaGuruBaru;
                     } elseif (in_array('nama_lengkap', $kolGuru, true)) {
                         $insertCols[]                = '`nama_lengkap`';
                         $insertVals[]                = ':nama_lengkap';
-                        $paramsIns[':nama_lengkap'] = $namaGuruBaru;
+                        $paramsIns[':nama_lengkap']  = $namaGuruBaru;
                     }
 
                     if (in_array('jenis_kelamin', $kolGuru, true)) {
-                        $insertCols[]                 = '`jenis_kelamin`';
-                        $insertVals[]                 = ':jenis_kelamin';
-                        $paramsIns[':jenis_kelamin'] = $jkBaru;
+                        $insertCols[]                   = '`jenis_kelamin`';
+                        $insertVals[]                   = ':jenis_kelamin';
+                        $paramsIns[':jenis_kelamin']    = $jkBaru;
                     } elseif (in_array('jk', $kolGuru, true)) {
-                        $insertCols[]        = '`jk`';
-                        $insertVals[]        = ':jk';
-                        $paramsIns[':jk'] = $jkBaru;
+                        $insertCols[]          = '`jk`';
+                        $insertVals[]          = ':jk';
+                        $paramsIns[':jk']      = $jkBaru;
                     }
 
                     if (in_array('mata_pelajaran', $kolGuru, true)) {
-                        $insertCols[]                   = '`mata_pelajaran`';
-                        $insertVals[]                   = ':mata_pelajaran';
-                        $paramsIns[':mata_pelajaran'] = $mapelBaru !== '' ? $mapelBaru : null;
+                        $insertCols[]                       = '`mata_pelajaran`';
+                        $insertVals[]                       = ':mata_pelajaran';
+                        $paramsIns[':mata_pelajaran']     = $mapelBaru !== '' ? $mapelBaru : null;
                     } elseif (in_array('mapel', $kolGuru, true)) {
-                        $insertCols[]           = '`mapel`';
-                        $insertVals[]           = ':mapel';
-                        $paramsIns[':mapel'] = $mapelBaru !== '' ? $mapelBaru : null;
+                        $insertCols[]              = '`mapel`';
+                        $insertVals[]              = ':mapel';
+                        $paramsIns[':mapel']       = $mapelBaru !== '' ? $mapelBaru : null;
                     }
 
                     if (in_array('no_hp', $kolGuru, true)) {
-                        $insertCols[]           = '`no_hp`';
-                        $insertVals[]           = ':no_hp';
-                        $paramsIns[':no_hp'] = $noHpBaru !== '' ? $noHpBaru : null;
+                        $insertCols[]              = '`no_hp`';
+                        $insertVals[]              = ':no_hp';
+                        $paramsIns[':no_hp']       = $noHpBaru !== '' ? $noHpBaru : null;
                     } elseif (in_array('telepon', $kolGuru, true)) {
-                        $insertCols[]             = '`telepon`';
-                        $insertVals[]             = ':telepon';
-                        $paramsIns[':telepon'] = $noHpBaru !== '' ? $noHpBaru : null;
+                        $insertCols[]                = '`telepon`';
+                        $insertVals[]                = ':telepon';
+                        $paramsIns[':telepon']       = $noHpBaru !== '' ? $noHpBaru : null;
                     }
 
                     if (in_array('alamat', $kolGuru, true)) {
-                        $insertCols[]            = '`alamat`';
-                        $insertVals[]            = ':alamat';
-                        $paramsIns[':alamat'] = $alamatBaru !== '' ? $alamatBaru : null;
+                        $insertCols[]               = '`alamat`';
+                        $insertVals[]               = ':alamat';
+                        $paramsIns[':alamat']       = $alamatBaru !== '' ? $alamatBaru : null;
                     }
 
                     if (in_array('kelas_id', $kolGuru, true)) {
-                        $insertCols[]              = '`kelas_id`';
-                        $insertVals[]              = ':kelas_id';
-                        $paramsIns[':kelas_id'] = ($kelasBaru !== '' && ctype_digit($kelasBaru) && (int) $kelasBaru > 0) ? (int) $kelasBaru : null;
+                        $insertCols[]                 = '`kelas_id`';
+                        $insertVals[]                 = ':kelas_id';
+                        $paramsIns[':kelas_id']       = ($kelasBaru !== '' && ctype_digit($kelasBaru) && (int) $kelasBaru > 0) ? (int) $kelasBaru : null;
                     } elseif (in_array('id_kelas', $kolGuru, true)) {
-                        $insertCols[]              = '`id_kelas`';
-                        $insertVals[]              = ':id_kelas';
-                        $paramsIns[':id_kelas'] = ($kelasBaru !== '' && ctype_digit($kelasBaru) && (int) $kelasBaru > 0) ? (int) $kelasBaru : null;
+                        $insertCols[]                 = '`id_kelas`';
+                        $insertVals[]                 = ':id_kelas';
+                        $paramsIns[':id_kelas']       = ($kelasBaru !== '' && ctype_digit($kelasBaru) && (int) $kelasBaru > 0) ? (int) $kelasBaru : null;
                     }
 
                     if ($insertCols === []) {
@@ -252,7 +252,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array((string) ($_POST['aksi'] ?
                 $tipePesan = 'danger';
             }
         } elseif ($aksiPost === 'edit_guru') {
-            $idGuruEdit   = trim((string) ($_POST['id_guru'] ?? ''));
+            // ID Guru sengaja tidak diubah saat edit data guru
             $namaGuruEdit = trim((string) ($_POST['nama_guru'] ?? ''));
             $mapelEdit    = trim((string) ($_POST['mata_pelajaran'] ?? ''));
             $jkEdit       = strtoupper(trim((string) ($_POST['jenis_kelamin'] ?? '')));
@@ -260,18 +260,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array((string) ($_POST['aksi'] ?
             $alamatEdit   = trim((string) ($_POST['alamat'] ?? ''));
             $kelasEdit    = trim((string) ($_POST['kelas_id'] ?? ''));
 
-            if ($idGuruEdit === '' || $namaGuruEdit === '' || !in_array($jkEdit, ['L', 'P'], true)) {
-                $pesanAksi = 'ID Guru, nama guru, dan jenis kelamin (L/P) wajib diisi.';
+            if ($namaGuruEdit === '' || !in_array($jkEdit, ['L', 'P'], true)) {
+                $pesanAksi = 'Nama guru dan jenis kelamin (L/P) wajib diisi.';
                 $tipePesan = 'danger';
             } else {
                 try {
                     $setParts = [];
                     $params   = [':id' => $idTarget];
-
-                    if ($kolIdGuru !== null) {
-                        $setParts[]             = "`{$kolIdGuru}` = :id_guru_val";
-                        $params[':id_guru_val'] = $idGuruEdit;
-                    }
 
                     if (in_array('nama_guru', $kolGuru, true)) {
                         $setParts[]           = '`nama_guru` = :nama_guru';
@@ -602,7 +597,7 @@ $judulHalaman = match ($tingkatInput) {
 $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
 ?>
 
-<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2 ak-reveal">
+<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2 ak-reveal ak-visible">
   <div>
     <h1 class="h4 fw-bold text-tosca-dark mb-1"><?= $escape($judulHalaman); ?></h1>
     <p class="text-muted small mb-0">Kelola guru per rombel (A, B, C) serta edit atau hapus data guru.</p>
@@ -613,20 +608,20 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
 </div>
 
 <?php if ($pesanAksi !== null && $pesanAksi !== ''): ?>
-  <div class="alert alert-<?= $escape($tipePesan); ?> rounded-3 mb-4 ak-reveal" role="alert">
+  <div class="alert alert-<?= $escape($tipePesan); ?> rounded-3 mb-4 ak-reveal ak-visible" role="alert">
     <?= $escape($pesanAksi); ?>
   </div>
 <?php endif; ?>
 
 <?php if ($pesanError !== null): ?>
-  <div class="alert alert-warning rounded-3 ak-reveal" role="alert">
+  <div class="alert alert-warning rounded-3 ak-reveal ak-visible" role="alert">
     <i class="bi bi-exclamation-triangle-fill me-2"></i>
     Kendala memuat data: <?= $escape($pesanError); ?>
   </div>
 <?php endif; ?>
 
 <!-- Navigasi Cepat Kelas 1-6 dan Rombel A-C -->
-<div class="card akademika-card mb-4 ak-reveal">
+<div class="card akademika-card mb-4 ak-reveal ak-visible">
   <div class="card-body p-3 p-md-4">
     <div class="d-flex flex-wrap gap-1 mb-3">
       <?php foreach (['1', '2', '3', '4', '5', '6'] as $tgk): ?>
@@ -677,7 +672,7 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
 </div>
 
 <!-- Tabel Guru Terdaftar -->
-<section class="card akademika-card border-0 shadow-sm rounded-4 overflow-hidden ak-reveal">
+<section class="card akademika-card border-0 shadow-sm rounded-4 overflow-hidden ak-reveal ak-visible">
   <div class="card-header bg-tosca-gradient text-white py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
     <h2 class="h6 fw-bold mb-0">
       <i class="bi bi-person-badge me-2"></i>Data Guru Terdaftar
@@ -775,8 +770,10 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
           <input type="hidden" name="id" id="editIdDataGuru">
 
           <div class="col-12 col-md-4">
-            <label for="editIdGuruInput" class="form-label small fw-semibold">ID Guru <span class="text-danger">*</span></label>
-            <input type="text" id="editIdGuruInput" name="id_guru" class="form-control" placeholder="Contoh: GR001" required>
+            <label for="editIdGuruInput" class="form-label small fw-semibold">
+              ID Guru <span class="text-muted">(Tidak dapat diubah)</span>
+            </label>
+            <input type="text" id="editIdGuruInput" name="id_guru" class="form-control bg-light" placeholder="Contoh: GR001" readonly>
           </div>
 
           <div class="col-12 col-md-5">
