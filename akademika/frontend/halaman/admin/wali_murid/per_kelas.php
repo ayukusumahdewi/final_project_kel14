@@ -19,6 +19,24 @@ $escape = static function (?string $teks): string {
         : htmlspecialchars((string) $teks, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 };
 
+$formatIdWali = static function (string $nilai, int $idFallback = 0): string {
+    $bersih = trim($nilai);
+    if ($bersih === '' || str_starts_with($bersih, '#')) {
+        $angka = ltrim($bersih, '#');
+        if ($angka !== '' && ctype_digit($angka)) {
+            return 'WM-' . str_pad($angka, 3, '0', STR_PAD_LEFT);
+        }
+        return $idFallback > 0 ? 'WM-' . str_pad((string) $idFallback, 3, '0', STR_PAD_LEFT) : '-';
+    }
+    if (stripos($bersih, 'WM') === 0) {
+        return strtoupper($bersih);
+    }
+    if (ctype_digit($bersih)) {
+        return 'WM-' . str_pad($bersih, 3, '0', STR_PAD_LEFT);
+    }
+    return $bersih;
+};
+
 $adaTabel = static function (PDO $dbConn, string $tabel): bool {
     if (!preg_match('/^[a-zA-Z0-9_]+$/', $tabel)) {
         return false;
@@ -495,7 +513,6 @@ try {
                 }
             }
 
-            // Ekstrak tingkat dari label kelas anak bila tingkatSet masih kosong
             foreach ($kelasAnakArr as $kLabelItem) {
                 $tgkEkstrak = $ekstrakTingkat($kLabelItem);
                 if ($tgkEkstrak !== '') {
@@ -503,11 +520,12 @@ try {
                 }
             }
 
-            $jkStr = strtoupper(trim((string) ($rw['jenis_kelamin'] ?? '')));
+            $jkStr        = strtoupper(trim((string) ($rw['jenis_kelamin'] ?? '')));
+            $kodeWaliFmt  = $formatIdWali((string) ($rw['id_wali_kode'] ?? ''), $widCurr);
 
             $daftarWali[] = [
                 'id'            => $widCurr,
-                'id_wali_kode'  => trim((string) ($rw['id_wali_kode'] ?? '')),
+                'id_wali_kode'  => $kodeWaliFmt,
                 'nama_wali'     => (string) ($rw['nama_wali'] ?? '-'),
                 'jenis_kelamin' => in_array($jkStr, ['L', 'P'], true) ? $jkStr : '-',
                 'no_hp'         => trim((string) ($rw['no_hp'] ?? '')),
@@ -719,10 +737,7 @@ $judulHalaman = match ($tingkatInput) {
             <?php foreach ($waliTersaring as $idx => $w): ?>
               <?php
               $idWaliRow   = (int) ($w['id'] ?? 0);
-              $kodeWaliRow = trim((string) ($w['id_wali_kode'] ?? ''));
-              if ($kodeWaliRow === '') {
-                  $kodeWaliRow = '#' . $idWaliRow;
-              }
+              $kodeWaliRow = $formatIdWali((string) ($w['id_wali_kode'] ?? ''), $idWaliRow);
               $siswaIdRow   = (int) ($w['siswa_id'] ?? 0);
               $namaWaliRow  = (string) ($w['nama_wali'] ?? '-');
               $namaAnakRow  = trim((string) ($w['nama_siswa'] ?? ''));
@@ -734,9 +749,7 @@ $judulHalaman = match ($tingkatInput) {
               <tr>
                 <td><?= $idx + 1; ?></td>
                 <td>
-                  <span class="badge rounded-pill bg-light text-tosca-dark border px-2.5 py-1">
-                    <?= $escape($kodeWaliRow); ?>
-                  </span>
+                  <span class="badge text-bg-light border text-tosca-primary"><?= $escape($kodeWaliRow); ?></span>
                 </td>
                 <td class="fw-semibold text-tosca-dark"><?= $escape($namaWaliRow); ?></td>
                 <td><?= $escape($namaAnakRow !== '' ? $namaAnakRow : '-'); ?></td>

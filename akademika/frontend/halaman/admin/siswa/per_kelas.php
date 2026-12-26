@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
 $roleCek = strtolower((string) ($roleAktif ?? ($_SESSION['role_aktif'] ?? ($_SESSION['role'] ?? ''))));
 if ($roleCek !== 'admin') {
     echo '<div class="alert alert-danger rounded-3 ak-reveal ak-visible">Akses ditolak. Halaman ini khusus Admin.</div>';
@@ -48,6 +52,12 @@ $flashKelas = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
 if ($flashKelas === null && !empty($_SESSION['flash']) && is_array($_SESSION['flash'])) {
     $flashKelas = $_SESSION['flash'];
     unset($_SESSION['flash']);
+} elseif ($flashKelas === null && !empty($_SESSION['pesan_sukses']) && is_string($_SESSION['pesan_sukses'])) {
+    $flashKelas = ['tipe' => 'success', 'pesan' => $_SESSION['pesan_sukses']];
+    unset($_SESSION['pesan_sukses']);
+} elseif ($flashKelas === null && !empty($_SESSION['pesan_error']) && is_string($_SESSION['pesan_error'])) {
+    $flashKelas = ['tipe' => 'danger', 'pesan' => $_SESSION['pesan_error']];
+    unset($_SESSION['pesan_error']);
 }
 
 $pdoKoneksi   = (isset($pdo) && $pdo instanceof PDO) ? $pdo : null;
@@ -200,10 +210,6 @@ if ($kataKunci !== '') {
     $queryBalik['cari'] = $kataKunci;
 }
 $urlKembaliKelas = 'index.php?' . http_build_query($queryBalik);
-
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
 
 if (function_exists('buatTokenKeamanan')) {
     $nilaiTokenSiswa = (string) buatTokenKeamanan();
@@ -388,13 +394,13 @@ $inputBalik = '<input type="hidden" name="redirect_ke" value="' . $escape($urlKe
           <input type="hidden" name="status_aktif" value="1">
 
           <div class="col-12 col-md-4">
-            <label for="editNisSiswa" class="form-label small fw-semibold">NIS <span class="text-muted">(Tidak dapat diubah)</span></label>
-            <input type="text" id="editNisSiswa" name="nis" class="form-control bg-light" readonly required>
+            <label for="editNisSiswa" class="form-label small fw-semibold">NIS <span class="text-danger">*</span></label>
+            <input type="text" id="editNisSiswa" name="nis" class="form-control" required>
           </div>
 
           <div class="col-12 col-md-4">
-            <label for="editNisnSiswa" class="form-label small fw-semibold">NISN <span class="text-muted">(Tidak dapat diubah)</span></label>
-            <input type="text" id="editNisnSiswa" name="nisn" class="form-control bg-light" readonly required>
+            <label for="editNisnSiswa" class="form-label small fw-semibold">NISN <span class="text-danger">*</span></label>
+            <input type="text" id="editNisnSiswa" name="nisn" class="form-control" required>
           </div>
 
           <div class="col-12 col-md-4">
