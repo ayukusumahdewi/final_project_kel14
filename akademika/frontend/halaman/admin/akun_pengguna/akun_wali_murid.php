@@ -8,11 +8,122 @@ $escape = static function (?string $teks): string {
         : htmlspecialchars((string) $teks, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 };
 
+$adaTabel = static function (PDO $dbConn, string $tabel): bool {
+    if (!preg_match('/^[a-zA-Z0-9_]+$/', $tabel)) {
+        return false;
+    }
+    try {
+        $stmt = $dbConn->query('SHOW TABLES LIKE ' . $dbConn->quote($tabel));
+        return (bool) ($stmt && $stmt->fetchColumn());
+    } catch (Throwable) {
+        return false;
+    }
+};
+
+$ambilKolom = static function (PDO $dbConn, string $tabel): array {
+    if (!preg_match('/^[a-zA-Z0-9_]+$/', $tabel)) {
+        return [];
+    }
+    $kolom = [];
+    try {
+        $stmt = $dbConn->query("SHOW COLUMNS FROM `{$tabel}`");
+        if ($stmt) {
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                if (!empty($row['Field'])) {
+                    $kolom[] = (string) $row['Field'];
+                }
+            }
+        }
+    } catch (Throwable) {
+        return [];
+    }
+    return $kolom;
+};
+
+$pilihKolom = static function (array $kolom, array $kandidat): ?string {
+    foreach ($kandidat as $k) {
+        if (in_array($k, $kolom, true)) {
+            return $k;
+        }
+    }
+    return null;
+};
+
 $daftarAkunWaliMurid = [];
 $pesanInfoQuery      = '';
 
 if (isset($pdo) && $pdo instanceof PDO) {
     try {
+        $nisByUserId   = [];
+        $siswaInfoById = [];
+
+        if ($adaTabel($pdo, 'siswa')) {
+            $kolomSiswa = $ambilKolom($pdo, 'siswa');
+            $kolPkS     = $pilihKolom($kolomSiswa, ['id', 'id_siswa']);
+            $kolNamaS   = $pilihKolom($kolomSiswa, ['nama_siswa', 'nama_lengkap', 'nama']);
+            $kolNisS    = $pilihKolom($kolomSiswa, ['nis', 'nisn']);
+            if ($kolPkS !== null) {
+                $selS = ["`{$kolPkS}` AS `id`"];
+                $selS[] = $kolNisS !== null ? "`{$kolNisS}` AS `nis`" : "'' AS `nis`";
+                $selS[] = $kolNamaS !== null ? "`{$kolNamaS}` AS `nama_siswa`" : "'' AS `nama_siswa`";
+                $stmtS = $pdo->query('SELECT ' . implode(', ', $selS) . ' FROM `siswa`');
+                if ($stmtS) {
+                    foreach ($stmtS->fetchAll(PDO::FETCH_ASSOC) as $sRow) {
+                        $sidStr = trim((string) ($sRow['id'] ?? ''));
+                        if ($sidStr !== '') {
+                            $siswaInfoById[$sidStr] = [
+                                'nis'  => trim((string) ($sRow['nis'] ?? '')),
+                                'nama' => trim((string) ($sRow['nama_siswa'] ?? '')),
+                            ];
+                        }
+                    }
+                }
+            }
+        }
+
+        $widToUid = [];
+        if ($adaTabel($pdo, 'wali_murid')) {
+            $kolomWali  = $ambilKolom($pdo, 'wali_murid');
+            $kolPkW     = $pilihKolom($kolomWali, ['id', 'id_wali_murid', 'id_wali']);
+            $kolUserW   = $pilihKolom($kolomWali, ['user_id', 'id_user']);
+            $kolSiswaW  = $pilihKolom($kolomWali, ['siswa_id', 'id_siswa', 'anak_id']);
+            if ($kolPkW !== null && $kolUserW !== null) {
+                $stmtWm = $pdo->query("SELECT `{$kolPkW}` AS `wid`, `{$kolUserW}` AS `uid`" . ($kolSiswaW !== null ? ", `{$kolSiswaW}` AS `sid`" : '') . ' FROM `wali_murid`');
+                if ($stmtWm) {
+                    foreach ($stmtWm->fetchAll(PDO::FETCH_ASSOC) as $mRow) {
+                        $widStr = trim((string) ($mRow['wid'] ?? ''));
+                        $uidInt = (int) ($mRow['uid'] ?? 0);
+                        $sidStr = trim((string) ($mRow['sid'] ?? ''));
+                        if ($widStr !== '') {
+                            $widToUid[$widStr] = $uidInt;
+                        }
+                        if ($uidInt > 0 && $sidStr !== '' && isset($siswaInfoById[$sidStr]) && $siswaInfoById[$sidStr]['nis'] !== '') {
+                            $nisByUserId[$uidInt][] = $siswaInfoById[$sidStr]['nis'];
+                        }
+                    }
+                }
+            }
+        }
+
+        if ($adaTabel($pdo, 'wali_murid_siswa') && $siswaInfoById !== []) {
+            $kolomWms  = $ambilKolom($pdo, 'wali_murid_siswa');
+            $kolWaliR  = $pilihKolom($kolomWms, ['wali_murid_id', 'id_wali_murid', 'id_wali']);
+            $kolSiswaR = $pilihKolom($kolomWms, ['siswa_id', 'id_siswa']);
+            if ($kolWaliR !== null && $kolSiswaR !== null) {
+                $stmtRel = $pdo->query("SELECT `{$kolWaliR}` AS `wid`, `{$kolSiswaR}` AS `sid` FROM `wali_murid_siswa`");
+                if ($stmtRel) {
+                    foreach ($stmtRel->fetchAll(PDO::FETCH_ASSOC) as $rRow) {
+                        $widStr = trim((string) ($rRow['wid'] ?? ''));
+                        $sidStr = trim((string) ($rRow['sid'] ?? ''));
+                        $uidInt = $widToUid[$widStr] ?? 0;
+                        if ($uidInt > 0 && isset($siswaInfoById[$sidStr]) && $siswaInfoById[$sidStr]['nis'] !== '') {
+                            $nisByUserId[$uidInt][] = $siswaInfoById[$sidStr]['nis'];
+                        }
+                    }
+                }
+            }
+        }
+
         $sql = "SELECT DISTINCT
                     u.`id`,
                     u.`username`,
@@ -28,17 +139,20 @@ if (isset($pdo) && $pdo instanceof PDO) {
         $stmt = $pdo->query($sql);
         if ($stmt) {
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                $statusRaw = strtolower(trim((string) ($row['status_akun'] ?? '')));
+                $uid        = (int) ($row['id'] ?? 0);
+                $statusRaw  = strtolower(trim((string) ($row['status_akun'] ?? '')));
                 if ($statusRaw === '') {
                     $statusRaw = ((int) ($row['status_aktif'] ?? 1)) === 1 ? 'aktif' : 'nonaktif';
                 }
 
                 $isAktif = in_array($statusRaw, ['aktif', 'active', '1'], true);
+                $nisArr  = $uid > 0 ? array_values(array_unique($nisByUserId[$uid] ?? [])) : [];
 
                 $daftarAkunWaliMurid[] = [
-                    'id'           => (int) ($row['id'] ?? 0),
+                    'id'           => $uid,
                     'username'     => (string) ($row['username'] ?? '-'),
                     'nama_lengkap' => (string) ($row['nama_lengkap'] ?? ($row['username'] ?? '-')),
+                    'nis_anak'     => implode(', ', $nisArr),
                     'status'       => $isAktif ? 'Aktif' : 'Nonaktif',
                     'is_aktif'     => $isAktif,
                 ];
@@ -86,6 +200,7 @@ if (isset($pdo) && $pdo instanceof PDO) {
               <th style="width: 70px;">No</th>
               <th>NIS (Username)</th>
               <th>Nama Lengkap</th>
+              <th>NIS Anak</th>
               <th>Status</th>
               <th class="text-end">Aksi</th>
             </tr>
@@ -93,7 +208,7 @@ if (isset($pdo) && $pdo instanceof PDO) {
           <tbody>
             <?php if ($daftarAkunWaliMurid === []): ?>
               <tr>
-                <td colspan="5" class="text-center text-muted py-4">Belum ada data akun wali murid.</td>
+                <td colspan="6" class="text-center text-muted py-4">Belum ada data akun wali murid.</td>
               </tr>
             <?php else: ?>
               <?php foreach ($daftarAkunWaliMurid as $idx => $akun): ?>
@@ -102,6 +217,7 @@ if (isset($pdo) && $pdo instanceof PDO) {
                   <td><?= $idx + 1; ?></td>
                   <td class="fw-semibold"><?= $escape($akun['username']); ?></td>
                   <td class="fw-medium"><?= $escape($akun['nama_lengkap']); ?></td>
+                  <td><?= $escape((string) ($akun['nis_anak'] !== '' ? $akun['nis_anak'] : '-')); ?></td>
                   <td>
                     <span class="badge rounded-pill <?= $badgeClass; ?>"><?= $escape($akun['status']); ?></span>
                   </td>

@@ -91,6 +91,15 @@ $ambilKolom = static function (PDO $dbConn, string $tabel): array {
     return $kolom;
 };
 
+$pilihKolom = static function (array $kolom, array $kandidat): ?string {
+    foreach ($kandidat as $k) {
+        if (in_array($k, $kolom, true)) {
+            return $k;
+        }
+    }
+    return null;
+};
+
 $setFlash = static function (string $tipe, string $pesan): void {
     if (function_exists('setFlashPesan')) {
         setFlashPesan($tipe, $pesan);
@@ -305,8 +314,8 @@ if (in_array($aksiPost, ['buat_akun', 'edit_akun', 'hapus_akun'], true)) {
                 }
             }
 
-            // Hanya membuat akun di `users` (dan relasi peran di `user_roles` jika ada),
-            // tidak menyisipkan/mengubah data ke tabel `guru`, `wali_murid`, atau `wali_murid_siswa`.
+            // Hanya membuat akun di `users` (dan relasi peran di `user_roles` jika ada);
+            // tidak otomatis menyisipkan data ke `wali_murid` atau `wali_murid_siswa`.
 
             $pdo->commit();
             $setFlash('success', 'Akun berhasil dibuat.');
@@ -501,6 +510,7 @@ $daftarAkunAdmin         = [];
 $daftarAkunGuru          = [];
 $daftarAkunWaliMurid     = [];
 $daftarAkunKepalaSekolah = [];
+$daftarSiswaWali         = [];
 $pesanErrorDb            = '';
 
 if ($pdo instanceof PDO) {
@@ -512,6 +522,7 @@ if ($pdo instanceof PDO) {
         $hasWaliMurid = $adaTabel($pdo, 'wali_murid');
         $kolomWali    = $hasWaliMurid ? $ambilKolom($pdo, 'wali_murid') : [];
         $hasWms       = $adaTabel($pdo, 'wali_murid_siswa');
+        $kolomWms     = $hasWms ? $ambilKolom($pdo, 'wali_murid_siswa') : [];
         $hasSiswa     = $adaTabel($pdo, 'siswa');
         $kolomSiswa   = $hasSiswa ? $ambilKolom($pdo, 'siswa') : [];
 
@@ -558,51 +569,66 @@ if ($pdo instanceof PDO) {
         $siswaInfoById = [];
 
         if ($hasSiswa) {
-            $kolNamaS = in_array('nama_siswa', $kolomSiswa, true)
-                ? 'nama_siswa'
-                : (in_array('nama_lengkap', $kolomSiswa, true) ? 'nama_lengkap' : (in_array('nama', $kolomSiswa, true) ? 'nama' : null));
-            $selS = ['`id`'];
-            if (in_array('nis', $kolomSiswa, true)) {
-                $selS[] = '`nis`';
-            }
-            if ($kolNamaS !== null) {
-                $selS[] = "`{$kolNamaS}` AS `nama_siswa`";
-            }
-            $stmtS = $pdo->query('SELECT ' . implode(', ', $selS) . ' FROM `siswa`');
-            if ($stmtS) {
-                foreach ($stmtS->fetchAll(PDO::FETCH_ASSOC) as $sRow) {
-                    $sid = (int) ($sRow['id'] ?? 0);
-                    if ($sid > 0) {
-                        $siswaInfoById[$sid] = [
-                            'nis'  => trim((string) ($sRow['nis'] ?? '')),
-                            'nama' => trim((string) ($sRow['nama_siswa'] ?? '')),
-                        ];
+            $kolPkS   = $pilihKolom($kolomSiswa, ['id', 'id_siswa']);
+            $kolNamaS = $pilihKolom($kolomSiswa, ['nama_siswa', 'nama_lengkap', 'nama']);
+            $kolNisS  = $pilihKolom($kolomSiswa, ['nis', 'nisn']);
+
+            if ($kolPkS !== null && $kolNamaS !== null) {
+                $selS = ["`{$kolPkS}` AS `id`", "`{$kolNamaS}` AS `nama_siswa`"];
+                $selS[] = $kolNisS !== null ? "`{$kolNisS}` AS `nis`" : "'' AS `nis`";
+                $stmtS = $pdo->query('SELECT ' . implode(', ', $selS) . " FROM `siswa` ORDER BY `{$kolNamaS}` ASC");
+                if ($stmtS) {
+                    foreach ($stmtS->fetchAll(PDO::FETCH_ASSOC) as $sRow) {
+                        $sidStr = trim((string) ($sRow['id'] ?? ''));
+                        $nisStr = trim((string) ($sRow['nis'] ?? ''));
+                        $namaS  = trim((string) ($sRow['nama_siswa'] ?? ''));
+                        if ($sidStr !== '') {
+                            $siswaInfoById[$sidStr] = [
+                                'nis'  => $nisStr,
+                                'nama' => $namaS,
+                            ];
+                            $daftarSiswaWali[] = [
+                                'id'         => $sidStr,
+                                'nis'        => $nisStr,
+                                'nama_siswa' => $namaS,
+                            ];
+                        }
                     }
                 }
             }
         }
 
-        $widToUid = [];
-        if ($hasWaliMurid && in_array('id', $kolomWali, true) && in_array('user_id', $kolomWali, true)) {
-            $stmtMapWm = $pdo->query('SELECT `id`, `user_id` FROM `wali_murid`');
+        $widToUid  = [];
+        $kolPkW    = $pilihKolom($kolomWali, ['id', 'id_wali_murid', 'id_wali']);
+        $kolUserW  = $pilihKolom($kolomWali, ['user_id', 'id_user']);
+        $kolSiswaW = $pilihKolom($kolomWali, ['siswa_id', 'id_siswa', 'anak_id']);
+
+        if ($hasWaliMurid && $kolPkW !== null && $kolUserW !== null) {
+            $stmtMapWm = $pdo->query("SELECT `{$kolPkW}` AS `wid`, `{$kolUserW}` AS `uid`" . ($kolSiswaW !== null ? ", `{$kolSiswaW}` AS `sid`" : '') . ' FROM `wali_murid`');
             if ($stmtMapWm) {
                 foreach ($stmtMapWm->fetchAll(PDO::FETCH_ASSOC) as $mRow) {
-                    $widMap = (int) ($mRow['id'] ?? 0);
-                    $uidMap = (int) ($mRow['user_id'] ?? 0);
-                    if ($widMap > 0) {
+                    $widMap = trim((string) ($mRow['wid'] ?? ''));
+                    $uidMap = (int) ($mRow['uid'] ?? 0);
+                    $sidMap = trim((string) ($mRow['sid'] ?? ''));
+                    if ($widMap !== '') {
                         $widToUid[$widMap] = $uidMap;
+                    }
+                    if ($uidMap > 0 && $sidMap !== '' && isset($siswaInfoById[$sidMap]) && $siswaInfoById[$sidMap]['nis'] !== '') {
+                        $nisByUserId[$uidMap][] = $siswaInfoById[$sidMap]['nis'];
                     }
                 }
             }
         }
 
-        if ($hasWms && $siswaInfoById !== []) {
-            $stmtWms = $pdo->query('SELECT `wali_murid_id`, `siswa_id` FROM `wali_murid_siswa` ORDER BY `id` ASC');
+        $kolWaliR  = $pilihKolom($kolomWms, ['wali_murid_id', 'id_wali_murid', 'id_wali']);
+        $kolSiswaR = $pilihKolom($kolomWms, ['siswa_id', 'id_siswa']);
+        if ($hasWms && $kolWaliR !== null && $kolSiswaR !== null && $siswaInfoById !== []) {
+            $stmtWms = $pdo->query("SELECT `{$kolWaliR}` AS `wid`, `{$kolSiswaR}` AS `sid` FROM `wali_murid_siswa`");
             if ($stmtWms) {
                 foreach ($stmtWms->fetchAll(PDO::FETCH_ASSOC) as $relRow) {
-                    $widRel = (int) ($relRow['wali_murid_id'] ?? 0);
-                    $sidRel = (int) ($relRow['siswa_id'] ?? 0);
-                    if ($widRel > 0 && isset($siswaInfoById[$sidRel])) {
+                    $widRel = trim((string) ($relRow['wid'] ?? ''));
+                    $sidRel = trim((string) ($relRow['sid'] ?? ''));
+                    if ($widRel !== '' && isset($siswaInfoById[$sidRel])) {
                         $nisStr = $siswaInfoById[$sidRel]['nis'];
                         if ($nisStr !== '') {
                             $uidRel = $widToUid[$widRel] ?? 0;
@@ -709,6 +735,24 @@ $sedangLihatDetail = ($lihatTipe !== '');
               <input type="text" id="nama_lengkap_akun" name="nama_lengkap" class="form-control rounded-3" placeholder="Masukkan nama lengkap" required>
             </div>
 
+            <div class="col-md-6" id="wrapper_nis_nama_anak" style="display: none;">
+              <label for="siswa_id_anak" class="form-label small fw-semibold">NIS &amp; Nama Anak</label>
+              <select id="siswa_id_anak" name="siswa_id" class="form-select rounded-3">
+                <option value="">-- Pilih NIS &amp; Nama Anak --</option>
+                <?php foreach ($daftarSiswaWali as $swItem): ?>
+                  <?php
+                    $idSw    = (string) ($swItem['id'] ?? '');
+                    $nisSw   = (string) ($swItem['nis'] ?? '');
+                    $namaSw  = (string) ($swItem['nama_siswa'] ?? '');
+                    $labelSw = $nisSw !== '' ? "{$nisSw} - {$namaSw}" : $namaSw;
+                  ?>
+                  <option value="<?= $escape($idSw); ?>" data-nis="<?= $escape($nisSw); ?>">
+                    <?= $escape($labelSw); ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+
             <div class="col-md-6" id="wrapper_password_akun">
               <label for="password_akun" class="form-label small fw-semibold">Password</label>
               <input type="password" id="password_akun" name="password" class="form-control rounded-3" placeholder="Masukkan password awal" required>
@@ -731,6 +775,8 @@ $sedangLihatDetail = ($lihatTipe !== '');
         var inputUsername = document.getElementById('username_akun');
         var labelNamaLengkap = document.getElementById('label_nama_lengkap_akun');
         var inputNamaLengkap = document.getElementById('nama_lengkap_akun');
+        var wrapperAnak = document.getElementById('wrapper_nis_nama_anak');
+        var selectAnak = document.getElementById('siswa_id_anak');
 
         var perRole = {
           guru: {
@@ -767,6 +813,14 @@ $sedangLihatDetail = ($lihatTipe !== '');
           if (inputUsername) inputUsername.placeholder = cfg.placeholderUsername;
           if (labelNamaLengkap) labelNamaLengkap.textContent = cfg.labelNama;
           if (inputNamaLengkap) inputNamaLengkap.placeholder = cfg.placeholderNama;
+
+          if (wrapperAnak) {
+            var isWali = role === 'wali_murid';
+            wrapperAnak.style.display = isWali ? '' : 'none';
+            if (!isWali && selectAnak) {
+              selectAnak.value = '';
+            }
+          }
         }
 
         if (selectPeran) {
