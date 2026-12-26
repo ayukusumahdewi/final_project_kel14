@@ -127,6 +127,8 @@
     const btnForm = targetEl.closest('.toggle-pw-form');
     if (btnForm) {
       e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
       const targetId = btnForm.getAttribute('data-target');
       const inputEl = targetId ? document.getElementById(targetId) : null;
       togglePasswordElemen(btnForm, inputEl, btnForm.querySelector('i'));
@@ -136,8 +138,10 @@
     const btnLogin = targetEl.closest('#btnTogglePassword');
     if (btnLogin) {
       e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
       const inputPass = document.getElementById('password');
-      const ikonPass = document.getElementById('ikonTogglePassword');
+      const ikonPass = document.getElementById('ikonMataLogin') || document.getElementById('ikonTogglePassword') || btnLogin.querySelector('i');
       togglePasswordElemen(btnLogin, inputPass, ikonPass);
       return;
     }

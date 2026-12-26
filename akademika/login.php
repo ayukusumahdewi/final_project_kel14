@@ -77,32 +77,32 @@ $opsiPeran = [
         'ikon'           => 'bi-shield-lock',
         'jalur_login'    => 'admin_guru',
         'login_sebagai'  => 'admin',
-        'label_id'       => 'Username / ID Admin',
-        'placeholder_id' => 'Masukkan username / ID Admin',
+        'label_id'       => 'Username / ID',
+        'placeholder_id' => 'Masukkan Username / ID',
     ],
     'guru' => [
         'label'          => 'Guru',
         'ikon'           => 'bi-person-workspace',
         'jalur_login'    => 'admin_guru',
         'login_sebagai'  => 'guru',
-        'label_id'       => 'ID Guru',
-        'placeholder_id' => 'Masukkan ID Guru',
+        'label_id'       => 'Username / ID',
+        'placeholder_id' => 'Masukkan Username / ID',
     ],
     'wali_murid' => [
         'label'          => 'Wali Murid',
         'ikon'           => 'bi-person-hearts',
         'jalur_login'    => 'wali_murid',
         'login_sebagai'  => 'wali_murid',
-        'label_id'       => 'ID Wali Murid',
-        'placeholder_id' => 'Masukkan ID Wali Murid',
+        'label_id'       => 'Username / ID',
+        'placeholder_id' => 'Masukkan Username / ID',
     ],
     'kepala_sekolah' => [
         'label'          => 'Kepala Sekolah',
         'ikon'           => 'bi-award',
         'jalur_login'    => 'admin_guru',
         'login_sebagai'  => 'guru',
-        'label_id'       => 'Username / ID Kepala Sekolah',
-        'placeholder_id' => 'Masukkan username / ID Kepala Sekolah',
+        'label_id'       => 'Username / ID',
+        'placeholder_id' => 'Masukkan Username / ID',
     ],
 ];
 
@@ -186,7 +186,7 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
         <div class="col-12 col-lg-6 p-4 p-md-5 d-flex flex-column justify-content-center bg-white">
           <div class="mb-4">
             <h2 class="h4 fw-bold text-tosca-dark mb-1">Masuk ke Akun</h2>
-            <p class="text-muted small mb-0">Pilih peran login lalu masukkan identitas akun Anda.</p>
+            <p class="text-muted small mb-0">Pilih peran login lalu masukkan Username / ID dan password Anda.</p>
           </div>
 
           <?php if ($pesanTimeout !== ''): ?>
@@ -244,7 +244,7 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
 
             <div>
               <label id="labelIdentifier" for="username" class="form-label small fw-semibold text-tosca-dark">
-                <?= $escape($opsiPeran[$peranDipilih]['label_id']); ?>
+                Username / ID
               </label>
               <div class="input-group">
                 <span class="input-group-text bg-white text-tosca-primary">
@@ -255,7 +255,7 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
                   id="username"
                   name="username"
                   class="form-control"
-                  placeholder="<?= $escape($opsiPeran[$peranDipilih]['placeholder_id']); ?>"
+                  placeholder="Masukkan Username / ID"
                   required
                   autocomplete="username"
                 >
@@ -284,8 +284,7 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
                   aria-label="Tampilkan atau sembunyikan password"
                   style="background-color:#ffffff !important;color:#2c2742 !important;border-color:#dee2e6 !important;"
                 >
-                  <svg id="ikonMataLoginBuka" xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-                  <svg id="ikonMataLoginTutup" class="d-none" xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                  <i id="ikonMataLogin" class="bi bi-eye" style="pointer-events: none;"></i>
                 </button>
               </div>
             </div>
@@ -328,7 +327,7 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
           <?php if ($lupaUsernameAwal !== '' && $lupaStatusAwal !== ''): ?>
             <div class="p-3 rounded-3 border bg-light small">
               <div class="mb-1">
-                <strong>Username:</strong> <?= $escape($lupaUsernameAwal); ?>
+                <strong>Username / ID:</strong> <?= $escape($lupaUsernameAwal); ?>
               </div>
               <div class="mb-2 d-flex align-items-center gap-2 flex-wrap">
                 <strong>Persetujuan Admin:</strong>
@@ -359,14 +358,14 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
           >
 
           <div>
-            <label for="lupaUsername" class="form-label small fw-semibold text-tosca-dark">Username</label>
+            <label for="lupaUsername" class="form-label small fw-semibold text-tosca-dark">Username / ID</label>
             <input
               type="text"
               id="lupaUsername"
               name="username"
               class="form-control rounded-3"
               value="<?= $escape($lupaUsernameAwal); ?>"
-              placeholder="Masukkan username, NIP, atau NIS"
+              placeholder="Masukkan Username / ID"
               required
             >
           </div>
@@ -425,28 +424,10 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
           if (!radio.checked) return;
           if (jalurInput) jalurInput.value = radio.getAttribute('data-jalur') || '';
           if (sebagaiInput) sebagaiInput.value = radio.getAttribute('data-kelompok') || '';
-          if (labelId) labelId.textContent = radio.getAttribute('data-label-id') || 'Username';
-          if (usernameInput) usernameInput.placeholder = radio.getAttribute('data-placeholder-id') || 'Masukkan username';
+          if (labelId) labelId.textContent = 'Username / ID';
+          if (usernameInput) usernameInput.placeholder = 'Masukkan Username / ID';
         });
       });
-
-      const btnToggle = document.getElementById('btnTogglePassword');
-      const pwdInput = document.getElementById('password');
-      const svgBuka = document.getElementById('ikonMataLoginBuka');
-      const svgTutup = document.getElementById('ikonMataLoginTutup');
-
-      if (btnToggle && pwdInput) {
-        btnToggle.addEventListener('click', function (e) {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          const isPwd = pwdInput.type === 'password';
-          pwdInput.type = isPwd ? 'text' : 'password';
-          if (svgBuka && svgTutup) {
-            svgBuka.classList.toggle('d-none', isPwd);
-            svgTutup.classList.toggle('d-none', !isPwd);
-          }
-        });
-      }
     });
   </script>
   <?php if ($bukaModalReset): ?>
