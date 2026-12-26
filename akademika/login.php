@@ -134,6 +134,41 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
       box-shadow: none !important;
     }
   </style>
+  <script>
+    window.togglePwdLogin = function (ev) {
+      if (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (typeof ev.stopImmediatePropagation === 'function') {
+          ev.stopImmediatePropagation();
+        }
+      }
+      var pwdInput = document.getElementById('password');
+      var ikonMata = document.getElementById('ikonMataLogin');
+      if (!pwdInput) return false;
+
+      var sedangPassword = (pwdInput.type === 'password' || pwdInput.getAttribute('type') === 'password');
+      var tipeBaru = sedangPassword ? 'text' : 'password';
+
+      try {
+        var desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'type');
+        if (desc && typeof desc.set === 'function') {
+          desc.set.call(pwdInput, tipeBaru);
+        } else {
+          pwdInput.type = tipeBaru;
+        }
+      } catch (e) {
+        pwdInput.type = tipeBaru;
+      }
+      pwdInput.setAttribute('type', tipeBaru);
+
+      if (ikonMata) {
+        ikonMata.classList.toggle('bi-eye', !sedangPassword);
+        ikonMata.classList.toggle('bi-eye-slash', sedangPassword);
+      }
+      return false;
+    };
+  </script>
 </head>
 <body class="akademika-body login-shell d-flex align-items-center py-4 px-3">
   <div class="container" style="max-width: 1020px;">
@@ -282,6 +317,7 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
                   id="btnTogglePassword"
                   class="btn btn-light border"
                   aria-label="Tampilkan atau sembunyikan password"
+                  onclick="return window.togglePwdLogin(event);"
                   style="background-color:#ffffff !important;color:#2c2742 !important;border-color:#dee2e6 !important;"
                 >
                   <i id="ikonMataLogin" class="bi bi-eye" style="pointer-events: none;"></i>
