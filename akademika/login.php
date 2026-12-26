@@ -123,6 +123,17 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link href="frontend/aset/css/akademika.css" rel="stylesheet">
+  <style>
+    #btnTogglePassword,
+    #btnTogglePassword:hover,
+    #btnTogglePassword:focus,
+    #btnTogglePassword:active {
+      background-color: #ffffff !important;
+      color: #2c2742 !important;
+      border-color: #dee2e6 !important;
+      box-shadow: none !important;
+    }
+  </style>
 </head>
 <body class="akademika-body login-shell d-flex align-items-center py-4 px-3">
   <div class="container" style="max-width: 1020px;">
@@ -269,10 +280,12 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
                 <button
                   type="button"
                   id="btnTogglePassword"
-                  class="btn btn-outline-secondary bg-white"
+                  class="btn btn-light border"
                   aria-label="Tampilkan atau sembunyikan password"
+                  style="background-color:#ffffff !important;color:#2c2742 !important;border-color:#dee2e6 !important;"
                 >
-                  <i id="ikonTogglePassword" class="bi bi-eye"></i>
+                  <svg id="ikonMataLoginBuka" xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg id="ikonMataLoginTutup" class="d-none" xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
                 </button>
               </div>
             </div>
@@ -419,13 +432,18 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
 
       const btnToggle = document.getElementById('btnTogglePassword');
       const pwdInput = document.getElementById('password');
-      const ikonToggle = document.getElementById('ikonTogglePassword');
+      const svgBuka = document.getElementById('ikonMataLoginBuka');
+      const svgTutup = document.getElementById('ikonMataLoginTutup');
+
       if (btnToggle && pwdInput) {
-        btnToggle.addEventListener('click', function () {
+        btnToggle.addEventListener('click', function (e) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
           const isPwd = pwdInput.type === 'password';
           pwdInput.type = isPwd ? 'text' : 'password';
-          if (ikonToggle) {
-            ikonToggle.className = isPwd ? 'bi bi-eye-slash' : 'bi bi-eye';
+          if (svgBuka && svgTutup) {
+            svgBuka.classList.toggle('d-none', isPwd);
+            svgTutup.classList.toggle('d-none', !isPwd);
           }
         });
       }

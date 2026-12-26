@@ -449,3 +449,21 @@ footer.bg-white {
     opacity: 1 !important;
   }
 }
+
+.toggle-pw-form,
+.toggle-pw-form:hover,
+.toggle-pw-form:focus,
+.toggle-pw-form:active,
+#btnTogglePassword,
+#btnTogglePassword:hover,
+#btnTogglePassword:focus,
+#btnTogglePassword:active {
+  background-color: #ffffff !important;
+  color: #2c2742 !important;
+  border-color: #dee2e6 !important;
+}
+
+.toggle-pw-form i,
+#btnTogglePassword i {
+  color: #2c2742 !important;
+}
