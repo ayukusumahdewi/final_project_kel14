@@ -97,6 +97,10 @@ $setFlash = static function (string $tipe, string $pesan): void {
     } else {
         $_SESSION['flash_pesan'] = ['tipe' => $tipe, 'pesan' => $pesan];
     }
+    $_SESSION['notif_akun_pengguna'] = [
+        'tipe'  => $tipe,
+        'pesan' => $pesan,
+    ];
 };
 
 if (!isset($pdo) || !($pdo instanceof PDO)) {
@@ -122,12 +126,14 @@ if (!isset($pdo) || !($pdo instanceof PDO)) {
     }
 }
 
+$peranValid = ['admin', 'guru', 'wali_murid', 'kepala_sekolah'];
+
 $aksiPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST'
     ? strtolower(trim((string) ($_POST['aksi'] ?? '')))
     : '';
 
 if (in_array($aksiPost, ['buat_akun', 'edit_akun', 'hapus_akun'], true)) {
-    $lihatBalik  = isset($_POST['lihat_balik']) && in_array($_POST['lihat_balik'], ['guru', 'wali_murid', 'kepala_sekolah'], true)
+    $lihatBalik  = isset($_POST['lihat_balik']) && in_array($_POST['lihat_balik'], $peranValid, true)
         ? (string) $_POST['lihat_balik']
         : '';
     $redirectUrl = 'index.php?halaman=akun_pengguna' . ($lihatBalik !== '' ? '&lihat=' . urlencode($lihatBalik) : '');
@@ -171,100 +177,110 @@ if (in_array($aksiPost, ['buat_akun', 'edit_akun', 'hapus_akun'], true)) {
         }
 
         if ($aksiPost === 'buat_akun') {
-            $namaLengkap = trim((string) ($_POST['nama_lengkap'] ?? ''));
-            $username    = trim((string) ($_POST['username'] ?? ''));
-            $password    = (string) ($_POST['password'] ?? ($_POST['password_awal'] ?? ''));
-            $roleTujuan  = strtolower(trim((string) ($_POST['peran'] ?? ($_POST['role_tujuan'] ?? ''))));
+            $namaLengkap     = trim((string) ($_POST['nama_lengkap'] ?? ''));
+            $username        = trim((string) ($_POST['username'] ?? ''));
+            $password        = (string) ($_POST['password'] ?? ($_POST['password_awal'] ?? ''));
+            $roleTujuan      = strtolower(trim((string) ($_POST['peran'] ?? ($_POST['role_tujuan'] ?? ''))));
+            $idWaliMurid     = trim((string) ($_POST['id_wali_murid'] ?? $username));
+            $siswaIdDipilih  = (int) ($_POST['siswa_id'] ?? 0);
+            $namaLengkapSis  = trim((string) ($_POST['nama_lengkap_siswa'] ?? ''));
+            $nisSiswaDipilih = '';
+
+            if ($roleTujuan === 'wali_murid' && $siswaIdDipilih > 0 && $adaTabel($pdo, 'siswa')) {
+                $kolomS   = $ambilKolom($pdo, 'siswa');
+                $kolNamaS = in_array('nama_siswa', $kolomS, true)
+                    ? 'nama_siswa'
+                    : (in_array('nama_lengkap', $kolomS, true) ? 'nama_lengkap' : (in_array('nama', $kolomS, true) ? 'nama' : null));
+                $selS = ['`id`'];
+                if (in_array('nis', $kolomS, true)) {
+                    $selS[] = '`nis`';
+                }
+                if ($kolNamaS !== null) {
+                    $selS[] = "`{$kolNamaS}` AS `nama_siswa`";
+                }
+                $stmtGetS = $pdo->prepare('SELECT ' . implode(', ', $selS) . ' FROM `siswa` WHERE `id` = :sid LIMIT 1');
+                $stmtGetS->execute(['sid' => $siswaIdDipilih]);
+                $rowS = $stmtGetS->fetch(PDO::FETCH_ASSOC);
+                if (is_array($rowS)) {
+                    $nisSiswaDipilih = trim((string) ($rowS['nis'] ?? ''));
+                    if ($namaLengkapSis === '') {
+                        $namaLengkapSis = trim((string) ($rowS['nama_siswa'] ?? ''));
+                    }
+                } else {
+                    $siswaIdDipilih = 0;
+                }
+            }
+
+            $labelIdPeran = 'Username / ID';
 
             if ($namaLengkap === '' || $username === '' || $password === '') {
-                throw new RuntimeException('Peran, ID Guru / NIS, nama lengkap, dan password wajib diisi.');
+                throw new RuntimeException("Peran, {$labelIdPeran}, nama lengkap, dan password wajib diisi.");
+            }
+            if ($roleTujuan === 'wali_murid' && $siswaIdDipilih <= 0 && $namaLengkapSis === '') {
+                throw new RuntimeException('Untuk peran Wali Murid, silakan pilih data siswa terlebih dahulu.');
             }
             if (!preg_match('/^[a-zA-Z0-9_.-]{3,60}$/', $username)) {
-                throw new RuntimeException('ID Guru / NIS hanya boleh berisi huruf, angka, titik, strip, atau underscore (3-60 karakter).');
+                throw new RuntimeException("{$labelIdPeran} hanya boleh berisi huruf, angka, titik, strip, atau underscore (3-60 karakter).");
+            }
+            if ($roleTujuan === 'wali_murid' && $idWaliMurid !== '' && !preg_match('/^[a-zA-Z0-9_.-]{1,60}$/', $idWaliMurid)) {
+                throw new RuntimeException('Username / ID Wali Murid hanya boleh berisi huruf, angka, titik, strip, atau underscore.');
             }
             if (strlen($password) < 6) {
                 throw new RuntimeException('Password awal minimal 6 karakter.');
             }
-            if (!in_array($roleTujuan, ['guru', 'wali_murid', 'kepala_sekolah'], true)) {
+            if (!in_array($roleTujuan, $peranValid, true)) {
                 throw new RuntimeException('Pilih peran akun yang valid.');
             }
 
-            $hashPassword = password_hash($password, PASSWORD_DEFAULT);
-
+            // Cek duplikat Username / ID (case-insensitive)
             $stmtCari = $pdo->prepare('SELECT `id` FROM `users` WHERE LOWER(`username`) = LOWER(:username) LIMIT 1');
             $stmtCari->execute(['username' => $username]);
             $existingUserId = (int) ($stmtCari->fetchColumn() ?: 0);
 
+            if ($existingUserId > 0) {
+                throw new RuntimeException("Username / ID \"{$username}\" sudah terdaftar. Silakan gunakan Username / ID lain.");
+            }
+
+            $hashPassword = password_hash($password, PASSWORD_DEFAULT);
+
             $pdo->beginTransaction();
 
-            if ($existingUserId > 0) {
-                $setBagian = [
-                    "`{$kolomNama}` = :nama_lengkap",
-                    "`{$kolomPassword}` = :password_val",
-                ];
-                $paramsUpdate = [
-                    'nama_lengkap' => $namaLengkap,
-                    'password_val' => $hashPassword,
-                    'id'           => $existingUserId,
-                ];
+            $kolomInsert = ['username', $kolomNama, $kolomPassword];
+            $nilaiInsert = [
+                'username'     => $username,
+                $kolomNama     => $namaLengkap,
+                $kolomPassword => $hashPassword,
+            ];
 
-                if (in_array('status_akun', $kolomUsers, true)) {
-                    $setBagian[] = "`status_akun` = 'aktif'";
-                } elseif (in_array('status', $kolomUsers, true)) {
-                    $setBagian[] = "`status` = 'aktif'";
-                }
-                if (in_array('status_aktif', $kolomUsers, true)) {
-                    $setBagian[] = '`status_aktif` = 1';
-                }
-                if (in_array('role', $kolomUsers, true)) {
-                    $setBagian[]              = '`role` = :role_val';
-                    $paramsUpdate['role_val'] = $roleTujuan;
-                } elseif (in_array('peran', $kolomUsers, true)) {
-                    $setBagian[]              = '`peran` = :role_val';
-                    $paramsUpdate['role_val'] = $roleTujuan;
-                }
-
-                $stmtUpd = $pdo->prepare('UPDATE `users` SET ' . implode(', ', $setBagian) . ' WHERE `id` = :id');
-                $stmtUpd->execute($paramsUpdate);
-                $userId = $existingUserId;
-            } else {
-                $kolomInsert = ['username', $kolomNama, $kolomPassword];
-                $nilaiInsert = [
-                    'username'     => $username,
-                    $kolomNama     => $namaLengkap,
-                    $kolomPassword => $hashPassword,
-                ];
-
-                if (in_array('status_akun', $kolomUsers, true)) {
-                    $kolomInsert[]              = 'status_akun';
-                    $nilaiInsert['status_akun'] = 'aktif';
-                } elseif (in_array('status', $kolomUsers, true)) {
-                    $kolomInsert[]         = 'status';
-                    $nilaiInsert['status'] = 'aktif';
-                }
-                if (in_array('status_aktif', $kolomUsers, true)) {
-                    $kolomInsert[]                = 'status_aktif';
-                    $nilaiInsert['status_aktif'] = 1;
-                }
-                if (in_array('role', $kolomUsers, true)) {
-                    $kolomInsert[]     = 'role';
-                    $nilaiInsert['role'] = $roleTujuan;
-                } elseif (in_array('peran', $kolomUsers, true)) {
-                    $kolomInsert[]      = 'peran';
-                    $nilaiInsert['peran'] = $roleTujuan;
-                }
-
-                $placeholders = array_map(static fn(string $col): string => ':' . $col, $kolomInsert);
-                $sqlInsert    = sprintf(
-                    'INSERT INTO `users` (%s) VALUES (%s)',
-                    implode(', ', array_map(static fn(string $c): string => "`{$c}`", $kolomInsert)),
-                    implode(', ', $placeholders)
-                );
-
-                $stmtUser = $pdo->prepare($sqlInsert);
-                $stmtUser->execute($nilaiInsert);
-                $userId = (int) $pdo->lastInsertId();
+            if (in_array('status_akun', $kolomUsers, true)) {
+                $kolomInsert[]              = 'status_akun';
+                $nilaiInsert['status_akun'] = 'aktif';
+            } elseif (in_array('status', $kolomUsers, true)) {
+                $kolomInsert[]         = 'status';
+                $nilaiInsert['status'] = 'aktif';
             }
+            if (in_array('status_aktif', $kolomUsers, true)) {
+                $kolomInsert[]                = 'status_aktif';
+                $nilaiInsert['status_aktif'] = 1;
+            }
+            if (in_array('role', $kolomUsers, true)) {
+                $kolomInsert[]     = 'role';
+                $nilaiInsert['role'] = $roleTujuan;
+            } elseif (in_array('peran', $kolomUsers, true)) {
+                $kolomInsert[]      = 'peran';
+                $nilaiInsert['peran'] = $roleTujuan;
+            }
+
+            $placeholders = array_map(static fn(string $col): string => ':' . $col, $kolomInsert);
+            $sqlInsert    = sprintf(
+                'INSERT INTO `users` (%s) VALUES (%s)',
+                implode(', ', array_map(static fn(string $c): string => "`{$c}`", $kolomInsert)),
+                implode(', ', $placeholders)
+            );
+
+            $stmtUser = $pdo->prepare($sqlInsert);
+            $stmtUser->execute($nilaiInsert);
+            $userId = (int) $pdo->lastInsertId();
 
             if ($userId > 0 && $adaTabel($pdo, 'user_roles')) {
                 $kolomUr = $ambilKolom($pdo, 'user_roles');
@@ -386,14 +402,129 @@ if (in_array($aksiPost, ['buat_akun', 'edit_akun', 'hapus_akun'], true)) {
                 }
             }
 
-            $pdo->commit();
+            if ($userId > 0 && $roleTujuan === 'wali_murid' && $adaTabel($pdo, 'wali_murid')) {
+                $kolomWali = $ambilKolom($pdo, 'wali_murid');
+                $kolIdWali = null;
+                foreach (['id_wali_murid', 'kode_wali_murid', 'nik_wali', 'id_wali'] as $kIdW) {
+                    if (in_array($kIdW, $kolomWali, true)) {
+                        $kolIdWali = $kIdW;
+                        break;
+                    }
+                }
+                $kolNamaWali = null;
+                foreach (['nama_wali_murid', 'nama_wali', 'nama_lengkap', 'nama'] as $kNmW) {
+                    if (in_array($kNmW, $kolomWali, true)) {
+                        $kolNamaWali = $kNmW;
+                        break;
+                    }
+                }
+                $kolNamaSiswaWali = null;
+                foreach (['nama_lengkap_siswa', 'nama_siswa', 'nama_anak'] as $kSw) {
+                    if (in_array($kSw, $kolomWali, true)) {
+                        $kolNamaSiswaWali = $kSw;
+                        break;
+                    }
+                }
+                $kolNisSiswaWali = null;
+                foreach (['nis_anak', 'nis_siswa', 'nis'] as $kNisW) {
+                    if (in_array($kNisW, $kolomWali, true)) {
+                        $kolNisSiswaWali = $kNisW;
+                        break;
+                    }
+                }
+                $kolSiswaIdWali = in_array('siswa_id', $kolomWali, true) ? 'siswa_id' : null;
 
-            $labelPeran = match ($roleTujuan) {
-                'wali_murid'     => 'Wali Murid',
-                'kepala_sekolah' => 'Kepala Sekolah',
-                default          => 'Guru',
-            };
-            $setFlash('success', "Akun {$labelPeran} dengan username/ID \"{$username}\" berhasil disimpan.");
+                $stmtCekWali = $pdo->prepare('SELECT `id` FROM `wali_murid` WHERE `user_id` = :uid LIMIT 1');
+                $stmtCekWali->execute(['uid' => $userId]);
+                $waliIdAda = (int) ($stmtCekWali->fetchColumn() ?: 0);
+
+                if ($waliIdAda > 0) {
+                    $setWali    = [];
+                    $paramsWali = ['id' => $waliIdAda];
+                    if ($kolIdWali !== null) {
+                        $setWali[]                 = "`{$kolIdWali}` = :id_wali_val";
+                        $paramsWali['id_wali_val'] = $idWaliMurid;
+                    }
+                    if ($kolNamaWali !== null) {
+                        $setWali[]                   = "`{$kolNamaWali}` = :nama_wali_val";
+                        $paramsWali['nama_wali_val'] = $namaLengkap;
+                    }
+                    if ($kolNamaSiswaWali !== null && $namaLengkapSis !== '') {
+                        $setWali[]                    = "`{$kolNamaSiswaWali}` = :nama_siswa_val";
+                        $paramsWali['nama_siswa_val'] = $namaLengkapSis;
+                    }
+                    if ($kolNisSiswaWali !== null && $nisSiswaDipilih !== '') {
+                        $setWali[]                   = "`{$kolNisSiswaWali}` = :nis_siswa_val";
+                        $paramsWali['nis_siswa_val'] = $nisSiswaDipilih;
+                    }
+                    if ($kolSiswaIdWali !== null && $siswaIdDipilih > 0) {
+                        $setWali[]                   = "`{$kolSiswaIdWali}` = :siswa_id_val";
+                        $paramsWali['siswa_id_val'] = $siswaIdDipilih;
+                    }
+                    if ($setWali !== []) {
+                        $stmtUpdWali = $pdo->prepare('UPDATE `wali_murid` SET ' . implode(', ', $setWali) . ' WHERE `id` = :id');
+                        $stmtUpdWali->execute($paramsWali);
+                    }
+                    $waliMuridIdFinal = $waliIdAda;
+                } else {
+                    $kolWaliInsert   = [];
+                    $nilaiWaliInsert = [];
+                    if (in_array('user_id', $kolomWali, true)) {
+                        $kolWaliInsert[]           = 'user_id';
+                        $nilaiWaliInsert['user_id'] = $userId;
+                    }
+                    if ($kolIdWali !== null) {
+                        $kolWaliInsert[]             = $kolIdWali;
+                        $nilaiWaliInsert[$kolIdWali] = $idWaliMurid;
+                    }
+                    if ($kolNamaWali !== null) {
+                        $kolWaliInsert[]               = $kolNamaWali;
+                        $nilaiWaliInsert[$kolNamaWali] = $namaLengkap;
+                    }
+                    if ($kolNamaSiswaWali !== null && $namaLengkapSis !== '') {
+                        $kolWaliInsert[]                    = $kolNamaSiswaWali;
+                        $nilaiWaliInsert[$kolNamaSiswaWali] = $namaLengkapSis;
+                    }
+                    if ($kolNisSiswaWali !== null && $nisSiswaDipilih !== '') {
+                        $kolWaliInsert[]                   = $kolNisSiswaWali;
+                        $nilaiWaliInsert[$kolNisSiswaWali] = $nisSiswaDipilih;
+                    }
+                    if ($kolSiswaIdWali !== null && $siswaIdDipilih > 0) {
+                        $kolWaliInsert[]                   = $kolSiswaIdWali;
+                        $nilaiWaliInsert[$kolSiswaIdWali] = $siswaIdDipilih;
+                    }
+                    if ($kolWaliInsert !== []) {
+                        $placeholdersWali = array_map(static fn(string $c): string => ':' . $c, $kolWaliInsert);
+                        $sqlInsertWali    = sprintf(
+                            'INSERT INTO `wali_murid` (%s) VALUES (%s)',
+                            implode(', ', array_map(static fn(string $c): string => "`{$c}`", $kolWaliInsert)),
+                            implode(', ', $placeholdersWali)
+                        );
+                        $stmtInsWali = $pdo->prepare($sqlInsertWali);
+                        $stmtInsWali->execute($nilaiWaliInsert);
+                    }
+                    $waliMuridIdFinal = (int) $pdo->lastInsertId();
+                }
+
+                if ($waliMuridIdFinal > 0 && $siswaIdDipilih > 0 && $adaTabel($pdo, 'wali_murid_siswa')) {
+                    $kolomWms = $ambilKolom($pdo, 'wali_murid_siswa');
+                    if (in_array('wali_murid_id', $kolomWms, true) && in_array('siswa_id', $kolomWms, true)) {
+                        $stmtCekWms = $pdo->prepare(
+                            'SELECT COUNT(*) FROM `wali_murid_siswa` WHERE `wali_murid_id` = :wid AND `siswa_id` = :sid'
+                        );
+                        $stmtCekWms->execute(['wid' => $waliMuridIdFinal, 'sid' => $siswaIdDipilih]);
+                        if ((int) $stmtCekWms->fetchColumn() === 0) {
+                            $stmtInsWms = $pdo->prepare(
+                                'INSERT INTO `wali_murid_siswa` (`wali_murid_id`, `siswa_id`) VALUES (:wid, :sid)'
+                            );
+                            $stmtInsWms->execute(['wid' => $waliMuridIdFinal, 'sid' => $siswaIdDipilih]);
+                        }
+                    }
+                }
+            }
+
+            $pdo->commit();
+            $setFlash('success', 'Akun berhasil dibuat.');
         } elseif ($aksiPost === 'edit_akun') {
             $targetId    = (int) ($_POST['id_akun'] ?? 0);
             $namaLengkap = trim((string) ($_POST['nama_lengkap'] ?? ''));
@@ -462,7 +593,7 @@ if (in_array($aksiPost, ['buat_akun', 'edit_akun', 'hapus_akun'], true)) {
             }
 
             $pdo->commit();
-            $setFlash('success', "Akun \"{$usernameTetap}\" berhasil diperbarui (NIP/ID tetap tidak diubah).");
+            $setFlash('success', "Akun \"{$usernameTetap}\" berhasil diperbarui (Username / ID tetap tidak diubah).");
         } elseif ($aksiPost === 'hapus_akun') {
             $targetId = (int) ($_POST['id_akun'] ?? 0);
             if ($targetId <= 0) {
@@ -579,10 +710,31 @@ $renderBadgeStatus = static function (string $status) use ($escape): string {
     return '<span class="badge rounded-pill text-bg-secondary">-</span>';
 };
 
-$daftarAkunGuru         = [];
-$daftarAkunWaliMurid    = [];
+$notifHalaman = null;
+if (!empty($_SESSION['notif_akun_pengguna']) && is_array($_SESSION['notif_akun_pengguna'])) {
+    $tipeNotif  = strtolower(trim((string) ($_SESSION['notif_akun_pengguna']['tipe'] ?? 'success')));
+    $pesanNotif = trim((string) ($_SESSION['notif_akun_pengguna']['pesan'] ?? ''));
+    unset($_SESSION['notif_akun_pengguna']);
+
+    if ($pesanNotif !== '') {
+        $notifHalaman = [
+            'class' => match ($tipeNotif) {
+                'danger', 'error', 'gagal' => 'alert-danger',
+                'warning', 'peringatan'    => 'alert-warning',
+                'info'                     => 'alert-info',
+                default                    => 'alert-success',
+            },
+            'pesan' => $pesanNotif,
+        ];
+    }
+}
+
+$daftarAkunAdmin         = [];
+$daftarAkunGuru          = [];
+$daftarAkunWaliMurid     = [];
 $daftarAkunKepalaSekolah = [];
-$pesanErrorDb           = '';
+$daftarSiswaPilihan      = [];
+$pesanErrorDb            = '';
 
 if ($pdo instanceof PDO) {
     try {
@@ -597,43 +749,42 @@ if ($pdo instanceof PDO) {
         $kolomSiswa   = $hasSiswa ? $ambilKolom($pdo, 'siswa') : [];
 
         if ($hasUsers) {
-            $kolStatusGuru = in_array('status_akun', $kolomUsers, true) ? 'u.`status_akun`' : "'aktif'";
-            $sqlGuru = "SELECT DISTINCT u.`id`, u.`username`, u.`nama_lengkap`, {$kolStatusGuru} AS `status_akun`
-                          FROM `users` u ";
-            if ($hasUserRoles && $hasRoles) {
-                $sqlGuru .= "LEFT JOIN `user_roles` ur ON ur.`user_id` = u.`id`
-                             LEFT JOIN `roles` r ON r.`id` = ur.`role_id`
-                             WHERE LOWER(TRIM(COALESCE(r.`nama_role`, ''))) IN ('guru')";
-            } elseif (in_array('role', $kolomUsers, true)) {
-                $sqlGuru .= "WHERE LOWER(TRIM(COALESCE(u.`role`, ''))) IN ('guru')";
-            } else {
-                $sqlGuru .= 'WHERE 1 = 0';
-            }
-            $sqlGuru .= ' ORDER BY u.`id` DESC';
+            $ambilAkunPerRole = static function (PDO $dbConn, array $kandidatRole, bool $hasUr, bool $hasR, array $kUsers): array {
+                $kolStatus = in_array('status_akun', $kUsers, true) ? 'u.`status_akun`' : "'aktif'";
+                $sql = "SELECT DISTINCT u.`id`, u.`username`, u.`nama_lengkap`, {$kolStatus} AS `status_akun`
+                        FROM `users` u ";
+                $kondisi = [];
+                $placeholders = implode(',', array_fill(0, count($kandidatRole), '?'));
+                $params = [];
 
-            $stmtGuru = $pdo->query($sqlGuru);
-            if ($stmtGuru) {
-                $daftarAkunGuru = $stmtGuru->fetchAll(PDO::FETCH_ASSOC) ?: [];
-            }
+                if ($hasUr && $hasR) {
+                    $sql .= 'LEFT JOIN `user_roles` ur ON ur.`user_id` = u.`id`
+                             LEFT JOIN `roles` r ON r.`id` = ur.`role_id` ';
+                    $kondisi[] = "LOWER(TRIM(COALESCE(r.`nama_role`, ''))) IN ({$placeholders})";
+                    foreach ($kandidatRole as $kr) {
+                        $params[] = strtolower($kr);
+                    }
+                }
+                if (in_array('role', $kUsers, true)) {
+                    $kondisi[] = "LOWER(TRIM(COALESCE(u.`role`, ''))) IN ({$placeholders})";
+                    foreach ($kandidatRole as $kr) {
+                        $params[] = strtolower($kr);
+                    }
+                }
 
-            $kolStatusKepsek = in_array('status_akun', $kolomUsers, true) ? 'u.`status_akun`' : "'aktif'";
-            $sqlKepsek = "SELECT DISTINCT u.`id`, u.`username`, u.`nama_lengkap`, {$kolStatusKepsek} AS `status_akun`
-                            FROM `users` u ";
-            if ($hasUserRoles && $hasRoles) {
-                $sqlKepsek .= "LEFT JOIN `user_roles` ur ON ur.`user_id` = u.`id`
-                               LEFT JOIN `roles` r ON r.`id` = ur.`role_id`
-                               WHERE LOWER(TRIM(COALESCE(r.`nama_role`, ''))) IN ('kepala_sekolah', 'kepala sekolah')";
-            } elseif (in_array('role', $kolomUsers, true)) {
-                $sqlKepsek .= "WHERE LOWER(TRIM(COALESCE(u.`role`, ''))) IN ('kepala_sekolah', 'kepala sekolah')";
-            } else {
-                $sqlKepsek .= 'WHERE 1 = 0';
-            }
-            $sqlKepsek .= ' ORDER BY u.`id` DESC';
+                if ($kondisi === []) {
+                    return [];
+                }
 
-            $stmtKepsek = $pdo->query($sqlKepsek);
-            if ($stmtKepsek) {
-                $daftarAkunKepalaSekolah = $stmtKepsek->fetchAll(PDO::FETCH_ASSOC) ?: [];
-            }
+                $sql .= 'WHERE ' . implode(' OR ', $kondisi) . ' ORDER BY u.`id` DESC';
+                $stmt = $dbConn->prepare($sql);
+                $stmt->execute($params);
+                return $stmt ? ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+            };
+
+            $daftarAkunAdmin         = $ambilAkunPerRole($pdo, ['admin'], $hasUserRoles, $hasRoles, $kolomUsers);
+            $daftarAkunGuru          = $ambilAkunPerRole($pdo, ['guru'], $hasUserRoles, $hasRoles, $kolomUsers);
+            $daftarAkunKepalaSekolah = $ambilAkunPerRole($pdo, ['kepala_sekolah', 'kepala sekolah'], $hasUserRoles, $hasRoles, $kolomUsers);
         }
 
         $nisByWaliId   = [];
@@ -651,14 +802,22 @@ if ($pdo instanceof PDO) {
             if ($kolNamaS !== null) {
                 $selS[] = "`{$kolNamaS}` AS `nama_siswa`";
             }
-            $stmtS = $pdo->query('SELECT ' . implode(', ', $selS) . ' FROM `siswa`');
+            $orderS = $kolNamaS !== null ? ' ORDER BY `nama_siswa` ASC, `id` ASC' : ' ORDER BY `id` ASC';
+            $stmtS  = $pdo->query('SELECT ' . implode(', ', $selS) . ' FROM `siswa`' . $orderS);
             if ($stmtS) {
                 foreach ($stmtS->fetchAll(PDO::FETCH_ASSOC) as $sRow) {
                     $sid = (int) ($sRow['id'] ?? 0);
                     if ($sid > 0) {
+                        $nisBersihS        = trim((string) ($sRow['nis'] ?? ''));
+                        $namaBersihS       = trim((string) ($sRow['nama_siswa'] ?? ''));
                         $siswaInfoById[$sid] = [
-                            'nis'  => trim((string) ($sRow['nis'] ?? '')),
-                            'nama' => trim((string) ($sRow['nama_siswa'] ?? '')),
+                            'nis'  => $nisBersihS,
+                            'nama' => $namaBersihS,
+                        ];
+                        $daftarSiswaPilihan[] = [
+                            'id'   => $sid,
+                            'nis'  => $nisBersihS,
+                            'nama' => $namaBersihS !== '' ? $namaBersihS : ('Siswa #' . $sid),
                         ];
                     }
                 }
@@ -720,9 +879,9 @@ if ($pdo instanceof PDO) {
                 $stmtWali = $pdo->query($sqlUsersWali);
                 if ($stmtWali) {
                     foreach ($stmtWali->fetchAll(PDO::FETCH_ASSOC) as $uRow) {
-                        $uid    = (int) ($uRow['id'] ?? 0);
-                        $key    = $uid > 0 ? 'uid_' . $uid : 'usr_' . (string) ($uRow['username'] ?? '');
-                        $nisArr = $uid > 0 ? array_values(array_unique($nisByUserId[$uid] ?? [])) : [];
+                        $uid             = (int) ($uRow['id'] ?? 0);
+                        $key             = $uid > 0 ? 'uid_' . $uid : 'usr_' . (string) ($uRow['username'] ?? '');
+                        $nisArr          = $uid > 0 ? array_values(array_unique($nisByUserId[$uid] ?? [])) : [];
                         $waliByKey[$key] = [
                             'id'           => $uid,
                             'username'     => (string) ($uRow['username'] ?? '-'),
@@ -741,7 +900,7 @@ if ($pdo instanceof PDO) {
     }
 }
 
-$lihatTipe = isset($_GET['lihat']) && in_array($_GET['lihat'], ['guru', 'wali_murid', 'kepala_sekolah'], true)
+$lihatTipe = isset($_GET['lihat']) && in_array($_GET['lihat'], $peranValid, true)
     ? (string) $_GET['lihat']
     : '';
 
@@ -749,6 +908,13 @@ $sedangLihatDetail = ($lihatTipe !== '');
 ?>
 
 <div class="d-flex flex-column gap-4 ak-reveal ak-visible">
+  <?php if ($notifHalaman !== null): ?>
+    <div id="notifAkunBerhasil" class="alert <?= $escape($notifHalaman['class']); ?> alert-dismissible fade show rounded-3 shadow-sm mb-0" role="alert">
+      <i class="bi bi-check-circle-fill me-2"></i><?= $escape($notifHalaman['pesan']); ?>
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+    </div>
+  <?php endif; ?>
+
   <?php if ($pesanErrorDb !== ''): ?>
     <div class="alert alert-danger rounded-3 small mb-0" role="alert">
       <?= $escape($pesanErrorDb); ?>
@@ -763,7 +929,7 @@ $sedangLihatDetail = ($lihatTipe !== '');
         </h1>
       </div>
       <div class="card-body p-4">
-        <form action="index.php?halaman=akun_pengguna" method="post" autocomplete="off">
+        <form id="formBuatAkun" action="index.php?halaman=akun_pengguna" method="post" autocomplete="off">
           <?= $renderTokenInput(); ?>
           <input type="hidden" name="aksi" value="buat_akun">
 
@@ -771,25 +937,51 @@ $sedangLihatDetail = ($lihatTipe !== '');
             <div class="col-md-4">
               <label for="peran_akun" class="form-label small fw-semibold">Peran Akun</label>
               <select id="peran_akun" name="peran" class="form-select rounded-3" required>
-                <option value="guru">Guru (ID Guru)</option>
-                <option value="wali_murid">Wali Murid (ID Wali Murid)</option>
-                <option value="kepala_sekolah">Wali Sekolah / Kepala Sekolah (ID Guru)</option>
+                <option value="guru">Guru</option>
+                <option value="wali_murid">Wali Murid</option>
+                <option value="kepala_sekolah">Kepala Sekolah</option>
+                <option value="admin">Admin</option>
               </select>
             </div>
             <div class="col-md-4">
-              <label for="username_akun" class="form-label small fw-semibold">ID Guru / NIS (Username)</label>
-              <input type="text" id="username_akun" name="username" class="form-control rounded-3" placeholder="Masukkan ID Guru / NIS" required>
+              <label id="label_username_akun" for="username_akun" class="form-label small fw-semibold">Username / ID</label>
+              <input type="text" id="username_akun" name="username" class="form-control rounded-3" placeholder="Masukkan Username / ID" required>
             </div>
             <div class="col-md-4">
-              <label for="nama_lengkap_akun" class="form-label small fw-semibold">Nama Lengkap</label>
+              <label id="label_nama_lengkap_akun" for="nama_lengkap_akun" class="form-label small fw-semibold">Nama Lengkap</label>
               <input type="text" id="nama_lengkap_akun" name="nama_lengkap" class="form-control rounded-3" placeholder="Masukkan nama lengkap" required>
             </div>
 
-            <div class="col-md-6">
+            <div class="col-md-6 d-none" id="wrapper_nama_siswa">
+              <label for="siswa_id_wali" class="form-label small fw-semibold">Pilih Siswa</label>
+              <select id="siswa_id_wali" name="siswa_id" class="form-select rounded-3">
+                <option value="">-- Pilih Siswa (NIS - Nama Lengkap) --</option>
+                <?php foreach ($daftarSiswaPilihan as $sw): ?>
+                  <?php
+                    $nisLabel  = $sw['nis'] !== '' ? $sw['nis'] . ' - ' : '';
+                    $teksSiswa = $nisLabel . $sw['nama'];
+                  ?>
+                  <option
+                    value="<?= (int) $sw['id']; ?>"
+                    data-nis="<?= $escape($sw['nis']); ?>"
+                    data-nama="<?= $escape($sw['nama']); ?>"
+                  >
+                    <?= $escape($teksSiswa); ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
+              <input type="hidden" id="nama_lengkap_siswa_akun" name="nama_lengkap_siswa" value="">
+              <div id="info_nis_terpilih" class="form-text small text-muted mt-1">
+                NIS Siswa terpilih: <strong id="teks_nis_terpilih">-</strong>
+              </div>
+            </div>
+
+            <div class="col-md-6" id="wrapper_password_akun">
               <label for="password_akun" class="form-label small fw-semibold">Password</label>
               <input type="password" id="password_akun" name="password" class="form-control rounded-3" placeholder="Masukkan password awal" required>
             </div>
-            <div class="col-md-6">
+
+            <div class="col-md-6" id="wrapper_submit_akun">
               <button type="submit" class="btn btn-tosca w-100 fw-semibold rounded-3 py-2">
                 <i class="bi bi-check-circle me-1"></i> Simpan Akun
               </button>
@@ -799,48 +991,156 @@ $sedangLihatDetail = ($lihatTipe !== '');
       </div>
     </section>
 
+    <script>
+      document.addEventListener('DOMContentLoaded', function () {
+        var selectPeran = document.getElementById('peran_akun');
+        var labelUsername = document.getElementById('label_username_akun');
+        var inputUsername = document.getElementById('username_akun');
+        var labelNamaLengkap = document.getElementById('label_nama_lengkap_akun');
+        var inputNamaLengkap = document.getElementById('nama_lengkap_akun');
+        var wrapNamaSiswa = document.getElementById('wrapper_nama_siswa');
+        var selectSiswaWali = document.getElementById('siswa_id_wali');
+        var inputNamaSiswaHidden = document.getElementById('nama_lengkap_siswa_akun');
+        var teksNisTerpilih = document.getElementById('teks_nis_terpilih');
+        var wrapPassword = document.getElementById('wrapper_password_akun');
+        var wrapSubmit = document.getElementById('wrapper_submit_akun');
+
+        function sinkronkanSiswaTerpilih() {
+          if (!selectSiswaWali) return;
+          var opsiAktif = selectSiswaWali.options[selectSiswaWali.selectedIndex];
+          var nisVal = opsiAktif ? (opsiAktif.getAttribute('data-nis') || '') : '';
+          var namaVal = opsiAktif ? (opsiAktif.getAttribute('data-nama') || '') : '';
+
+          if (inputNamaSiswaHidden) {
+            inputNamaSiswaHidden.value = namaVal;
+          }
+          if (teksNisTerpilih) {
+            teksNisTerpilih.textContent = nisVal !== '' ? nisVal : '-';
+          }
+        }
+
+        if (selectSiswaWali) {
+          selectSiswaWali.addEventListener('change', sinkronkanSiswaTerpilih);
+        }
+
+        var perRole = {
+          guru: {
+            labelUsername: 'Username / ID',
+            placeholderUsername: 'Masukkan Username / ID',
+            labelNama: 'Nama Lengkap',
+            placeholderNama: 'Masukkan nama lengkap',
+            waliMurid: false
+          },
+          wali_murid: {
+            labelUsername: 'Username / ID',
+            placeholderUsername: 'Masukkan Username / ID',
+            labelNama: 'Nama Lengkap Orang Tua',
+            placeholderNama: 'Masukkan nama lengkap orang tua',
+            waliMurid: true
+          },
+          kepala_sekolah: {
+            labelUsername: 'Username / ID',
+            placeholderUsername: 'Masukkan Username / ID',
+            labelNama: 'Nama Lengkap',
+            placeholderNama: 'Masukkan nama lengkap',
+            waliMurid: false
+          },
+          admin: {
+            labelUsername: 'Username / ID',
+            placeholderUsername: 'Masukkan Username / ID',
+            labelNama: 'Nama Lengkap',
+            placeholderNama: 'Masukkan nama lengkap',
+            waliMurid: false
+          }
+        };
+
+        function perbaruiKolomPeran() {
+          var role = selectPeran ? selectPeran.value : 'guru';
+          var cfg = perRole[role] || perRole.guru;
+
+          if (labelUsername) labelUsername.textContent = cfg.labelUsername;
+          if (inputUsername) inputUsername.placeholder = cfg.placeholderUsername;
+          if (labelNamaLengkap) labelNamaLengkap.textContent = cfg.labelNama;
+          if (inputNamaLengkap) inputNamaLengkap.placeholder = cfg.placeholderNama;
+
+          var isWali = Boolean(cfg.waliMurid);
+          if (wrapNamaSiswa) wrapNamaSiswa.classList.toggle('d-none', !isWali);
+          if (selectSiswaWali) {
+            selectSiswaWali.required = isWali;
+            if (!isWali) {
+              selectSiswaWali.value = '';
+              sinkronkanSiswaTerpilih();
+            }
+          }
+
+          if (wrapPassword && wrapSubmit) {
+            wrapPassword.className = isWali ? 'col-md-6' : 'col-md-6';
+            wrapSubmit.className = isWali ? 'col-md-12' : 'col-md-6';
+          }
+        }
+
+        if (selectPeran) {
+          selectPeran.addEventListener('change', perbaruiKolomPeran);
+          perbaruiKolomPeran();
+        }
+      });
+    </script>
+
     <section class="card akademika-card border-0 shadow-sm rounded-4">
       <div class="card-body p-4">
         <h2 class="h5 fw-bold mb-1">Data Akun Berdasarkan Peran</h2>
         <p class="text-muted small mb-4">
-          Klik salah satu kotak di bawah untuk menampilkan, mengedit, atau menghapus data akun guru, wali murid, atau wali sekolah.
+          Klik salah satu kotak di bawah untuk menampilkan, mengedit, atau menghapus data akun berdasarkan peran.
         </p>
 
         <div class="row g-3">
-          <div class="col-md-4">
+          <div class="col-md-3">
             <a href="index.php?halaman=akun_pengguna&lihat=guru" class="text-decoration-none text-dark">
               <div class="border rounded-4 p-4 h-100 text-center shadow-sm">
                 <div class="h5 fw-bold mb-2">
                   <i class="bi bi-person-video3 me-1"></i> Akun Guru
                 </div>
                 <div class="small text-muted">
-                  <?= count($daftarAkunGuru); ?> Akun Terdaftar &middot; Identitas ID Guru
+                  <?= count($daftarAkunGuru); ?> Akun Terdaftar &middot; Username / ID
                 </div>
               </div>
             </a>
           </div>
 
-          <div class="col-md-4">
+          <div class="col-md-3">
             <a href="index.php?halaman=akun_pengguna&lihat=wali_murid" class="text-decoration-none text-dark">
               <div class="border rounded-4 p-4 h-100 text-center shadow-sm">
                 <div class="h5 fw-bold mb-2">
                   <i class="bi bi-people-fill me-1"></i> Akun Wali Murid
                 </div>
                 <div class="small text-muted">
-                  <?= count($daftarAkunWaliMurid); ?> Akun Terdaftar &middot; Login ID Wali Murid
+                  <?= count($daftarAkunWaliMurid); ?> Akun Terdaftar &middot; Username / ID
                 </div>
               </div>
             </a>
           </div>
 
-          <div class="col-md-4">
+          <div class="col-md-3">
             <a href="index.php?halaman=akun_pengguna&lihat=kepala_sekolah" class="text-decoration-none text-dark">
               <div class="border rounded-4 p-4 h-100 text-center shadow-sm">
                 <div class="h5 fw-bold mb-2">
-                  <i class="bi bi-award me-1"></i> Akun Wali Sekolah
+                  <i class="bi bi-award me-1"></i> Akun Kepala Sekolah
                 </div>
                 <div class="small text-muted">
-                  <?= count($daftarAkunKepalaSekolah); ?> Akun Terdaftar &middot; Identitas ID Guru
+                  <?= count($daftarAkunKepalaSekolah); ?> Akun Terdaftar &middot; Username / ID
+                </div>
+              </div>
+            </a>
+          </div>
+
+          <div class="col-md-3">
+            <a href="index.php?halaman=akun_pengguna&lihat=admin" class="text-decoration-none text-dark">
+              <div class="border rounded-4 p-4 h-100 text-center shadow-sm">
+                <div class="h5 fw-bold mb-2">
+                  <i class="bi bi-shield-lock me-1"></i> Akun Admin
+                </div>
+                <div class="small text-muted">
+                  <?= count($daftarAkunAdmin); ?> Akun Terdaftar &middot; Username / ID
                 </div>
               </div>
             </a>
@@ -856,9 +1156,12 @@ $sedangLihatDetail = ($lihatTipe !== '');
       } elseif ($lihatTipe === 'wali_murid') {
           $judulDetail = 'Data Akun Wali Murid';
           $dataDetail  = $daftarAkunWaliMurid;
-      } else {
-          $judulDetail = 'Data Akun Wali Sekolah';
+      } elseif ($lihatTipe === 'kepala_sekolah') {
+          $judulDetail = 'Data Akun Kepala Sekolah';
           $dataDetail  = $daftarAkunKepalaSekolah;
+      } else {
+          $judulDetail = 'Data Akun Admin';
+          $dataDetail  = $daftarAkunAdmin;
       }
       $kolSpan = $lihatTipe === 'wali_murid' ? '6' : '5';
     ?>
@@ -881,7 +1184,7 @@ $sedangLihatDetail = ($lihatTipe !== '');
             <thead class="table-light">
               <tr>
                 <th style="width: 70px;">No</th>
-                <th>Username (NIP / ID)</th>
+                <th>Username / ID</th>
                 <th>Nama Lengkap</th>
                 <?php if ($lihatTipe === 'wali_murid'): ?>
                   <th>NIS Anak</th>
@@ -945,74 +1248,85 @@ $sedangLihatDetail = ($lihatTipe !== '');
         </div>
       </div>
     </section>
-
-    <div class="modal fade" id="modalEditAkun" tabindex="-1" aria-labelledby="modalEditAkunLabel" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content rounded-4 border-0 shadow">
-          <form method="post" action="index.php?halaman=akun_pengguna&lihat=<?= $escape($lihatTipe); ?>" autocomplete="off">
-            <?= $renderTokenInput(); ?>
-            <input type="hidden" name="aksi" value="edit_akun">
-            <input type="hidden" name="lihat_balik" value="<?= $escape($lihatTipe); ?>">
-            <input type="hidden" name="id_akun" id="edit_id_akun" value="">
-
-            <div class="modal-header bg-tosca-gradient text-tosca-dark rounded-top-4">
-              <h5 class="modal-title fw-bold" id="modalEditAkunLabel">Edit Akun</h5>
-              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
-            </div>
-
-            <div class="modal-body p-4 d-flex flex-column gap-3">
-              <div>
-                <label for="edit_username_akun" class="form-label small fw-semibold">NIP / ID / Username (Tidak Bisa Diedit)</label>
-                <input type="text" id="edit_username_akun" class="form-control rounded-3 bg-light" readonly disabled>
-              </div>
-
-              <div>
-                <label for="edit_nama_lengkap_akun" class="form-label small fw-semibold">Nama Lengkap</label>
-                <input type="text" id="edit_nama_lengkap_akun" name="nama_lengkap" class="form-control rounded-3" required>
-              </div>
-
-              <div>
-                <label for="edit_status_akun" class="form-label small fw-semibold">Status Akun</label>
-                <select id="edit_status_akun" name="status_akun" class="form-select rounded-3">
-                  <option value="aktif">Aktif</option>
-                  <option value="nonaktif">Nonaktif</option>
-                </select>
-              </div>
-
-              <div>
-                <label for="edit_password_baru" class="form-label small fw-semibold">Password Baru (Opsional)</label>
-                <input type="password" id="edit_password_baru" name="password_baru" class="form-control rounded-3" placeholder="Kosongkan jika tidak ingin mengganti password">
-              </div>
-            </div>
-
-            <div class="modal-footer border-0 pt-0 px-4 pb-4">
-              <button type="button" class="btn btn-light rounded-3" data-bs-dismiss="modal">Batal</button>
-              <button type="submit" class="btn btn-tosca fw-semibold rounded-3">Simpan Perubahan</button>
-            </div>
-          </form>
-        </div>
-      </div>
-    </div>
-
-    <script>
-      document.addEventListener('DOMContentLoaded', function () {
-        var modalEl = document.getElementById('modalEditAkun');
-        if (!modalEl) return;
-
-        document.querySelectorAll('.btn-edit-akun').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            document.getElementById('edit_id_akun').value = btn.getAttribute('data-id') || '';
-            document.getElementById('edit_username_akun').value = btn.getAttribute('data-username') || '';
-            document.getElementById('edit_nama_lengkap_akun').value = btn.getAttribute('data-nama') || '';
-            document.getElementById('edit_status_akun').value = btn.getAttribute('data-status') || 'aktif';
-            document.getElementById('edit_password_baru').value = '';
-
-            if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-              bootstrap.Modal.getOrCreateInstance(modalEl).show();
-            }
-          });
-        });
-      });
-    </script>
   <?php endif; ?>
 </div>
+
+<?php if ($sedangLihatDetail): ?>
+  <style>
+    #modalEditAkun {
+      z-index: 1065 !important;
+    }
+    .modal-backdrop {
+      z-index: 1060 !important;
+    }
+  </style>
+
+  <div class="modal fade" id="modalEditAkun" tabindex="-1" aria-labelledby="modalEditAkunLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content rounded-4 border-0 shadow">
+        <form method="post" action="index.php?halaman=akun_pengguna&lihat=<?= $escape($lihatTipe); ?>" autocomplete="off">
+          <?= $renderTokenInput(); ?>
+          <input type="hidden" name="aksi" value="edit_akun">
+          <input type="hidden" name="lihat_balik" value="<?= $escape($lihatTipe); ?>">
+          <input type="hidden" name="id_akun" id="edit_id_akun" value="">
+
+          <div class="modal-header bg-tosca-gradient text-tosca-dark rounded-top-4">
+            <h5 class="modal-title fw-bold" id="modalEditAkunLabel">Edit Akun</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+          </div>
+
+          <div class="modal-body p-4 d-flex flex-column gap-3">
+            <div>
+              <label for="edit_username_akun" class="form-label small fw-semibold">Username / ID (Tidak Bisa Diedit)</label>
+              <input type="text" id="edit_username_akun" class="form-control rounded-3 bg-light" readonly disabled>
+            </div>
+
+            <div>
+              <label for="edit_nama_lengkap_akun" class="form-label small fw-semibold">Nama Lengkap</label>
+              <input type="text" id="edit_nama_lengkap_akun" name="nama_lengkap" class="form-control rounded-3" required>
+            </div>
+
+            <div>
+              <label for="edit_status_akun" class="form-label small fw-semibold">Status Akun</label>
+              <select id="edit_status_akun" name="status_akun" class="form-select rounded-3">
+                <option value="aktif">Aktif</option>
+                <option value="nonaktif">Nonaktif</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="edit_password_baru" class="form-label small fw-semibold">Password Baru (Opsional)</label>
+              <input type="password" id="edit_password_baru" name="password_baru" class="form-control rounded-3" placeholder="Kosongkan jika tidak ingin mengganti password">
+            </div>
+          </div>
+
+          <div class="modal-footer border-0 pt-0 px-4 pb-4">
+            <button type="button" class="btn btn-light rounded-3" data-bs-dismiss="modal">Batal</button>
+            <button type="submit" class="btn btn-tosca fw-semibold rounded-3">Simpan Perubahan</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      var modalEl = document.getElementById('modalEditAkun');
+      if (!modalEl) return;
+
+      document.querySelectorAll('.btn-edit-akun').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.getElementById('edit_id_akun').value = btn.getAttribute('data-id') || '';
+          document.getElementById('edit_username_akun').value = btn.getAttribute('data-username') || '';
+          document.getElementById('edit_nama_lengkap_akun').value = btn.getAttribute('data-nama') || '';
+          document.getElementById('edit_status_akun').value = btn.getAttribute('data-status') || 'aktif';
+          document.getElementById('edit_password_baru').value = '';
+
+          if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+          }
+        });
+      });
+    });
+  </script>
+<?php endif; ?>

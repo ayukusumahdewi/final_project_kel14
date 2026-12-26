@@ -57,7 +57,7 @@ $username = bersihkanTeks($_POST['username'] ?? $_POST['identifier'] ?? '');
 $password = (string) ($_POST['password'] ?? '');
 
 if (!wajibDiisi($username) || $password === '') {
-    setFlashPesan('danger', 'Username dan password wajib diisi.');
+    setFlashPesan('danger', 'ID / Username dan password wajib diisi.');
     redirectKe('../../../login.php');
 }
 
@@ -73,10 +73,10 @@ if ($user === null) {
         $username,
         'tamu',
         'LOGIN_GAGAL',
-        'Percobaan login gagal untuk username: ' . $username,
+        'Percobaan login gagal untuk identitas: ' . $username,
         $username
     );
-    setFlashPesan('danger', 'Username atau password salah, atau akun belum aktif.');
+    setFlashPesan('danger', 'ID / Username atau password salah, atau akun belum aktif.');
     redirectKe('../../../login.php');
 }
 
@@ -142,14 +142,11 @@ if ($jalurLogin === 'wali_murid' || $pilihanRole === 'wali_murid') {
     }
     $roleTerpilih = 'kepala_sekolah';
 } elseif ($pilihanRole === 'guru') {
-    if (in_array('guru', $namaRoleDimiliki, true)) {
-        $roleTerpilih = 'guru';
-    } elseif (in_array('kepala_sekolah', $namaRoleDimiliki, true)) {
-        $roleTerpilih = 'kepala_sekolah';
-    } else {
+    if (!in_array('guru', $namaRoleDimiliki, true)) {
         setFlashPesan('danger', 'Akun ini tidak memiliki akses sebagai Guru.');
         redirectKe('../../../login.php');
     }
+    $roleTerpilih = 'guru';
 } else {
     $roleTerpilih = $namaRoleDimiliki[0] ?? null;
 }
