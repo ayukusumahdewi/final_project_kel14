@@ -63,10 +63,10 @@ if (isset($pdo) && $pdo instanceof PDO) {
             $kolNamaS   = $pilihKolom($kolomSiswa, ['nama_siswa', 'nama_lengkap', 'nama']);
             $kolNisS    = $pilihKolom($kolomSiswa, ['nis', 'nisn']);
             if ($kolPkS !== null) {
-                $selS = ["`{$kolPkS}` AS `id`"];
+                $selS   = ["`{$kolPkS}` AS `id`"];
                 $selS[] = $kolNisS !== null ? "`{$kolNisS}` AS `nis`" : "'' AS `nis`";
                 $selS[] = $kolNamaS !== null ? "`{$kolNamaS}` AS `nama_siswa`" : "'' AS `nama_siswa`";
-                $stmtS = $pdo->query('SELECT ' . implode(', ', $selS) . ' FROM `siswa`');
+                $stmtS  = $pdo->query('SELECT ' . implode(', ', $selS) . ' FROM `siswa`');
                 if ($stmtS) {
                     foreach ($stmtS->fetchAll(PDO::FETCH_ASSOC) as $sRow) {
                         $sidStr = trim((string) ($sRow['id'] ?? ''));
@@ -83,10 +83,10 @@ if (isset($pdo) && $pdo instanceof PDO) {
 
         $widToUid = [];
         if ($adaTabel($pdo, 'wali_murid')) {
-            $kolomWali  = $ambilKolom($pdo, 'wali_murid');
-            $kolPkW     = $pilihKolom($kolomWali, ['id', 'id_wali_murid', 'id_wali']);
-            $kolUserW   = $pilihKolom($kolomWali, ['user_id', 'id_user']);
-            $kolSiswaW  = $pilihKolom($kolomWali, ['siswa_id', 'id_siswa', 'anak_id']);
+            $kolomWali = $ambilKolom($pdo, 'wali_murid');
+            $kolPkW    = $pilihKolom($kolomWali, ['id', 'id_wali_murid', 'id_wali']);
+            $kolUserW  = $pilihKolom($kolomWali, ['user_id', 'id_user']);
+            $kolSiswaW = $pilihKolom($kolomWali, ['siswa_id', 'id_siswa', 'anak_id']);
             if ($kolPkW !== null && $kolUserW !== null) {
                 $stmtWm = $pdo->query("SELECT `{$kolPkW}` AS `wid`, `{$kolUserW}` AS `uid`" . ($kolSiswaW !== null ? ", `{$kolSiswaW}` AS `sid`" : '') . ' FROM `wali_murid`');
                 if ($stmtWm) {
@@ -124,23 +124,49 @@ if (isset($pdo) && $pdo instanceof PDO) {
             }
         }
 
-        $sql = "SELECT DISTINCT
-                    u.`id`,
-                    u.`username`,
-                    u.`nama_lengkap`,
-                    u.`status_akun`,
-                    u.`status_aktif`
-                FROM `users` u
-                INNER JOIN `user_roles` ur ON ur.`user_id` = u.`id`
-                INNER JOIN `roles` r ON r.`id` = ur.`role_id`
-                WHERE LOWER(TRIM(r.`nama_role`)) IN ('wali_murid', 'wali murid', 'wali')
-                ORDER BY u.`id` DESC";
+        $kolUsers   = $adaTabel($pdo, 'users') ? $ambilKolom($pdo, 'users') : [];
+        $kolPkUser  = $pilihKolom($kolUsers, ['id', 'id_user']);
+        $kolNamaU   = $pilihKolom($kolUsers, ['nama_lengkap', 'nama']);
+        $kolRoleU   = $pilihKolom($kolUsers, ['role', 'role_aktif', 'daftar_role', 'level', 'hak_akses']);
+        $kolStatU   = $pilihKolom($kolUsers, ['status_akun', 'status']);
+        $hasStatAkt = in_array('status_aktif', $kolUsers, true);
 
-        $stmt = $pdo->query($sql);
-        if ($stmt) {
-            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                $uid        = (int) ($row['id'] ?? 0);
-                $statusRaw  = strtolower(trim((string) ($row['status_akun'] ?? '')));
+        if ($kolPkUser !== null && in_array('username', $kolUsers, true)) {
+            $sqlU = 'SELECT '
+                . "u.`{$kolPkUser}` AS `id`, "
+                . 'u.`username`, '
+                . ($kolNamaU !== null ? "u.`{$kolNamaU}` AS `nama_lengkap`, " : "'' AS `nama_lengkap`, ")
+                . ($kolRoleU !== null ? "u.`{$kolRoleU}` AS `role_raw`, " : "'' AS `role_raw`, ")
+                . ($kolStatU !== null ? "u.`{$kolStatU}` AS `status_akun`, " : "'' AS `status_akun`, ")
+                . ($hasStatAkt ? 'u.`status_aktif`' : '1 AS `status_aktif`')
+                . ' FROM `users` u';
+
+            $hasRoleRel = $adaTabel($pdo, 'user_roles') && $adaTabel($pdo, 'roles');
+            $whereParts = [];
+
+            if ($kolRoleU !== null) {
+                $whereParts[] = "LOWER(REPLACE(TRIM(CAST(u.`{$kolRoleU}` AS CHAR)), ' ', '_')) IN ('wali_murid', 'walimurid', 'wali', 'orang_tua')";
+            }
+            if ($hasRoleRel) {
+                $whereParts[] = "EXISTS (
+                    SELECT 1 FROM `user_roles` ur
+                    INNER JOIN `roles` r ON r.`id` = ur.`role_id`
+                    WHERE ur.`user_id` = u.`{$kolPkUser}`
+                      AND LOWER(REPLACE(TRIM(r.`nama_role`), ' ', '_')) IN ('wali_murid', 'walimurid', 'wali', 'orang_tua')
+                )";
+            }
+
+            if ($whereParts !== []) {
+                $sqlU .= ' WHERE ' . implode(' OR ', $whereParts);
+            }
+            $sqlU .= " ORDER BY u.`{$kolPkUser}` DESC";
+
+            $stmt      = $pdo->query($sqlU);
+            $rowsUsers = $stmt ? ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+
+            foreach ($rowsUsers as $row) {
+                $uid       = (int) ($row['id'] ?? 0);
+                $statusRaw = strtolower(trim((string) ($row['status_akun'] ?? '')));
                 if ($statusRaw === '') {
                     $statusRaw = ((int) ($row['status_aktif'] ?? 1)) === 1 ? 'aktif' : 'nonaktif';
                 }
