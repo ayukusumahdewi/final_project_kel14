@@ -77,32 +77,32 @@ $opsiPeran = [
         'ikon'           => 'bi-shield-lock',
         'jalur_login'    => 'admin_guru',
         'login_sebagai'  => 'admin',
-        'label_id'       => 'Username / NIP Admin',
-        'placeholder_id' => 'Masukkan username atau NIP Admin',
+        'label_id'       => 'Username / ID',
+        'placeholder_id' => 'Masukkan Username / ID',
     ],
     'guru' => [
         'label'          => 'Guru',
         'ikon'           => 'bi-person-workspace',
         'jalur_login'    => 'admin_guru',
         'login_sebagai'  => 'guru',
-        'label_id'       => 'NIP / Username Guru',
-        'placeholder_id' => 'Masukkan NIP atau username Guru',
+        'label_id'       => 'Username / ID',
+        'placeholder_id' => 'Masukkan Username / ID',
     ],
     'wali_murid' => [
         'label'          => 'Wali Murid',
         'ikon'           => 'bi-person-hearts',
         'jalur_login'    => 'wali_murid',
         'login_sebagai'  => 'wali_murid',
-        'label_id'       => 'NIS / Username Wali Murid',
-        'placeholder_id' => 'Masukkan NIS / username Wali Murid',
+        'label_id'       => 'Username / ID',
+        'placeholder_id' => 'Masukkan Username / ID',
     ],
     'kepala_sekolah' => [
         'label'          => 'Kepala Sekolah',
         'ikon'           => 'bi-award',
         'jalur_login'    => 'admin_guru',
         'login_sebagai'  => 'guru',
-        'label_id'       => 'NIP / Username Kepala Sekolah',
-        'placeholder_id' => 'Masukkan NIP atau username Kepala Sekolah',
+        'label_id'       => 'Username / ID',
+        'placeholder_id' => 'Masukkan Username / ID',
     ],
 ];
 
@@ -123,6 +123,17 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link href="frontend/aset/css/akademika.css" rel="stylesheet">
+  <style>
+    #btnTogglePassword,
+    #btnTogglePassword:hover,
+    #btnTogglePassword:focus,
+    #btnTogglePassword:active {
+      background-color: #ffffff !important;
+      color: #2c2742 !important;
+      border-color: #dee2e6 !important;
+      box-shadow: none !important;
+    }
+  </style>
 </head>
 <body class="akademika-body login-shell d-flex align-items-center py-4 px-3">
   <div class="container" style="max-width: 1020px;">
@@ -175,7 +186,7 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
         <div class="col-12 col-lg-6 p-4 p-md-5 d-flex flex-column justify-content-center bg-white">
           <div class="mb-4">
             <h2 class="h4 fw-bold text-tosca-dark mb-1">Masuk ke Akun</h2>
-            <p class="text-muted small mb-0">Pilih peran login lalu masukkan identitas akun Anda.</p>
+            <p class="text-muted small mb-0">Pilih peran login lalu masukkan Username / ID dan password Anda.</p>
           </div>
 
           <?php if ($pesanTimeout !== ''): ?>
@@ -233,7 +244,7 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
 
             <div>
               <label id="labelIdentifier" for="username" class="form-label small fw-semibold text-tosca-dark">
-                <?= $escape($opsiPeran[$peranDipilih]['label_id']); ?>
+                Username / ID
               </label>
               <div class="input-group">
                 <span class="input-group-text bg-white text-tosca-primary">
@@ -244,7 +255,7 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
                   id="username"
                   name="username"
                   class="form-control"
-                  placeholder="<?= $escape($opsiPeran[$peranDipilih]['placeholder_id']); ?>"
+                  placeholder="Masukkan Username / ID"
                   required
                   autocomplete="username"
                 >
@@ -269,10 +280,11 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
                 <button
                   type="button"
                   id="btnTogglePassword"
-                  class="btn btn-outline-secondary bg-white"
+                  class="btn btn-light border"
                   aria-label="Tampilkan atau sembunyikan password"
+                  style="background-color:#ffffff !important;color:#2c2742 !important;border-color:#dee2e6 !important;"
                 >
-                  <i id="ikonTogglePassword" class="bi bi-eye"></i>
+                  <i id="ikonMataLogin" class="bi bi-eye" style="pointer-events: none;"></i>
                 </button>
               </div>
             </div>
@@ -315,7 +327,7 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
           <?php if ($lupaUsernameAwal !== '' && $lupaStatusAwal !== ''): ?>
             <div class="p-3 rounded-3 border bg-light small">
               <div class="mb-1">
-                <strong>Username:</strong> <?= $escape($lupaUsernameAwal); ?>
+                <strong>Username / ID:</strong> <?= $escape($lupaUsernameAwal); ?>
               </div>
               <div class="mb-2 d-flex align-items-center gap-2 flex-wrap">
                 <strong>Persetujuan Admin:</strong>
@@ -346,14 +358,14 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
           >
 
           <div>
-            <label for="lupaUsername" class="form-label small fw-semibold text-tosca-dark">Username</label>
+            <label for="lupaUsername" class="form-label small fw-semibold text-tosca-dark">Username / ID</label>
             <input
               type="text"
               id="lupaUsername"
               name="username"
               class="form-control rounded-3"
               value="<?= $escape($lupaUsernameAwal); ?>"
-              placeholder="Masukkan username, NIP, atau NIS"
+              placeholder="Masukkan Username / ID"
               required
             >
           </div>
@@ -412,23 +424,10 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
           if (!radio.checked) return;
           if (jalurInput) jalurInput.value = radio.getAttribute('data-jalur') || '';
           if (sebagaiInput) sebagaiInput.value = radio.getAttribute('data-kelompok') || '';
-          if (labelId) labelId.textContent = radio.getAttribute('data-label-id') || 'Username';
-          if (usernameInput) usernameInput.placeholder = radio.getAttribute('data-placeholder-id') || 'Masukkan username';
+          if (labelId) labelId.textContent = 'Username / ID';
+          if (usernameInput) usernameInput.placeholder = 'Masukkan Username / ID';
         });
       });
-
-      const btnToggle = document.getElementById('btnTogglePassword');
-      const pwdInput = document.getElementById('password');
-      const ikonToggle = document.getElementById('ikonTogglePassword');
-      if (btnToggle && pwdInput) {
-        btnToggle.addEventListener('click', function () {
-          const isPwd = pwdInput.type === 'password';
-          pwdInput.type = isPwd ? 'text' : 'password';
-          if (ikonToggle) {
-            ikonToggle.className = isPwd ? 'bi bi-eye-slash' : 'bi bi-eye';
-          }
-        });
-      }
     });
   </script>
   <?php if ($bukaModalReset): ?>

@@ -80,6 +80,17 @@
     }
   };
 
+  const togglePasswordElemen = (btn, inputEl, iconEl) => {
+    if (!inputEl) return;
+    const isPw = inputEl.type === 'password';
+    inputEl.type = isPw ? 'text' : 'password';
+    const ikon = iconEl || (btn ? btn.querySelector('i') : null);
+    if (ikon) {
+      ikon.classList.toggle('bi-eye', !isPw);
+      ikon.classList.toggle('bi-eye-slash', isPw);
+    }
+  };
+
   const pasangToggleSidebar = () => {
     const btn = document.getElementById('btnToggleSidebar');
     const sidebar = document.getElementById('sidebarUtama') || document.querySelector('.akademika-sidebar');
@@ -112,6 +123,28 @@
   document.addEventListener('click', (e) => {
     const targetEl = e.target instanceof Element ? e.target : null;
     if (!targetEl) return;
+
+    const btnForm = targetEl.closest('.toggle-pw-form');
+    if (btnForm) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      const targetId = btnForm.getAttribute('data-target');
+      const inputEl = targetId ? document.getElementById(targetId) : null;
+      togglePasswordElemen(btnForm, inputEl, btnForm.querySelector('i'));
+      return;
+    }
+
+    const btnLogin = targetEl.closest('#btnTogglePassword');
+    if (btnLogin) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      const inputPass = document.getElementById('password');
+      const ikonPass = document.getElementById('ikonMataLogin') || document.getElementById('ikonTogglePassword') || btnLogin.querySelector('i');
+      togglePasswordElemen(btnLogin, inputPass, ikonPass);
+      return;
+    }
 
     const btn = targetEl.closest('#btnToggleSidebar');
     if (btn) {
@@ -150,9 +183,6 @@
     const kelompokInput = document.getElementById('loginSebagai');
     const labelId = document.getElementById('labelIdentifier');
     const inputId = document.getElementById('username');
-    const btnTogglePass = document.getElementById('btnTogglePassword');
-    const inputPass = document.getElementById('password');
-    const ikonPass = document.getElementById('ikonTogglePassword');
 
     const sinkronPeran = (radio) => {
       if (!radio) return;
@@ -171,15 +201,6 @@
       radios.forEach((radio) => {
         radio.addEventListener('change', () => sinkronPeran(radio));
         if (radio.checked) sinkronPeran(radio);
-      });
-    }
-
-    if (btnTogglePass && inputPass && ikonPass) {
-      btnTogglePass.addEventListener('click', () => {
-        const tersembunyi = inputPass.type === 'password';
-        inputPass.type = tersembunyi ? 'text' : 'password';
-        ikonPass.classList.toggle('bi-eye', !tersembunyi);
-        ikonPass.classList.toggle('bi-eye-slash', tersembunyi);
       });
     }
 
