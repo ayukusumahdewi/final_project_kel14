@@ -46,7 +46,7 @@ if (class_exists('PerantaraAutentikasi') && method_exists('PerantaraAutentikasi'
     exit;
 }
 
-// Cek durasi sesi login setelah user terverifikasi login
+// Cek durasi sesi login (5 menit = 300 detik) setelah user terverifikasi login
 $fileTimeout = __DIR__ . '/backend/pengendali/sesi_timeout.php';
 if (is_file($fileTimeout)) {
     require_once $fileTimeout;
@@ -91,10 +91,10 @@ $escape = static function (string $teks): string {
 };
 
 $teksSambutanNavbar = match ($roleAktif) {
-    'admin'          => '👋 Selamat datang Admin !',
-    'guru'           => '👋 Selamat datang Guru !',
+    'admin' => '👋 Selamat datang Admin !',
+    'guru'  => '👋 Selamat datang Guru !',
     'kepala_sekolah' => '👋 Selamat datang Kepala Sekolah !',
-    default          => '👋 Selamat datang !',
+    default => '👋 Selamat datang !',
 };
 
 $jumlahMenungguAcc = 0;
@@ -121,34 +121,34 @@ if ($pdo instanceof PDO && $roleAktif === 'admin') {
 }
 
 $aliasHalamanSidebar = [
-    'siswa'       => ['siswa', 'siswa_kelas'],
-    'guru'        => ['guru', 'guru_kelas', 'daftar_guru'],
-    'wali_murid'  => ['wali_murid', 'wali_murid_kelas'],
-    'kelas'       => ['kelas', 'wali_kelas'],
-    'data_guru'   => ['data_guru'],
-    'data_kelas'  => ['data_kelas'],
-    'rekap_nilai' => ['rekap_nilai'],
+    'siswa'        => ['siswa', 'siswa_kelas'],
+    'guru'         => ['guru', 'guru_kelas', 'daftar_guru'],
+    'wali_murid'   => ['wali_murid', 'wali_murid_kelas', 'wali_murid_per_kelas'],
+    'kelas'        => ['kelas', 'wali_kelas'],
+    'data_guru'    => ['data_guru'],
+    'data_kelas'   => ['data_kelas'],
+    'rekap_nilai'  => ['rekap_nilai'],
 ];
 
 $menuAdmin = [
-    ['halaman' => 'beranda',          'label' => 'Beranda',               'ikon' => 'bi-house-door'],
-    ['halaman' => 'persetujuan_akun', 'label' => 'Persetujuan Password',  'ikon' => 'bi-person-check', 'badge' => $jumlahMenungguAcc],
-    ['halaman' => 'akun_pengguna',    'label' => 'Buat Akun NIP / NIS',   'ikon' => 'bi-person-plus'],
-    ['halaman' => 'siswa',            'label' => 'Data Siswa',            'ikon' => 'bi-people'],
-    ['halaman' => 'guru',             'label' => 'Data Guru',             'ikon' => 'bi-person-badge'],
-    ['halaman' => 'wali_murid',       'label' => 'Data Wali Murid',       'ikon' => 'bi-person-hearts'],
-    ['halaman' => 'kelas',            'label' => 'Data Wali Kelas',       'ikon' => 'bi-building'],
-    ['halaman' => 'mata_pelajaran',   'label' => 'Mata Pelajaran',        'ikon' => 'bi-journal-bookmark'],
-    ['halaman' => 'bobot_kkm',        'label' => 'Bobot, KKM & Predikat', 'ikon' => 'bi-sliders'],
+    ['halaman' => 'beranda',          'label' => 'Beranda',                    'ikon' => 'bi-house-door'],
+    ['halaman' => 'persetujuan_akun', 'label' => 'Persetujuan Password', 'ikon' => 'bi-person-check', 'badge' => $jumlahMenungguAcc],
+    ['halaman' => 'akun_pengguna',    'label' => 'Buat Akun',        'ikon' => 'bi-person-plus'],
+    ['halaman' => 'siswa',            'label' => 'Data Siswa',                 'ikon' => 'bi-people'],
+    ['halaman' => 'guru',             'label' => 'Data Guru',                  'ikon' => 'bi-person-badge'],
+    ['halaman' => 'wali_murid',       'label' => 'Data Wali Murid',            'ikon' => 'bi-person-hearts'],
+    ['halaman' => 'kelas',            'label' => 'Data Wali Kelas',            'ikon' => 'bi-building'],
+    ['halaman' => 'mata_pelajaran',   'label' => 'Mata Pelajaran',             'ikon' => 'bi-journal-bookmark'],
+    ['halaman' => 'bobot_kkm',        'label' => 'Bobot, KKM & Predikat',      'ikon' => 'bi-sliders'],
 ];
 
 $menuGuru = [
-    ['halaman' => 'beranda',        'label' => 'Beranda',               'ikon' => 'bi-house-door'],
-    ['halaman' => 'biodata',        'label' => 'Biodata Guru',          'ikon' => 'bi-person-vcard'],
-    ['halaman' => 'kelas',          'label' => 'Data Wali Kelas',       'ikon' => 'bi-building'],
-    ['halaman' => 'mata_pelajaran', 'label' => 'Mata Pelajaran',        'ikon' => 'bi-book-half'],
-    ['halaman' => 'input_nilai',    'label' => 'Siswa & Input Nilai',   'ikon' => 'bi-pencil-square'],
-    ['halaman' => 'bobot_kkm',      'label' => 'Bobot, KKM & Predikat', 'ikon' => 'bi-sliders'],
+    ['halaman' => 'beranda',        'label' => 'Beranda',              'ikon' => 'bi-house-door'],
+    ['halaman' => 'biodata',        'label' => 'Biodata Guru',         'ikon' => 'bi-person-vcard'],
+    ['halaman' => 'kelas',          'label' => 'Data Wali Kelas',      'ikon' => 'bi-building'],
+    ['halaman' => 'mata_pelajaran', 'label' => 'Mata Pelajaran',       'ikon' => 'bi-book-half'],
+    ['halaman' => 'input_nilai',    'label' => 'Siswa & Input Nilai',  'ikon' => 'bi-pencil-square'],
+    ['halaman' => 'bobot_kkm',      'label' => 'Bobot, KKM & Predikat','ikon' => 'bi-sliders'],
 ];
 
 $menuWaliMurid = [
@@ -158,38 +158,39 @@ $menuWaliMurid = [
 ];
 
 $menuKepalaSekolah = [
-    ['halaman' => 'beranda',     'label' => 'Beranda',                'ikon' => 'bi-house-door'],
-    ['halaman' => 'data_guru',   'label' => 'Data Guru & Wali Kelas', 'ikon' => 'bi-person-badge'],
-    ['halaman' => 'data_kelas',  'label' => 'Data Kelas & Siswa',     'ikon' => 'bi-building'],
-    ['halaman' => 'rekap_nilai', 'label' => 'Rekap Nilai & KKM',      'ikon' => 'bi-journal-check'],
+    ['halaman' => 'beranda',        'label' => 'Beranda',              'ikon' => 'bi-house-door'],
+    ['halaman' => 'data_guru',      'label' => 'Data Guru & Wali Kelas','ikon' => 'bi-person-badge'],
+    ['halaman' => 'data_kelas',     'label' => 'Data Kelas & Siswa',   'ikon' => 'bi-building'],
+    ['halaman' => 'rekap_nilai',    'label' => 'Rekap Nilai & KKM',    'ikon' => 'bi-journal-check'],
 ];
 
 $daftarMenuSidebar = match ($roleAktif) {
-    'admin'          => $menuAdmin,
-    'guru'           => $menuGuru,
-    'wali_murid'     => $menuWaliMurid,
+    'admin'      => $menuAdmin,
+    'guru'       => $menuGuru,
+    'wali_murid' => $menuWaliMurid,
     'kepala_sekolah' => $menuKepalaSekolah,
-    default          => [],
+    default      => [],
 };
 
 $ruteAdmin = [
-    'beranda'          => __DIR__ . '/frontend/halaman/beranda.php',
-    'persetujuan_akun' => __DIR__ . '/frontend/halaman/admin/persetujuan/persetujuan_akun.php',
-    'akun_pengguna'    => __DIR__ . '/frontend/halaman/admin/akun_pengguna/index.php',
-    'akun_guru'        => __DIR__ . '/frontend/halaman/admin/akun_pengguna/akun_guru.php',
-    'akun_wali_murid'  => __DIR__ . '/frontend/halaman/admin/akun_pengguna/akun_wali_murid.php',
-    'siswa'            => __DIR__ . '/frontend/halaman/admin/siswa/index.php',
-    'siswa_kelas'      => __DIR__ . '/frontend/halaman/admin/siswa/per_kelas.php',
-    'guru'             => __DIR__ . '/frontend/halaman/admin/guru/index.php',
-    'daftar_guru'      => __DIR__ . '/frontend/halaman/admin/guru/daftar.php',
-    'guru_kelas'       => __DIR__ . '/frontend/halaman/admin/guru/per_kelas.php',
-    'wali_murid'       => __DIR__ . '/frontend/halaman/admin/wali_murid/index.php',
-    'wali_murid_kelas' => __DIR__ . '/frontend/halaman/admin/wali_murid/per_kelas.php',
-    'kelas'            => __DIR__ . '/frontend/halaman/admin/wali_kelas/index.php',
-    'wali_kelas'       => __DIR__ . '/frontend/halaman/admin/wali_kelas/index.php',
-    'mata_pelajaran'   => __DIR__ . '/frontend/halaman/admin/mata_pelajaran/index.php',
-    'bobot_kkm'        => __DIR__ . '/frontend/halaman/admin/bobot_kkm/index.php',
-    'ganti_password'   => __DIR__ . '/frontend/halaman/ganti_password.php',
+    'beranda'              => __DIR__ . '/frontend/halaman/beranda.php',
+    'persetujuan_akun'     => __DIR__ . '/frontend/halaman/admin/persetujuan/persetujuan_akun.php',
+    'akun_pengguna'        => __DIR__ . '/frontend/halaman/admin/akun_pengguna/index.php',
+    'akun_guru'            => __DIR__ . '/frontend/halaman/admin/akun_pengguna/akun_guru.php',
+    'akun_wali_murid'      => __DIR__ . '/frontend/halaman/admin/akun_pengguna/akun_wali_murid.php',
+    'siswa'                => __DIR__ . '/frontend/halaman/admin/siswa/index.php',
+    'siswa_kelas'          => __DIR__ . '/frontend/halaman/admin/siswa/per_kelas.php',
+    'guru'                 => __DIR__ . '/frontend/halaman/admin/guru/index.php',
+    'daftar_guru'          => __DIR__ . '/frontend/halaman/admin/guru/daftar.php',
+    'guru_kelas'           => __DIR__ . '/frontend/halaman/admin/guru/per_kelas.php',
+    'wali_murid'           => __DIR__ . '/frontend/halaman/admin/wali_murid/index.php',
+    'wali_murid_kelas'     => __DIR__ . '/frontend/halaman/admin/wali_murid/per_kelas.php',
+    'wali_murid_per_kelas' => __DIR__ . '/frontend/halaman/admin/wali_murid/per_kelas.php',
+    'kelas'                => __DIR__ . '/frontend/halaman/admin/wali_kelas/index.php',
+    'wali_kelas'           => __DIR__ . '/frontend/halaman/admin/wali_kelas/index.php',
+    'mata_pelajaran'       => __DIR__ . '/frontend/halaman/admin/mata_pelajaran/index.php',
+    'bobot_kkm'            => __DIR__ . '/frontend/halaman/admin/bobot_kkm/index.php',
+    'ganti_password'       => __DIR__ . '/frontend/halaman/ganti_password.php',
 ];
 
 $ruteGuru = [
@@ -240,47 +241,25 @@ $sisaDetik   = max(1, $durasiDetik - (time() - $patokanSesi));
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link href="frontend/aset/css/akademika.css" rel="stylesheet">
   <style>
-    @media (min-width: 992px) {
-      #sidebarUtama {
-        width: 260px;
-        min-width: 260px;
-        min-height: 100vh;
-        flex-shrink: 0;
-        transition: width 0.25s ease, min-width 0.25s ease, padding 0.25s ease, opacity 0.2s ease;
-      }
-      body.sidebar-tertutup #sidebarUtama {
-        width: 0;
-        min-width: 0;
-        padding-left: 0 !important;
-        padding-right: 0 !important;
-        overflow: hidden;
-        opacity: 0;
-        pointer-events: none;
-      }
+    #sidebarUtama {
+      width: 260px;
+      min-height: 100vh;
+      transition: width 0.2s ease, opacity 0.2s ease;
     }
-    @media (max-width: 991.98px) {
-      #sidebarUtama {
-        position: fixed;
-        top: 0;
-        bottom: 0;
-        left: 0;
-        width: 260px;
-        min-width: 260px;
-        z-index: 1045;
-        transform: translateX(0);
-        overflow-y: auto;
-        transition: transform 0.25s ease;
-      }
-      body.sidebar-tertutup #sidebarUtama {
-        transform: translateX(-100%);
-      }
+    body.sidebar-tertutup #sidebarUtama {
+      width: 0;
+      min-width: 0;
+      padding-left: 0 !important;
+      padding-right: 0 !important;
+      overflow: hidden;
+      opacity: 0;
     }
   </style>
 </head>
 <body class="akademika-body min-vh-100 d-flex">
 
   <?php if ($daftarMenuSidebar !== []): ?>
-    <aside id="sidebarUtama" class="akademika-sidebar d-flex flex-column p-3">
+    <aside id="sidebarUtama" class="akademika-sidebar d-flex flex-column p-3 flex-shrink-0">
       <a href="index.php?halaman=beranda" class="d-flex align-items-center gap-2 text-white text-decoration-none fw-bold fs-5 px-2 py-2 mb-3 text-nowrap">
         <i class="bi bi-mortarboard-fill"></i>
         <span>AKADEMIKA</span>
@@ -380,7 +359,7 @@ $sisaDetik   = max(1, $durasiDetik - (time() - $patokanSesi));
       <?php endif; ?>
 
       <?php if ($flash !== null): ?>
-        <div class="alert alert-<?= $escape((string) $flash['tipe']); ?> alert-dismissible fade show rounded-3 shadow-sm ak-reveal ak-visible" role="alert">
+        <div class="alert alert-<?= $escape((string) $flash['tipe']); ?> alert-dismissible fade show rounded-3 shadow-sm ak-reveal" role="alert">
           <i class="bi bi-info-circle-fill me-2"></i>
           <?= $escape((string) $flash['pesan']); ?>
           <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
@@ -389,11 +368,11 @@ $sisaDetik   = max(1, $durasiDetik - (time() - $patokanSesi));
 
       <?php
       $petaRuteAktif = match ($roleAktif) {
-          'admin'          => $ruteAdmin,
-          'guru'           => $ruteGuru,
-          'wali_murid'     => $ruteWaliMurid,
+          'admin' => $ruteAdmin,
+          'guru'  => $ruteGuru,
+          'wali_murid' => $ruteWaliMurid,
           'kepala_sekolah' => $ruteKepalaSekolah,
-          default          => $ruteUmum,
+          default => $ruteUmum,
       };
       $targetHalaman = $petaRuteAktif[$halaman] ?? null;
       ?>
@@ -404,7 +383,7 @@ $sisaDetik   = max(1, $durasiDetik - (time() - $patokanSesi));
             require_once $targetHalaman;
         } catch (Throwable $e) {
             ?>
-            <div class="card akademika-card ak-reveal ak-visible">
+            <div class="card akademika-card ak-reveal">
               <div class="card-body p-4">
                 <div class="alert alert-danger mb-0 rounded-3" role="alert">
                   <i class="bi bi-exclamation-octagon-fill me-2"></i>
@@ -416,7 +395,7 @@ $sisaDetik   = max(1, $durasiDetik - (time() - $patokanSesi));
         }
         ?>
       <?php else: ?>
-        <div class="card akademika-card ak-reveal ak-visible">
+        <div class="card akademika-card ak-reveal">
           <div class="card-body p-4">
             <div class="alert alert-warning mb-3 rounded-3" role="alert">
               <i class="bi bi-exclamation-triangle-fill me-2"></i>
@@ -441,11 +420,14 @@ $sisaDetik   = max(1, $durasiDetik - (time() - $patokanSesi));
   <script src="frontend/aset/js/animasi.js" defer></script>
   <script>
     document.addEventListener('DOMContentLoaded', function () {
-      if (window.innerWidth < 992) {
-        document.body.classList.add('sidebar-tertutup');
+      const btnToggle = document.getElementById('btnToggleSidebar');
+      if (btnToggle) {
+        btnToggle.addEventListener('click', function () {
+          document.body.classList.toggle('sidebar-tertutup');
+        });
       }
 
-      const sisaMs = <?= (int) ($sisaDetik * 1000); ?>;
+      const sisaMs = <?= $sisaDetik * 1000; ?>;
       setTimeout(function () {
         window.location.href = 'login.php?timeout=1';
       }, sisaMs);

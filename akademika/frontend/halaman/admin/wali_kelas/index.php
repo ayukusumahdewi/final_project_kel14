@@ -75,29 +75,37 @@ foreach ($daftarGuru as $gItem) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && trim((string) ($_POST['aksi'] ?? '')) === 'set_wali_kelas' && $kolKelas !== []) {
-    $kelasId = (int) ($_POST['kelas_id'] ?? 0);
-    $guruId  = (int) ($_POST['guru_id'] ?? 0);
+    $kelasId    = (int) ($_POST['kelas_id'] ?? 0);
+    $guruIdRaw  = strtolower(trim((string) ($_POST['guru_id'] ?? '0')));
+    $guruId     = ($guruIdRaw === '' || $guruIdRaw === '0' || $guruIdRaw === 'tidak_ada') ? 0 : (int) $guruIdRaw;
 
     if ($kelasId > 0) {
         try {
-            $guruDipilih = $guruById[$guruId] ?? null;
-            $namaWaliBaru = $guruDipilih !== null ? (string) ($guruDipilih['nama_guru'] ?? '') : '';
+            $guruDipilih  = $guruId > 0 ? ($guruById[$guruId] ?? null) : null;
+            $namaWaliBaru = $guruDipilih !== null ? trim((string) ($guruDipilih['nama_guru'] ?? '')) : '';
+            $idWaliSimpan = $guruDipilih !== null ? (int) ($guruDipilih['id'] ?? 0) : 0;
+
             $setParts = [];
             $params   = [':kid' => $kelasId];
 
             if (in_array('wali_kelas_id', $kolKelas, true)) {
-                $setParts[] = '`wali_kelas_id` = :wk_id';
-                $params[':wk_id'] = $guruId > 0 ? $guruId : null;
+                $setParts[]       = '`wali_kelas_id` = :wk_id';
+                $params[':wk_id'] = $idWaliSimpan > 0 ? $idWaliSimpan : null;
             }
             if (in_array('wali_kelas', $kolKelas, true)) {
-                $setParts[] = '`wali_kelas` = :wk_nama';
+                $setParts[]         = '`wali_kelas` = :wk_nama';
                 $params[':wk_nama'] = $namaWaliBaru !== '' ? $namaWaliBaru : null;
             }
 
             if ($setParts !== []) {
                 $pdo->prepare("UPDATE `kelas` SET " . implode(', ', $setParts) . " WHERE `id` = :kid")
                     ->execute($params);
-                $pesanAdmin = ['tipe' => 'success', 'teks' => 'Penugasan wali kelas berhasil diperbarui.'];
+                $pesanAdmin = [
+                    'tipe' => 'success',
+                    'teks' => $idWaliSimpan > 0
+                        ? 'Penugasan wali kelas berhasil diperbarui.'
+                        : 'Wali kelas berhasil dikosongkan (Tidak Ada).',
+                ];
             }
         } catch (Throwable $e) {
             $pesanAdmin = ['tipe' => 'danger', 'teks' => 'Gagal memperbarui wali kelas: ' . $e->getMessage()];
@@ -158,10 +166,11 @@ if ($kolKelas !== []) {
             <?php else: ?>
               <?php foreach ($daftarKelas as $i => $k): ?>
                 <?php
-                $kid = (int) ($k['id'] ?? 0);
-                $wkId = (int) ($k['wali_kelas_id'] ?? 0);
-                $wkNama = trim((string) ($k['wali_kelas'] ?? ''));
-                $guruCocok = $guruById[$wkId] ?? null;
+                $kid       = (int) ($k['id'] ?? 0);
+                $wkId      = (int) ($k['wali_kelas_id'] ?? 0);
+                $wkNama    = trim((string) ($k['wali_kelas'] ?? ''));
+                $guruCocok = $wkId > 0 ? ($guruById[$wkId] ?? null) : null;
+
                 if ($guruCocok === null && $wkNama !== '') {
                     foreach ($daftarGuru as $gCand) {
                         if (strcasecmp(trim((string) ($gCand['nama_guru'] ?? '')), $wkNama) === 0) {
@@ -170,10 +179,14 @@ if ($kolKelas !== []) {
                         }
                     }
                 }
+
+                // Hanya tampilkan jika benar-benar ada di data guru aktif
                 $nipTampil = ($guruCocok !== null && trim((string) ($guruCocok['nip'] ?? '')) !== '')
                     ? (string) $guruCocok['nip']
                     : '-';
-                $wkTampil = $wkNama !== '' ? $wkNama : (($guruCocok['nama_guru'] ?? '') !== '' ? (string) $guruCocok['nama_guru'] : '-');
+                $wkTampil  = ($guruCocok !== null && trim((string) ($guruCocok['nama_guru'] ?? '')) !== '')
+                    ? (string) $guruCocok['nama_guru']
+                    : 'Tidak Ada';
                 ?>
                 <tr>
                   <td class="ps-4"><?= $i + 1; ?></td>
@@ -185,7 +198,7 @@ if ($kolKelas !== []) {
                       <input type="hidden" name="aksi" value="set_wali_kelas">
                       <input type="hidden" name="kelas_id" value="<?= $kid; ?>">
                       <select name="guru_id" class="form-select form-select-sm">
-                        <option value="0">-- Pilih Guru --</option>
+                        <option value="0" <?= $guruCocok === null ? 'selected' : ''; ?>>Tidak Ada</option>
                         <?php foreach ($daftarGuru as $gOpt): ?>
                           <?php $gidOpt = (int) ($gOpt['id'] ?? 0); ?>
                           <option value="<?= $gidOpt; ?>" <?= ($guruCocok !== null && (int) ($guruCocok['id'] ?? 0) === $gidOpt) ? 'selected' : ''; ?>>
