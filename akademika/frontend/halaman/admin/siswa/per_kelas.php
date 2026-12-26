@@ -60,6 +60,14 @@ if ($flashKelas === null && !empty($_SESSION['flash']) && is_array($_SESSION['fl
     unset($_SESSION['pesan_error']);
 }
 
+// Ganti teks notifikasi di bawah ini atau ubah menjadi null bila tidak ingin menampilkan banner sambutan
+$teksNotifSiswa = null;
+if (is_array($flashKelas) && stripos((string) ($flashKelas['pesan'] ?? ''), 'selamat datang') !== false) {
+    $flashKelas = $teksNotifSiswa !== null
+        ? ['tipe' => 'info', 'pesan' => $teksNotifSiswa]
+        : null;
+}
+
 $pdoKoneksi   = (isset($pdo) && $pdo instanceof PDO) ? $pdo : null;
 $tingkatInput = isset($_GET['tingkat']) && is_string($_GET['tingkat']) ? trim($_GET['tingkat']) : '1';
 $kelasIdPilih = isset($_GET['kelas_id']) && is_string($_GET['kelas_id']) ? trim($_GET['kelas_id']) : '';
