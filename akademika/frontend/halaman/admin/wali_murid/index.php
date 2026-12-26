@@ -15,18 +15,27 @@ $escape = static function (string $teks): string {
 $formatKodeWmTampil = static function (string $nilai, string $fallbackId = ''): string {
     $sumber = trim($nilai) !== '' ? trim($nilai) : trim($fallbackId);
     if ($sumber === '') {
-        return '-';
+        return 'WM-1001';
     }
     $bersih = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $sumber));
     if (str_starts_with($bersih, 'WM')) {
-        $angka = ltrim(substr($bersih, 2), '0');
-        return 'WM' . str_pad($angka !== '' ? $angka : '1', 3, '0', STR_PAD_LEFT);
+        $angkaRaw = ltrim(substr($bersih, 2), '0');
+        $angkaInt = ($angkaRaw !== '' && ctype_digit($angkaRaw)) ? (int) $angkaRaw : 1001;
+        if ($angkaInt < 1001) {
+            $angkaInt = 1000 + $angkaInt;
+        }
+        return 'WM-' . $angkaInt;
     }
     if (ctype_digit($bersih)) {
-        $angka = ltrim($bersih, '0');
-        return 'WM' . str_pad($angka !== '' ? $angka : '1', 3, '0', STR_PAD_LEFT);
+        $angkaInt = (int) ltrim($bersih, '0');
+        if ($angkaInt <= 0) {
+            $angkaInt = 1001;
+        } elseif ($angkaInt < 1001) {
+            $angkaInt = 1000 + $angkaInt;
+        }
+        return 'WM-' . $angkaInt;
     }
-    return $sumber;
+    return str_starts_with(strtoupper($sumber), 'WM-') ? strtoupper($sumber) : 'WM-' . $sumber;
 };
 
 $adaTabel = static function (?PDO $dbConn, string $tabel): bool {
@@ -82,6 +91,30 @@ $ekstrakTingkat = static function (string $teks): string {
         return $m2[1];
     }
     return '';
+};
+
+$buatKodeWmOtomatis = static function (PDO $dbConn, ?string $kolKodeW): string {
+    $tertinggi = 1000;
+    try {
+        if ($kolKodeW !== null && $kolKodeW !== '') {
+            $stmt = $dbConn->query("SELECT `{$kolKodeW}` AS `kode` FROM `wali_murid`");
+            foreach ($stmt ? ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [] as $r) {
+                $kStr = (string) ($r['kode'] ?? '');
+                if (preg_match('/(\d+)/', $kStr, $m)) {
+                    $num = (int) $m[1];
+                    if ($num >= 1001 && $num > $tertinggi) {
+                        $tertinggi = $num;
+                    }
+                }
+            }
+        }
+        $stmtCnt = $dbConn->query("SELECT COUNT(*) FROM `wali_murid`");
+        $jmlBaris = (int) ($stmtCnt ? $stmtCnt->fetchColumn() : 0);
+        $kandidat = max($tertinggi + 1, 1001 + $jmlBaris);
+        return 'WM-' . $kandidat;
+    } catch (Throwable) {
+        return 'WM-1001';
+    }
 };
 
 $userSudahDipakaiWali = static function (
@@ -266,8 +299,6 @@ $simpanRelasiWaliSiswa = static function (
 };
 
 $pdoKoneksi       = (isset($pdo) && $pdo instanceof PDO) ? $pdo : null;
-$filterWali       = isset($_GET['filter']) && is_string($_GET['filter']) ? strtolower(trim($_GET['filter'])) : '';
-$halamanSemuaWali = ($filterWali === 'semua');
 $pesanError       = null;
 $pesanSukses      = null;
 
@@ -284,8 +315,9 @@ $petaKelas   = [];
 $semuaWali   = [];
 $relasiWms   = [];
 
-$countPerKelas   = ['1' => 0, '2' => 0, '3' => 0, '4' => 0, '5' => 0, '6' => 0];
-$countTanpaKelas = 0;
+$countPerKelas    = ['1' => 0, '2' => 0, '3' => 0, '4' => 0, '5' => 0, '6' => 0];
+$countTanpaKelas  = 0;
+$kodeWmBerikutnya = 'WM-1001';
 
 if ($pdoKoneksi instanceof PDO) {
     $hasWali  = $adaTabel($pdoKoneksi, 'wali_murid');
@@ -314,6 +346,10 @@ if ($pdoKoneksi instanceof PDO) {
     $pkExtraW  = strtolower((string) ($pkInfoW['Extra'] ?? ''));
     $pkIsIntW  = (bool) preg_match('/\b(tiny|small|medium|big)?int\b/', $pkTipeW);
     $pkIsAutoW = str_contains($pkExtraW, 'auto_increment');
+
+    if ($hasWali) {
+        $kodeWmBerikutnya = $buatKodeWmOtomatis($pdoKoneksi, $kolKodeW);
+    }
 
     if ($adaTabel($pdoKoneksi, 'kelas')) {
         $infoKelas = $ambilInfoKolom($pdoKoneksi, 'kelas');
@@ -407,23 +443,23 @@ if ($pdoKoneksi instanceof PDO) {
                         $kelasIdInput = (string) $petaSiswa[$siswaIdInput]['kelas_id'];
                     }
 
+                    $kodeWmSimpan = $idWaliInput !== ''
+                        ? $formatKodeWmTampil($idWaliInput, '')
+                        : $buatKodeWmOtomatis($pdoKoneksi, $kolKodeW);
+
                     $payload = [$kolNamaW => $namaWaliInput];
 
-                    if ($idWaliInput !== '') {
-                        if ($kolKodeW !== null && $kolKodeW !== $kolPkW) {
-                            $payload[$kolKodeW] = $idWaliInput;
-                        } elseif (!$pkIsIntW && !$pkIsAutoW) {
-                            $payload[$kolPkW] = $idWaliInput;
-                        } elseif ($pkIsIntW && ctype_digit($idWaliInput) && !$pkIsAutoW) {
-                            $payload[$kolPkW] = (int) $idWaliInput;
-                        }
+                    if ($kolKodeW !== null && $kolKodeW !== $kolPkW) {
+                        $payload[$kolKodeW] = $kodeWmSimpan;
+                    } elseif (!$pkIsIntW && !$pkIsAutoW) {
+                        $payload[$kolPkW] = $kodeWmSimpan;
                     }
 
                     if ($kolUserW !== null) {
                         $nisAnak = ($siswaIdInput !== '' && isset($petaSiswa[$siswaIdInput]['nis']))
                             ? trim((string) $petaSiswa[$siswaIdInput]['nis'])
                             : '';
-                        $kandidatUser = $nisAnak !== '' ? $nisAnak : $idWaliInput;
+                        $kandidatUser = $nisAnak !== '' ? $nisAnak : $kodeWmSimpan;
                         $uidResolved = $pastikanUserWaliId(
                             $pdoKoneksi,
                             $hasUsers,
@@ -470,100 +506,17 @@ if ($pdoKoneksi instanceof PDO) {
 
                     $idBaruWali = (string) $pdoKoneksi->lastInsertId();
                     if ($idBaruWali === '' || $idBaruWali === '0') {
-                        $idBaruWali = $idWaliInput;
+                        $idBaruWali = $kodeWmSimpan;
                     }
                     $simpanRelasiWaliSiswa($pdoKoneksi, $hasWms, $kolWaliR, $kolSiswaR, $idBaruWali, $siswaIdInput);
 
-                    $pesanSukses = 'Data wali murid berhasil ditambahkan.';
+                    $pesanSukses = "Data wali murid ({$kodeWmSimpan}) berhasil ditambahkan.";
                     $idWaliInput   = '';
                     $namaWaliInput = '';
                     $noHpInput     = '';
                     $siswaIdInput  = '';
                     $kelasIdInput  = '';
-                } elseif ($aksiWali === 'edit') {
-                    $idEdit     = trim((string) ($_POST['id_wali'] ?? ''));
-                    $kodeEdit   = trim((string) ($_POST['id_wali_murid'] ?? ''));
-                    $namaEdit   = trim((string) ($_POST['nama_wali'] ?? ''));
-                    $noHpEdit   = trim((string) ($_POST['no_hp'] ?? ''));
-                    $siswaIdEd  = trim((string) ($_POST['siswa_id'] ?? ''));
-                    $kelasIdEd  = trim((string) ($_POST['kelas_id'] ?? ''));
-
-                    if ($idEdit === '') {
-                        throw new InvalidArgumentException('ID data wali murid tidak valid untuk diperbarui.');
-                    }
-                    if ($namaEdit === '') {
-                        throw new InvalidArgumentException('Nama Wali Murid wajib diisi.');
-                    }
-                    if ($kelasIdEd === '' && $siswaIdEd !== '' && isset($petaSiswa[$siswaIdEd]['kelas_id'])) {
-                        $kelasIdEd = (string) $petaSiswa[$siswaIdEd]['kelas_id'];
-                    }
-
-                    $setParts = ["`{$kolNamaW}` = :nama_wali"];
-                    $paramsUpd = [
-                        ':nama_wali' => $namaEdit,
-                        ':id_pk'     => $idEdit,
-                    ];
-
-                    if ($kolUserW !== null) {
-                        $stmtCekU = $pdoKoneksi->prepare("SELECT `{$kolUserW}` FROM `wali_murid` WHERE `{$kolPkW}` = :id_pk LIMIT 1");
-                        $stmtCekU->execute([':id_pk' => $idEdit]);
-                        $uidLama = (int) ($stmtCekU->fetchColumn() ?: 0);
-
-                        $nisAnakEd = ($siswaIdEd !== '' && isset($petaSiswa[$siswaIdEd]['nis']))
-                            ? trim((string) $petaSiswa[$siswaIdEd]['nis'])
-                            : '';
-                        $kandidatUserEd = $nisAnakEd !== '' ? $nisAnakEd : $kodeEdit;
-                        $uidEd = $pastikanUserWaliId(
-                            $pdoKoneksi,
-                            $hasUsers,
-                            $infoUsers,
-                            $namaEdit,
-                            $kandidatUserEd,
-                            $kolPkW,
-                            $kolUserW,
-                            $idEdit,
-                            $uidLama > 0 ? $uidLama : null
-                        );
-                        if ($uidEd !== null && $uidEd > 0) {
-                            $setParts[]           = "`{$kolUserW}` = :user_id";
-                            $paramsUpd[':user_id'] = $uidEd;
-                        }
-                    }
-
-                    if ($kolKodeW !== null && $kolKodeW !== $kolPkW) {
-                        $setParts[]          = "`{$kolKodeW}` = :kode_wali";
-                        $paramsUpd[':kode_wali'] = $kodeEdit !== '' ? $kodeEdit : null;
-                    }
-                    if ($kolHpW !== null) {
-                        $setParts[]        = "`{$kolHpW}` = :no_hp";
-                        $paramsUpd[':no_hp'] = $noHpEdit !== '' ? $noHpEdit : null;
-                    }
-                    if ($kolSiswaW !== null) {
-                        $setParts[]           = "`{$kolSiswaW}` = :siswa_id";
-                        $paramsUpd[':siswa_id'] = $siswaIdEd !== '' ? $siswaIdEd : null;
-                    }
-                    if ($kolKelasW !== null) {
-                        $setParts[]           = "`{$kolKelasW}` = :kelas_id";
-                        $paramsUpd[':kelas_id'] = $kelasIdEd !== '' ? $kelasIdEd : null;
-                    }
-
-                    $sqlUpd = "UPDATE `wali_murid` SET " . implode(', ', $setParts) . " WHERE `{$kolPkW}` = :id_pk";
-                    $pdoKoneksi->prepare($sqlUpd)->execute($paramsUpd);
-
-                    $simpanRelasiWaliSiswa($pdoKoneksi, $hasWms, $kolWaliR, $kolSiswaR, $idEdit, $siswaIdEd);
-
-                    $pesanSukses = 'Data wali murid berhasil diperbarui.';
-                } elseif ($aksiWali === 'hapus') {
-                    $idHapus = trim((string) ($_POST['id_wali'] ?? ''));
-                    if ($idHapus !== '') {
-                        if ($hasWms && $kolWaliR !== null) {
-                            $pdoKoneksi->prepare("DELETE FROM `wali_murid_siswa` WHERE `{$kolWaliR}` = :wid")
-                                ->execute([':wid' => $idHapus]);
-                        }
-                        $stmtDel = $pdoKoneksi->prepare("DELETE FROM `wali_murid` WHERE `{$kolPkW}` = :id");
-                        $stmtDel->execute([':id' => $idHapus]);
-                        $pesanSukses = 'Data wali murid berhasil dihapus.';
-                    }
+                    $kodeWmBerikutnya = $buatKodeWmOtomatis($pdoKoneksi, $kolKodeW);
                 }
             } catch (Throwable $e) {
                 $pesanError = 'Gagal memproses data wali murid: ' . $e->getMessage();
@@ -621,27 +574,13 @@ if ($pdoKoneksi instanceof PDO) {
                     $countTanpaKelas++;
                 }
 
-                $labelAnakArr = [];
-                foreach ($sidsAnak as $sidItem) {
-                    if (isset($petaSiswa[$sidItem])) {
-                        $sObj = $petaSiswa[$sidItem];
-                        $labelAnakArr[] = $sObj['nama_siswa'] . ($sObj['nis'] !== '' ? ' (' . $sObj['nis'] . ')' : '');
-                    } else {
-                        $labelAnakArr[] = 'Siswa #' . $sidItem;
-                    }
-                }
-                $infoAnak = $labelAnakArr !== [] ? implode(', ', array_unique($labelAnakArr)) : '-';
-
                 $semuaWali[] = [
                     'id'            => $wid,
                     'id_wali_tampil'=> $wkode,
-                    'kode_wali_raw' => $kodeRaw !== '' ? $kodeRaw : $wkode,
                     'nama_wali'     => $wnama,
                     'no_hp'         => $whp,
                     'siswa_id'      => $wsid,
                     'kelas_id'      => $wkid,
-                    'info_anak'     => $infoAnak,
-                    'kelas_label'   => $namaKelasW !== '' ? $namaKelasW : 'Belum Diatur',
                     'tingkat_angka' => $tgkAngka,
                 ];
             }
@@ -649,21 +588,6 @@ if ($pdoKoneksi instanceof PDO) {
             $pesanError = $e->getMessage();
         }
     }
-}
-
-$waliTampil = [];
-if ($filterWali === 'semua') {
-    $waliTampil = $semuaWali;
-} elseif ($filterWali === 'tanpa_kelas') {
-    $waliTampil = array_values(array_filter(
-        $semuaWali,
-        static fn(array $w): bool => $w['tingkat_angka'] === ''
-    ));
-} elseif (preg_match('/^[1-6]$/', $filterWali)) {
-    $waliTampil = array_values(array_filter(
-        $semuaWali,
-        static fn(array $w): bool => $w['tingkat_angka'] === $filterWali
-    ));
 }
 
 $tokenCsrf = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
@@ -675,30 +599,23 @@ $rombelHint = [
     '5' => 'Rombel 5A - 5C',
     '6' => 'Rombel 6A - 6C',
 ];
+
+$linkPerKelas = static function (string $tingkat): string {
+    return 'index.php?halaman=wali_murid_kelas&tingkat=' . urlencode($tingkat);
+};
 ?>
 
 <div class="d-flex flex-column gap-4 ak-reveal ak-visible">
   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
     <div>
-      <h1 class="h4 fw-bold text-tosca-dark mb-1">
-        <?= $halamanSemuaWali ? 'Semua Data Wali Murid' : 'Data Wali Murid'; ?>
-      </h1>
+      <h1 class="h4 fw-bold text-tosca-dark mb-1">Data Wali Murid</h1>
       <p class="text-muted small mb-0">
-        <?= $halamanSemuaWali
-            ? 'Menampilkan seluruh data orang tua / wali murid yang terdaftar beserta informasi siswa dan kelas anak.'
-            : 'Tambah data wali murid dan pilih kotak kelas (1-6 / rombel A-C) untuk melihat data orang tua / wali murid sesuai kelas anak.'; ?>
+        Tambah data wali murid dan pilih kotak kelas (1-6 / rombel A-C) untuk membuka halaman <code>per_kelas.php</code> sesuai kelas anak.
       </p>
     </div>
-    <div class="d-flex gap-2">
-      <?php if ($halamanSemuaWali): ?>
-        <a href="index.php?halaman=wali_murid" class="btn btn-outline-tosca btn-sm bg-white rounded-3 px-3">
-          &larr; Kembali ke Menu Wali Murid
-        </a>
-      <?php endif; ?>
-      <a href="index.php?halaman=beranda" class="btn btn-outline-secondary btn-sm bg-white rounded-3 px-3">
-        &larr; Kembali ke Beranda
-      </a>
-    </div>
+    <a href="index.php?halaman=beranda" class="btn btn-outline-secondary btn-sm bg-white rounded-3 px-3">
+      &larr; Kembali ke Beranda
+    </a>
   </div>
 
   <?php if ($pesanSukses !== null): ?>
@@ -715,317 +632,109 @@ $rombelHint = [
     </div>
   <?php endif; ?>
 
-  <?php if (!$halamanSemuaWali): ?>
-    <section class="card akademika-card border-0 rounded-4">
-      <div class="card-body p-4">
-        <h2 class="h6 fw-bold text-tosca-dark mb-1">Tambah Data Wali Murid</h2>
-        <p class="text-muted small mb-3">Isi ID dan nama wali murid lalu kaitkan dengan siswa / kelas anak kemudian klik Simpan.</p>
+  <section class="card akademika-card border-0 rounded-4">
+    <div class="card-body p-4">
+      <h2 class="h6 fw-bold text-tosca-dark mb-1">Tambah Data Wali Murid</h2>
+      <p class="text-muted small mb-3">Isi ID (misalnya WM1-001) dan nama wali murid lalu kaitkan dengan siswa / kelas anak kemudian klik Simpan.</p>
 
-        <form method="POST" class="row g-3 align-items-end">
-          <?= $tokenCsrf; ?>
-          <input type="hidden" name="aksi_wali" value="tambah">
+      <form method="POST" class="row g-3 align-items-end">
+        <?= $tokenCsrf; ?>
+        <input type="hidden" name="aksi_wali" value="tambah">
 
-          <div class="col-12 col-md-2">
-            <label for="idWaliMuridInput" class="form-label small fw-semibold text-tosca-dark">ID Wali Murid</label>
-            <input type="text" id="idWaliMuridInput" name="id_wali_murid" class="form-control" value="<?= $escape($idWaliInput); ?>" placeholder="Contoh: WM001">
-          </div>
-
-          <div class="col-12 col-md-3">
-            <label for="namaWaliInput" class="form-label small fw-semibold text-tosca-dark">Nama Wali Murid <span class="text-danger">*</span></label>
-            <input type="text" id="namaWaliInput" name="nama_wali" class="form-control" value="<?= $escape($namaWaliInput); ?>" placeholder="Contoh: Budi Santoso" required>
-          </div>
-
-          <div class="col-12 col-md-2">
-            <label for="noHpWaliInput" class="form-label small fw-semibold text-tosca-dark">No. HP / Kontak</label>
-            <input type="text" id="noHpWaliInput" name="no_hp" class="form-control" value="<?= $escape($noHpInput); ?>" placeholder="Contoh: 081234567890">
-          </div>
-
-          <div class="col-12 col-md-3">
-            <label for="siswaWaliSelect" class="form-label small fw-semibold text-tosca-dark">Siswa / Anak</label>
-            <select id="siswaWaliSelect" name="siswa_id" class="form-select">
-              <option value="">-- Pilih Siswa --</option>
-              <?php foreach ($daftarSiswa as $swOpt): ?>
-                <?php $swIdOpt = (string) $swOpt['id']; ?>
-                <option value="<?= $escape($swIdOpt); ?>" data-kelas-id="<?= $escape((string) $swOpt['kelas_id']); ?>" <?= $siswaIdInput === $swIdOpt ? 'selected' : ''; ?>>
-                  <?= $escape((string) $swOpt['nama_siswa']); ?>
-                </option>
-              <?php endforeach; ?>
-            </select>
-          </div>
-
-          <div class="col-12 col-md-2">
-            <label for="kelasWaliSelect" class="form-label small fw-semibold text-tosca-dark">Kelas Anak</label>
-            <select id="kelasWaliSelect" name="kelas_id" class="form-select">
-              <option value="">-- Pilih Kelas --</option>
-              <?php foreach ($daftarKelas as $klOpt): ?>
-                <?php $klIdOpt = (string) $klOpt['id']; ?>
-                <option value="<?= $escape($klIdOpt); ?>" <?= $kelasIdInput === $klIdOpt ? 'selected' : ''; ?>>
-                  <?= $escape((string) $klOpt['nama_kelas']); ?>
-                </option>
-              <?php endforeach; ?>
-            </select>
-          </div>
-
-          <div class="col-12 d-flex justify-content-end">
-            <button type="submit" class="btn btn-tosca fw-semibold px-4 rounded-3">
-              <i class="bi bi-person-plus me-1"></i> Simpan Data Wali Murid
-            </button>
-          </div>
-        </form>
-      </div>
-    </section>
-
-    <section class="card akademika-card border-0 rounded-4">
-      <div class="card-body p-4">
-        <h2 class="h6 fw-bold text-tosca-dark mb-1">Data Wali Murid Per Kelas</h2>
-        <p class="text-muted small mb-3">Klik salah satu kotak kelas untuk membuka daftar wali murid sesuai kelas anak (termasuk rombel A - C).</p>
-
-        <div class="row g-3 mb-3">
-          <?php foreach (['1', '2', '3', '4', '5', '6'] as $tgkBox): ?>
-            <?php $jmlWaliBox = (int) $countPerKelas[$tgkBox]; ?>
-            <div class="col-6 col-md-4 col-lg-2">
-              <a href="index.php?halaman=wali_murid&filter=<?= $tgkBox; ?>"
-                 class="d-block text-center text-decoration-none p-3 rounded-3 border bg-white h-100 <?= $filterWali === $tgkBox ? 'border-primary fw-bold text-tosca-dark' : 'text-tosca-dark'; ?>">
-                <div class="fw-bold">Kelas <?= $tgkBox; ?></div>
-                <div class="small text-muted mb-2"><?= $escape($rombelHint[$tgkBox]); ?></div>
-                <span class="badge rounded-pill <?= $jmlWaliBox > 0 ? 'text-bg-primary' : 'text-bg-light border text-muted'; ?>">
-                  <?= $jmlWaliBox; ?> Wali
-                </span>
-              </a>
-            </div>
-          <?php endforeach; ?>
+        <div class="col-12 col-md-2">
+          <label for="idWaliMuridInput" class="form-label small fw-semibold text-tosca-dark">ID Wali Murid</label>
+          <input
+            type="text"
+            id="idWaliMuridInput"
+            name="id_wali_murid"
+            class="form-control"
+            value="<?= $escape($idWaliInput); ?>"
+            placeholder="Contoh: WM1-001"
+          >
         </div>
 
-        <div class="row g-2">
-          <div class="col-12 col-md-6">
-            <a href="index.php?halaman=wali_murid&filter=tanpa_kelas"
-               class="btn btn-light border w-100 py-2 rounded-3 small fw-semibold <?= $filterWali === 'tanpa_kelas' ? 'border-primary' : ''; ?>">
-              <i class="bi bi-folder2-open me-1"></i> Lihat Wali Murid Belum Ada Kelas Anak (<?= (int) $countTanpaKelas; ?>)
-            </a>
-          </div>
-          <div class="col-12 col-md-6">
-            <a href="index.php?halaman=wali_murid&filter=semua"
-               class="btn btn-light border w-100 py-2 rounded-3 small fw-semibold">
-              <i class="bi bi-people me-1"></i> Lihat Semua Data Wali Murid (<?= count($semuaWali); ?>)
-            </a>
-          </div>
+        <div class="col-12 col-md-3">
+          <label for="namaWaliInput" class="form-label small fw-semibold text-tosca-dark">Nama Wali Murid <span class="text-danger">*</span></label>
+          <input type="text" id="namaWaliInput" name="nama_wali" class="form-control" value="<?= $escape($namaWaliInput); ?>" placeholder="Contoh: Budi Santoso" required>
         </div>
 
-        <?php if ($filterWali !== ''): ?>
-          <div class="mt-4 pt-3 border-top">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-              <h3 class="h6 fw-bold text-tosca-dark mb-0">
-                Daftar Wali Murid (<?= count($waliTampil); ?>)
-              </h3>
-              <a href="index.php?halaman=wali_murid" class="btn btn-sm btn-outline-secondary">Tutup Daftar</a>
-            </div>
-
-            <div class="table-responsive">
-              <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                  <tr>
-                    <th style="width: 50px;">No</th>
-                    <th>ID Wali</th>
-                    <th>Nama Wali Murid</th>
-                    <th>No. HP / Kontak</th>
-                    <th>Siswa / Anak</th>
-                    <th>Kelas Anak</th>
-                    <th class="text-end" style="width: 150px;">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <?php if ($waliTampil === []): ?>
-                    <tr>
-                      <td colspan="7" class="text-center text-muted py-3">Belum ada data wali murid pada pilihan ini.</td>
-                    </tr>
-                  <?php else: ?>
-                    <?php foreach ($waliTampil as $idxW => $wItem): ?>
-                      <tr>
-                        <td><?= $idxW + 1; ?></td>
-                        <td class="fw-semibold"><?= $escape($wItem['id_wali_tampil']); ?></td>
-                        <td class="fw-semibold text-tosca-dark"><?= $escape($wItem['nama_wali']); ?></td>
-                        <td><?= $wItem['no_hp'] !== '' ? $escape($wItem['no_hp']) : '<span class="text-muted">-</span>'; ?></td>
-                        <td><?= $escape($wItem['info_anak']); ?></td>
-                        <td><?= $escape($wItem['kelas_label']); ?></td>
-                        <td class="text-end">
-                          <div class="d-inline-flex gap-1">
-                            <button
-                              type="button"
-                              class="btn btn-sm btn-outline-tosca"
-                              data-bs-toggle="modal"
-                              data-bs-target="#modalEditWaliMurid"
-                              data-id="<?= $escape($wItem['id']); ?>"
-                              data-kode="<?= $escape($wItem['kode_wali_raw']); ?>"
-                              data-nama="<?= $escape($wItem['nama_wali']); ?>"
-                              data-hp="<?= $escape($wItem['no_hp']); ?>"
-                              data-siswa-id="<?= $escape($wItem['siswa_id']); ?>"
-                              data-kelas-id="<?= $escape($wItem['kelas_id']); ?>"
-                              title="Edit"
-                            >Edit</button>
-
-                            <form method="POST" class="d-inline" onsubmit="return confirm('Hapus data wali murid ini?');">
-                              <?= $tokenCsrf; ?>
-                              <input type="hidden" name="aksi_wali" value="hapus">
-                              <input type="hidden" name="id_wali" value="<?= $escape($wItem['id']); ?>">
-                              <button type="submit" class="btn btn-sm btn-outline-danger" title="Hapus"><i class="bi bi-trash"></i></button>
-                            </form>
-                          </div>
-                        </td>
-                      </tr>
-                    <?php endforeach; ?>
-                  <?php endif; ?>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        <?php endif; ?>
-      </div>
-    </section>
-  <?php else: ?>
-    <section class="card akademika-card border-0 rounded-4">
-      <div class="card-body p-4">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-          <div>
-            <h2 class="h6 fw-bold text-tosca-dark mb-1">
-              Daftar Semua Data Wali Murid (<?= count($waliTampil); ?>)
-            </h2>
-            <p class="text-muted small mb-0">Seluruh data wali murid dari semua tingkat dan rombel kelas.</p>
-          </div>
-          <a href="index.php?halaman=wali_murid" class="btn btn-sm btn-outline-secondary rounded-3">
-            &larr; Kembali ke Menu Wali Murid
-          </a>
+        <div class="col-12 col-md-2">
+          <label for="noHpWaliInput" class="form-label small fw-semibold text-tosca-dark">No. HP / Kontak</label>
+          <input type="text" id="noHpWaliInput" name="no_hp" class="form-control" value="<?= $escape($noHpInput); ?>" placeholder="Contoh: 081234567890">
         </div>
 
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0">
-            <thead class="table-light">
-              <tr>
-                <th style="width: 50px;">No</th>
-                <th>ID Wali</th>
-                <th>Nama Wali Murid</th>
-                <th>No. HP / Kontak</th>
-                <th>Siswa / Anak</th>
-                <th>Kelas Anak</th>
-                <th class="text-end" style="width: 150px;">Aksi</th>
-              </tr>
-            </thead>
-            <tbody>
-              <?php if ($waliTampil === []): ?>
-                <tr>
-                  <td colspan="7" class="text-center text-muted py-4">Belum ada data wali murid yang tersimpan.</td>
-                </tr>
-              <?php else: ?>
-                <?php foreach ($waliTampil as $idxW => $wItem): ?>
-                  <tr>
-                    <td><?= $idxW + 1; ?></td>
-                    <td class="fw-semibold"><?= $escape($wItem['id_wali_tampil']); ?></td>
-                    <td class="fw-semibold text-tosca-dark"><?= $escape($wItem['nama_wali']); ?></td>
-                    <td><?= $wItem['no_hp'] !== '' ? $escape($wItem['no_hp']) : '<span class="text-muted">-</span>'; ?></td>
-                    <td><?= $escape($wItem['info_anak']); ?></td>
-                    <td><?= $escape($wItem['kelas_label']); ?></td>
-                    <td class="text-end">
-                      <div class="d-inline-flex gap-1">
-                        <button
-                          type="button"
-                          class="btn btn-sm btn-outline-tosca"
-                          data-bs-toggle="modal"
-                          data-bs-target="#modalEditWaliMurid"
-                          data-id="<?= $escape($wItem['id']); ?>"
-                          data-kode="<?= $escape($wItem['kode_wali_raw']); ?>"
-                          data-nama="<?= $escape($wItem['nama_wali']); ?>"
-                          data-hp="<?= $escape($wItem['no_hp']); ?>"
-                          data-siswa-id="<?= $escape($wItem['siswa_id']); ?>"
-                          data-kelas-id="<?= $escape($wItem['kelas_id']); ?>"
-                          title="Edit"
-                        >Edit</button>
-
-                        <form method="POST" class="d-inline" onsubmit="return confirm('Hapus data wali murid ini?');">
-                          <?= $tokenCsrf; ?>
-                          <input type="hidden" name="aksi_wali" value="hapus">
-                          <input type="hidden" name="id_wali" value="<?= $escape($wItem['id']); ?>">
-                          <button type="submit" class="btn btn-sm btn-outline-danger" title="Hapus"><i class="bi bi-trash"></i></button>
-                        </form>
-                      </div>
-                    </td>
-                  </tr>
-                <?php endforeach; ?>
-              <?php endif; ?>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-  <?php endif; ?>
-</div>
-
-<!-- Modal Edit Wali Murid -->
-<div class="modal fade" id="modalEditWaliMurid" tabindex="-1" aria-labelledby="modalEditWaliMuridLabel" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered">
-    <div class="modal-content border-0 shadow">
-      <div class="modal-header bg-tosca-gradient text-tosca-dark">
-        <h5 class="modal-title fw-bold" id="modalEditWaliMuridLabel">
-          <i class="bi bi-pencil-square me-2"></i>Edit Data Wali Murid
-        </h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
-      </div>
-
-      <form method="POST">
-        <div class="modal-body row g-3 p-4">
-          <?= $tokenCsrf; ?>
-          <input type="hidden" name="aksi_wali" value="edit">
-          <input type="hidden" name="id_wali" id="editIdWaliPk">
-
-          <div class="col-12 col-md-4">
-            <label for="editKodeWaliInput" class="form-label small fw-semibold text-tosca-dark">ID Wali Murid</label>
-            <input type="text" id="editKodeWaliInput" name="id_wali_murid" class="form-control" placeholder="Contoh: WM001">
-          </div>
-
-          <div class="col-12 col-md-4">
-            <label for="editNamaWaliInput" class="form-label small fw-semibold text-tosca-dark">Nama Wali Murid <span class="text-danger">*</span></label>
-            <input type="text" id="editNamaWaliInput" name="nama_wali" class="form-control" required>
-          </div>
-
-          <div class="col-12 col-md-4">
-            <label for="editNoHpWaliInput" class="form-label small fw-semibold text-tosca-dark">No. HP / Kontak</label>
-            <input type="text" id="editNoHpWaliInput" name="no_hp" class="form-control" placeholder="Contoh: 081234567890">
-          </div>
-
-          <div class="col-12 col-md-6">
-            <label for="editSiswaWaliSelect" class="form-label small fw-semibold text-tosca-dark">Siswa / Anak</label>
-            <select id="editSiswaWaliSelect" name="siswa_id" class="form-select">
-              <option value="">-- Pilih Siswa --</option>
-              <?php foreach ($daftarSiswa as $swOpt): ?>
-                <?php $swIdOpt = (string) $swOpt['id']; ?>
-                <option value="<?= $escape($swIdOpt); ?>" data-kelas-id="<?= $escape((string) $swOpt['kelas_id']); ?>">
-                  <?= $escape((string) $swOpt['nama_siswa']); ?>
-                </option>
-              <?php endforeach; ?>
-            </select>
-          </div>
-
-          <div class="col-12 col-md-6">
-            <label for="editKelasWaliSelect" class="form-label small fw-semibold text-tosca-dark">Kelas Anak</label>
-            <select id="editKelasWaliSelect" name="kelas_id" class="form-select">
-              <option value="">-- Pilih Kelas --</option>
-              <?php foreach ($daftarKelas as $klOpt): ?>
-                <?php $klIdOpt = (string) $klOpt['id']; ?>
-                <option value="<?= $escape($klIdOpt); ?>">
-                  <?= $escape((string) $klOpt['nama_kelas']); ?>
-                </option>
-              <?php endforeach; ?>
-            </select>
-          </div>
+        <div class="col-12 col-md-3">
+          <label for="siswaWaliSelect" class="form-label small fw-semibold text-tosca-dark">Siswa / Anak</label>
+          <select id="siswaWaliSelect" name="siswa_id" class="form-select">
+            <option value="">-- Pilih Siswa --</option>
+            <?php foreach ($daftarSiswa as $swOpt): ?>
+              <?php $swIdOpt = (string) $swOpt['id']; ?>
+              <option value="<?= $escape($swIdOpt); ?>" data-kelas-id="<?= $escape((string) $swOpt['kelas_id']); ?>" <?= $siswaIdInput === $swIdOpt ? 'selected' : ''; ?>>
+                <?= $escape((string) $swOpt['nama_siswa']); ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
         </div>
 
-        <div class="modal-footer bg-light">
-          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
-          <button type="submit" class="btn btn-tosca fw-semibold">
-            <i class="bi bi-check2-circle me-1"></i>Simpan Perubahan
+        <div class="col-12 col-md-2">
+          <label for="kelasWaliSelect" class="form-label small fw-semibold text-tosca-dark">Kelas Anak</label>
+          <select id="kelasWaliSelect" name="kelas_id" class="form-select">
+            <option value="">-- Pilih Kelas --</option>
+            <?php foreach ($daftarKelas as $klOpt): ?>
+              <?php $klIdOpt = (string) $klOpt['id']; ?>
+              <option value="<?= $escape($klIdOpt); ?>" <?= $kelasIdInput === $klIdOpt ? 'selected' : ''; ?>>
+                <?= $escape((string) $klOpt['nama_kelas']); ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+
+        <div class="col-12 d-flex justify-content-end">
+          <button type="submit" class="btn btn-tosca fw-semibold px-4 rounded-3">
+            <i class="bi bi-person-plus me-1"></i> Simpan Data Wali Murid
           </button>
         </div>
       </form>
     </div>
-  </div>
+  </section>
+
+  <section class="card akademika-card border-0 rounded-4">
+    <div class="card-body p-4">
+      <h2 class="h6 fw-bold text-tosca-dark mb-1">Data Wali Murid Per Kelas</h2>
+      <p class="text-muted small mb-3">Klik salah satu kotak kelas untuk membuka halaman <code>per_kelas.php</code> sesuai kelas anak (termasuk rombel A - C).</p>
+
+      <div class="row g-3 mb-3">
+        <?php foreach (['1', '2', '3', '4', '5', '6'] as $tgkBox): ?>
+          <?php $jmlWaliBox = (int) $countPerKelas[$tgkBox]; ?>
+          <div class="col-6 col-md-4 col-lg-2">
+            <a href="<?= $escape($linkPerKelas($tgkBox)); ?>"
+               class="d-block text-center text-decoration-none p-3 rounded-3 border bg-white h-100 text-tosca-dark">
+              <div class="fw-bold">Kelas <?= $tgkBox; ?></div>
+              <div class="small text-muted mb-2"><?= $escape($rombelHint[$tgkBox]); ?></div>
+              <span class="badge rounded-pill <?= $jmlWaliBox > 0 ? 'text-bg-primary' : 'text-bg-light border text-muted'; ?>">
+                <?= $jmlWaliBox; ?> Wali
+              </span>
+            </a>
+          </div>
+        <?php endforeach; ?>
+      </div>
+
+      <div class="row g-2">
+        <div class="col-12 col-md-6">
+          <a href="<?= $escape($linkPerKelas('tanpa_kelas')); ?>"
+             class="btn btn-light border w-100 py-2 rounded-3 small fw-semibold">
+            <i class="bi bi-folder2-open me-1"></i> Lihat Wali Murid Belum Ada Kelas Anak (<?= (int) $countTanpaKelas; ?>)
+          </a>
+        </div>
+        <div class="col-12 col-md-6">
+          <a href="<?= $escape($linkPerKelas('semua')); ?>"
+             class="btn btn-light border w-100 py-2 rounded-3 small fw-semibold">
+            <i class="bi bi-people me-1"></i> Lihat Semua Data Wali Murid (<?= count($semuaWali); ?>)
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
 </div>
 
 <script>
@@ -1039,34 +748,6 @@ document.addEventListener('DOMContentLoaded', function () {
       if (kId !== '') {
         selectKelas.value = kId;
       }
-    });
-  }
-
-  const modalEditWali = document.getElementById('modalEditWaliMurid');
-  const editSiswaSelect = document.getElementById('editSiswaWaliSelect');
-  const editKelasSelect = document.getElementById('editKelasWaliSelect');
-
-  if (editSiswaSelect && editKelasSelect) {
-    editSiswaSelect.addEventListener('change', function () {
-      const opt = editSiswaSelect.options[editSiswaSelect.selectedIndex];
-      const kId = opt ? (opt.getAttribute('data-kelas-id') || '') : '';
-      if (kId !== '') {
-        editKelasSelect.value = kId;
-      }
-    });
-  }
-
-  if (modalEditWali) {
-    modalEditWali.addEventListener('show.bs.modal', function (event) {
-      const tombol = event.relatedTarget;
-      if (!tombol) return;
-
-      document.getElementById('editIdWaliPk').value = tombol.getAttribute('data-id') || '';
-      document.getElementById('editKodeWaliInput').value = tombol.getAttribute('data-kode') || '';
-      document.getElementById('editNamaWaliInput').value = tombol.getAttribute('data-nama') || '';
-      document.getElementById('editNoHpWaliInput').value = tombol.getAttribute('data-hp') || '';
-      if (editSiswaSelect) editSiswaSelect.value = tombol.getAttribute('data-siswa-id') || '';
-      if (editKelasSelect) editKelasSelect.value = tombol.getAttribute('data-kelas-id') || '';
     });
   }
 });
