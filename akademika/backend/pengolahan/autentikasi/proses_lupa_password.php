@@ -6,7 +6,11 @@ require_once __DIR__ . '/../bantuan/token_keamanan.php';
 require_once __DIR__ . '/../bantuan/functions.php';
 require_once __DIR__ . '/../konfigurasi/Database.php';
 
-mulaiSessionAman();
+if (function_exists('mulaiSessionAman')) {
+    mulaiSessionAman();
+} elseif (session_status() !== PHP_SESSION_ACTIVE) {
+    session_start();
+}
 
 $setFlash = static function (string $tipe, string $pesan): void {
     if (function_exists('setFlashPesan')) {
@@ -33,7 +37,7 @@ foreach (['token_keamanan_form', 'csrf_token', 'token'] as $fieldToken) {
 
 $tokenValid = function_exists('validasiTokenKeamanan') ? (bool) validasiTokenKeamanan($tokenPost) : true;
 if (!$tokenValid) {
-    $setFlash('danger', 'Token keamanan tidak valid. Silakan coba lagi.');
+    $setFlash('danger', 'Token keamanan tidak valid. Silakan muat ulang halaman lalu coba lagi.');
     header('Location: ' . $redirectUrl);
     exit;
 }
@@ -42,37 +46,61 @@ $aksi     = trim((string) ($_POST['aksi'] ?? 'ajukan'));
 $username = trim((string) ($_POST['username'] ?? ''));
 
 if ($username === '') {
-    $setFlash('danger', 'Username wajib diisi.');
+    $setFlash('danger', 'Username / NIP / NIS wajib diisi.');
     header('Location: ' . $redirectUrl);
     exit;
 }
 
 $pdo = null;
 if (class_exists('Database')) {
-    $db = new Database();
-    if (method_exists($db, 'getKoneksi')) {
-        $conn = $db->getKoneksi();
-        if ($conn instanceof PDO) {
-            $pdo = $conn;
+    try {
+        $db = new Database();
+        if (method_exists($db, 'getKoneksi')) {
+            $conn = $db->getKoneksi();
+            if ($conn instanceof PDO) {
+                $pdo = $conn;
+            }
+        } elseif (property_exists($db, 'koneksi') && $db->koneksi instanceof PDO) {
+            $pdo = $db->koneksi;
         }
-    } elseif (property_exists($db, 'koneksi') && $db->koneksi instanceof PDO) {
-        $pdo = $db->koneksi;
+    } catch (Throwable $e) {
+        error_log('Koneksi DB proses_lupa_password gagal: ' . $e->getMessage());
+        $pdo = null;
     }
 }
 
 if (!($pdo instanceof PDO)) {
-    $setFlash('danger', 'Koneksi database gagal.');
+    $setFlash('danger', 'Koneksi database gagal. Silakan coba beberapa saat lagi.');
     header('Location: ' . $redirectUrl);
     exit;
 }
 
 try {
-    $stmtUser = $pdo->prepare('SELECT `id`, `username` FROM `users` WHERE LOWER(`username`) = LOWER(:username) LIMIT 1');
-    $stmtUser->execute([':username' => $username]);
+    $kolUsers = [];
+    $stmtColUsers = $pdo->query('SHOW COLUMNS FROM `users`');
+    if ($stmtColUsers) {
+        foreach ($stmtColUsers->fetchAll(PDO::FETCH_ASSOC) as $colRow) {
+            if (!empty($colRow['Field'])) {
+                $kolUsers[] = (string) $colRow['Field'];
+            }
+        }
+    }
+
+    $kondisiCari = ['LOWER(`username`) = LOWER(:identitas)'];
+    if (in_array('nip', $kolUsers, true)) {
+        $kondisiCari[] = 'LOWER(COALESCE(`nip`, \'\')) = LOWER(:identitas)';
+    }
+    if (in_array('nis', $kolUsers, true)) {
+        $kondisiCari[] = 'LOWER(COALESCE(`nis`, \'\')) = LOWER(:identitas)';
+    }
+
+    $sqlCariUser = 'SELECT `id`, `username` FROM `users` WHERE (' . implode(' OR ', $kondisiCari) . ') LIMIT 1';
+    $stmtUser = $pdo->prepare($sqlCariUser);
+    $stmtUser->execute([':identitas' => $username]);
     $user = $stmtUser->fetch(PDO::FETCH_ASSOC);
 
     if (!$user) {
-        $setFlash('danger', 'Username tidak ditemukan.');
+        $setFlash('danger', 'Akun dengan username / NIP / NIS tersebut tidak ditemukan.');
         header('Location: ' . $redirectUrl);
         exit;
     }
@@ -149,7 +177,7 @@ try {
         $pdo->commit();
 
         unset($_SESSION['lupa_pw_state']);
-        $setFlash('success', 'Password berhasil di ganti. Silakan masuk dengan password baru Anda.');
+        $setFlash('success', 'Password berhasil diganti. Silakan masuk dengan password baru Anda.');
         header('Location: ' . $redirectUrl);
         exit;
     }
@@ -182,10 +210,11 @@ try {
     $_SESSION['lupa_pw_state']['status'] = 'menunggu';
     $setFlash('info', "Pengajuan reset password untuk username \"{$usernameAsli}\" terkirim. Menunggu persetujuan Admin (maksimal 8 jam setelah disetujui).");
 } catch (Throwable $e) {
-    if ($pdo->inTransaction()) {
+    if ($pdo instanceof PDO && $pdo->inTransaction()) {
         $pdo->rollBack();
     }
-    $setFlash('danger', 'Gagal memproses lupa password: ' . $e->getMessage());
+    error_log('Kesalahan proses_lupa_password: ' . $e->getMessage());
+    $setFlash('danger', 'Terjadi kesalahan saat memproses permintaan reset password. Silakan coba lagi.');
 }
 
 header('Location: ' . $redirectUrl);

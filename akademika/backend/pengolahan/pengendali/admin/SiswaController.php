@@ -21,7 +21,6 @@ if (function_exists('mulaiSessionAman')) {
     session_start();
 }
 
-// Sesuaikan awalan khusus lokal sekolah (NIS) dan nasional (NISN)
 $awalanNis  = 'NIS-';
 $awalanNisn = '00';
 
@@ -61,6 +60,20 @@ $alihkanKe      = static function (string $url) use ($tujuanRedirect): void {
     exit;
 };
 
+$simpanFlash = static function (string $tipe, string $pesan): void {
+    if (function_exists('setFlashPesan')) {
+        setFlashPesan($tipe, $pesan);
+    }
+    $_SESSION['flash'] = ['tipe' => $tipe, 'pesan' => $pesan];
+    if ($tipe === 'success') {
+        $_SESSION['pesan_sukses'] = $pesan;
+        unset($_SESSION['pesan_error']);
+    } else {
+        $_SESSION['pesan_error'] = $pesan;
+        unset($_SESSION['pesan_sukses']);
+    }
+};
+
 $roleAktif = strtolower((string) ($_SESSION['role_aktif'] ?? ($_SESSION['role'] ?? '')));
 if (class_exists('PerantaraPeran') && method_exists('PerantaraPeran', 'roleAktif')) {
     $roleDariPerantara = strtolower((string) PerantaraPeran::roleAktif());
@@ -70,9 +83,7 @@ if (class_exists('PerantaraPeran') && method_exists('PerantaraPeran', 'roleAktif
 }
 
 if ($roleAktif !== 'admin') {
-    if (function_exists('setFlashPesan')) {
-        setFlashPesan('danger', 'Akses ditolak. Halaman ini khusus Admin.');
-    }
+    $simpanFlash('danger', 'Akses ditolak. Halaman ini khusus Admin.');
     $alihkanKe($tujuanRedirect);
 }
 
@@ -82,11 +93,17 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 $token = $_POST['token_keamanan_form'] ?? null;
 if (!validasiTokenKeamanan(is_string($token) ? $token : null)) {
-    setFlashPesan('danger', 'Token keamanan form tidak valid. Silakan coba lagi.');
+    $simpanFlash('danger', 'Token keamanan form tidak valid. Silakan coba lagi.');
     $alihkanKe($tujuanRedirect);
 }
 
-$sinkronAkunWaliMurid = static function (PDO $dbConn, string $nis, string $namaSiswa, ?string $tanggalLahir): void {
+$sinkronAkunWaliMurid = static function (
+    PDO $dbConn,
+    string $nis,
+    string $namaSiswa,
+    ?string $tanggalLahir,
+    ?string $nisLama = null
+): void {
     $nisBersih = trim($nis);
     if ($nisBersih === '') {
         return;
@@ -139,15 +156,29 @@ $sinkronAkunWaliMurid = static function (PDO $dbConn, string $nis, string $namaS
     $hashPw      = password_hash($passwordAwal, PASSWORD_DEFAULT);
     $namaAkunWali = 'Wali ' . trim($namaSiswa);
 
-    $stmtCari = $dbConn->prepare('SELECT `id` FROM `users` WHERE LOWER(`username`) = LOWER(:username) LIMIT 1');
-    $stmtCari->execute(['username' => $nisBersih]);
-    $userId = (int) ($stmtCari->fetchColumn() ?: 0);
+    $userId = 0;
+    $nisLamaBersih = $nisLama !== null ? trim($nisLama) : '';
+    if ($nisLamaBersih !== '' && strcasecmp($nisLamaBersih, $nisBersih) !== 0) {
+        $stmtCariLama = $dbConn->prepare('SELECT `id` FROM `users` WHERE LOWER(`username`) = LOWER(:username_lama) LIMIT 1');
+        $stmtCariLama->execute(['username_lama' => $nisLamaBersih]);
+        $userId = (int) ($stmtCariLama->fetchColumn() ?: 0);
+    }
+
+    if ($userId <= 0) {
+        $stmtCari = $dbConn->prepare('SELECT `id` FROM `users` WHERE LOWER(`username`) = LOWER(:username) LIMIT 1');
+        $stmtCari->execute(['username' => $nisBersih]);
+        $userId = (int) ($stmtCari->fetchColumn() ?: 0);
+    }
 
     if ($userId > 0) {
-        $setParts = ["`{$kolomPassword}` = :password_val"];
+        $setParts = [
+            '`username` = :username_baru',
+            "`{$kolomPassword}` = :password_val",
+        ];
         $params   = [
-            'password_val' => $hashPw,
-            'id'           => $userId,
+            'username_baru' => $nisBersih,
+            'password_val'  => $hashPw,
+            'id'            => $userId,
         ];
 
         if ($kolomNama !== null) {
@@ -239,8 +270,8 @@ try {
         $nisRaw       = bersihkanTeks($_POST['nis'] ?? '');
         $nisnRaw      = bersihkanTeks($_POST['nisn'] ?? '');
         $nis          = $nisRaw !== '' ? $terapkanAwalan($nisRaw, $awalanNis) : '';
-        $nisn         = $nisnRaw !== '' ? $terapkanAwalan($nisnRaw, $awalanNisn) : '';
-        $nisDiproses  = $nis;
+        $nisn         = $nisnRaw !== '' ?$terapkanAwalan($nisnRaw,$awalanNisn) : '';
+        $nisDiproses  =$nis;
         $namaSiswa    = bersihkanTeks($_POST['nama_siswa'] ?? '');
         $jenisKelamin = strtoupper(bersihkanTeks($_POST['jenis_kelamin'] ?? ''));
         $tanggalLahir = bersihkanTeks($_POST['tanggal_lahir'] ?? '');
@@ -252,45 +283,50 @@ try {
             throw new InvalidArgumentException('NIS, NISN, nama siswa, dan jenis kelamin (L/P) wajib diisi.');
         }
 
-        $stmtCekNis = $pdo->prepare('SELECT `id` FROM `siswa` WHERE `nis` = :nis LIMIT 1');
-        $stmtCekNis->execute([':nis' => $nis]);
+        $stmtCekNis =$pdo->prepare('SELECT `id` FROM `siswa` WHERE `nis` = :nis LIMIT 1');
+        $stmtCekNis->execute([':nis' =>$nis]);
         if ($stmtCekNis->fetchColumn() !== false) {
-            setFlashPesan('danger', "NIS '{$nis}' sudah terdaftar. Silakan gunakan NIS lain.");
+            $simpanFlash('danger', "NIS '{$nis}' sudah terdaftar. Silakan gunakan NIS lain.");
             $alihkanKe($tujuanRedirect);
         }
 
-        $tglValid = $tanggalLahir !== '' ? $tanggalLahir : null;
-        $idBaru   = $siswaModel->tambah(
-            $nis,
-            $nisn,
-            $namaSiswa,
-            $jenisKelamin,
-            $tglValid,
-            $alamat !== '' ? $alamat : null,
-            $kelasId > 0 ? $kelasId : null,
-            $statusAktif
+        $tglValid = $tanggalLahir !== '' ?$tanggalLahir : null;
+        $idBaru   =$siswaModel->tambah(
+            $nis,$nisn,
+            $namaSiswa,$jenisKelamin,
+            $tglValid,$alamat !== '' ? $alamat : null,$kelasId > 0 ? $kelasId : null,$statusAktif
         );
 
-        $sinkronAkunWaliMurid($pdo, $nis, $namaSiswa, $tglValid);
+        $sinkronAkunWaliMurid($pdo,$nis, $namaSiswa,$tglValid);
 
-        $logModel->catat(
-            $userId,
-            $namaPengguna,
-            $roleAktif,
+        $logModel->catat($userId,
+            $namaPengguna,$roleAktif,
             'TAMBAH_SISWA',
-            'Menambahkan data siswa baru: ' . $namaSiswa . ' (NIS: ' . $nis . ')',
+            'Menambahkan data siswa baru: ' . $namaSiswa . ' (NIS: ' .$nis . ')',
             'siswa_id:' . $idBaru
         );
 
-        setFlashPesan('success', 'Data siswa dan akun wali murid (NIS: ' . $nis . ') berhasil ditambahkan.');
+        $simpanFlash('success', 'Data siswa dan akun wali murid (NIS: ' .$nis . ') berhasil ditambahkan.');
+
+        $tujuanSetelahTambah = '../../../../index.php?halaman=siswa_kelas&tingkat=semua';
+        if ($kelasId > 0) {
+            $stmtKls =$pdo->prepare('SELECT `nama_kelas` FROM `kelas` WHERE `id` = :id LIMIT 1');
+            $stmtKls->execute([':id' =>$kelasId]);
+            $namaKls = trim((string) ($stmtKls->fetchColumn() ?: ''));
+            if (preg_match('/^([1-6])/', $namaKls, $mTgk)) {$tujuanSetelahTambah = '../../../../index.php?halaman=siswa_kelas&tingkat=' . $mTgk[1] . '&kelas_id=' .$kelasId;
+            }
+        }
+        $alihkanKe($tujuanSetelahTambah);
     } elseif ($aksi === 'edit') {
         $id           = (int) ($_POST['id'] ?? 0);
-        $dataLama     = $id > 0 ? $siswaModel->cariBerdasarkanId($id) : null;
-        $nis          = $dataLama !== null ? trim((string) ($dataLama['nis'] ?? '')) : bersihkanTeks($_POST['nis'] ?? '');
+        $dataLama     =$id > 0 ? $siswaModel->cariBerdasarkanId($id) : null;
+        $nisLama      = $dataLama !== null ? trim((string) ($dataLama['nis'] ?? '')) : '';
+        $nisInput     = bersihkanTeks($_POST['nis'] ?? '');
+        $nis          =$nisInput !== '' ? $terapkanAwalan($nisInput, $awalanNis) :$nisLama;
         $nisnLama     = $dataLama !== null ? trim((string) ($dataLama['nisn'] ?? '')) : '';
         $nisnInput    = bersihkanTeks($_POST['nisn'] ?? '');
-        $nisn         = $nisnLama !== '' ? $nisnLama : ($nisnInput !== '' ? $terapkanAwalan($nisnInput, $awalanNisn) : '');
-        $nisDiproses  = $nis;
+        $nisn         =$nisnInput !== '' ? $terapkanAwalan($nisnInput, $awalanNisn) :$nisnLama;
+        $nisDiproses  =$nis;
         $namaSiswa    = bersihkanTeks($_POST['nama_siswa'] ?? '');
         $jenisKelamin = strtoupper(bersihkanTeks($_POST['jenis_kelamin'] ?? ''));
         $tanggalLahir = bersihkanTeks($_POST['tanggal_lahir'] ?? '');
@@ -298,35 +334,41 @@ try {
         $kelasId      = (int) ($_POST['kelas_id'] ?? 0);
         $statusAktif  = isset($_POST['status_aktif']) ? 1 : 0;
 
-        if ($id <= 0 || $dataLama === null || !wajibDiisi($nis) || !wajibDiisi($nisn) || !wajibDiisi($namaSiswa) || !in_array($jenisKelamin, ['L', 'P'], true)) {
+        if ($id <= 0 ||$dataLama === null || !wajibDiisi($nis) || !wajibDiisi($nisn) || !wajibDiisi($namaSiswa) || !in_array($jenisKelamin, ['L', 'P'], true)) {
             throw new InvalidArgumentException('Data edit siswa tidak lengkap atau tidak valid.');
         }
 
-        $tglValid = $tanggalLahir !== '' ? $tanggalLahir : null;
-        $siswaModel->perbarui(
-            $id,
-            $nis,
-            $nisn,
-            $namaSiswa,
-            $jenisKelamin,
-            $tglValid,
-            $alamat !== '' ? $alamat : null,
-            $kelasId > 0 ? $kelasId : null,
-            $statusAktif
+        $stmtCekNis =$pdo->prepare('SELECT `id` FROM `siswa` WHERE `nis` = :nis AND `id` != :id LIMIT 1');
+        $stmtCekNis->execute([':nis' => $nis, ':id' =>$id]);
+        if ($stmtCekNis->fetchColumn() !== false) {
+            $simpanFlash('danger', "NIS '{$nis}' sudah terdaftar pada siswa lain. Silakan gunakan NIS lain.");
+            $alihkanKe($tujuanRedirect);
+        }
+
+        $stmtCekNisn =$pdo->prepare('SELECT `id` FROM `siswa` WHERE `nisn` = :nisn AND `id` != :id LIMIT 1');
+        $stmtCekNisn->execute([':nisn' => $nisn, ':id' =>$id]);
+        if ($stmtCekNisn->fetchColumn() !== false) {
+            $simpanFlash('danger', "NISN '{$nisn}' sudah terdaftar pada siswa lain. Silakan gunakan NISN lain.");
+            $alihkanKe($tujuanRedirect);
+        }
+
+        $tglValid = $tanggalLahir !== '' ?$tanggalLahir : null;
+        $siswaModel->perbarui($id,
+            $nis,$nisn,
+            $namaSiswa,$jenisKelamin,
+            $tglValid,$alamat !== '' ? $alamat : null,$kelasId > 0 ? $kelasId : null,$statusAktif
         );
 
-        $sinkronAkunWaliMurid($pdo, $nis, $namaSiswa, $tglValid);
+        $sinkronAkunWaliMurid($pdo, $nis,$namaSiswa, $tglValid,$nisLama);
 
-        $logModel->catat(
-            $userId,
-            $namaPengguna,
-            $roleAktif,
+        $logModel->catat($userId,
+            $namaPengguna,$roleAktif,
             'EDIT_SISWA',
-            'Memperbarui data siswa: ' . $namaSiswa . ' (NIS: ' . $nis . ')',
+            'Memperbarui data siswa: ' . $namaSiswa . ' (NIS: ' . $nis . ', NISN: ' .$nisn . ')',
             'siswa_id:' . $id
         );
 
-        setFlashPesan('success', 'Data berhasil diupdate.');
+        $simpanFlash('success', 'Data berhasil diupdate.');
     } elseif ($aksi === 'hapus') {
         $id = (int) ($_POST['id'] ?? 0);
         if ($id <= 0) {
@@ -336,30 +378,27 @@ try {
         $dataLama = $siswaModel->cariBerdasarkanId($id);
         $siswaModel->hapus($id);
 
-        $labelSiswa = $dataLama !== null ? (string) $dataLama['nama_siswa'] : 'ID #' . $id;
-        $logModel->catat(
-            $userId,
-            $namaPengguna,
-            $roleAktif,
+        $labelSiswa =$dataLama !== null ? (string) $dataLama['nama_siswa'] : 'ID #' . $id;
+        $logModel->catat($userId,
+            $namaPengguna,$roleAktif,
             'HAPUS_SISWA',
             'Menghapus data siswa: ' . $labelSiswa,
             'siswa_id:' . $id
         );
 
-        setFlashPesan('success', 'Data siswa berhasil dihapus.');
+        $simpanFlash('success', 'Data siswa berhasil dihapus.');
     } else {
         throw new InvalidArgumentException('Aksi pengelolaan siswa tidak dikenali.');
     }
 } catch (Throwable $e) {
-    $pesanErrorSql = $e->getMessage();
-    $sqlState      = $e instanceof PDOException ? (string) $e->getCode() : '';
-    $driverCode    = ($e instanceof PDOException && isset($e->errorInfo[1])) ? (int) $e->errorInfo[1] : 0;
+    $pesanErrorSql =$e->getMessage();
+    $sqlState      =$e instanceof PDOException ? (string) $e->getCode() : '';
+    $driverCode    = ($e instanceof PDOException && isset($e->errorInfo[1])) ? (int)$e->errorInfo[1] : 0;
 
-    if ($sqlState === '23000' || $driverCode === 1062 || str_contains($pesanErrorSql, '1062 Duplicate entry')) {
-        $labelNis = $nisDiproses !== '' ? " '{$nisDiproses}'" : '';
-        setFlashPesan('danger', "NIS{$labelNis} sudah terdaftar. Silakan gunakan NIS lain.");
+    if ($sqlState === '23000' ||$driverCode === 1062 || str_contains($pesanErrorSql, '1062 Duplicate entry')) {$labelNis = $nisDiproses !== '' ? " '{$nisDiproses}'" : '';
+        $simpanFlash('danger', "NIS atau NISN{$labelNis} sudah terdaftar. Silakan gunakan data lain.");
     } else {
-        setFlashPesan('danger', 'Gagal memproses data siswa: ' . $pesanErrorSql);
+        $simpanFlash('danger', 'Gagal memproses data siswa: ' .$pesanErrorSql);
     }
 }
 

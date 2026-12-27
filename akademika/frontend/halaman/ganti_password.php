@@ -21,15 +21,35 @@ if (function_exists('buatTokenKeamanan')) {
     $tokenKeamananForm = $_SESSION['token_keamanan_form'];
 }
 
-$flashHalaman = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
-if ($flashHalaman === null && !empty($_SESSION['flash']) && is_array($_SESSION['flash'])) {
-    $flashHalaman = $_SESSION['flash'];
+$flashMentah = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
+if ($flashMentah === null && !empty($_SESSION['flash']) && is_array($_SESSION['flash'])) {
+    $flashMentah = $_SESSION['flash'];
     unset($_SESSION['flash']);
 }
+
+$flashHalaman = null;
+if (is_array($flashMentah)) {
+    $teksFlash = trim((string) ($flashMentah['pesan'] ?? $flashMentah['message'] ?? ''));
+    if ($teksFlash !== '' && stripos($teksFlash, 'Selamat datang kembali') !== 0) {
+        $tipeFlash = strtolower((string) ($flashMentah['tipe'] ?? $flashMentah['type'] ?? 'info'));
+        $alertClass = match ($tipeFlash) {
+            'error', 'danger', 'gagal' => 'alert-danger',
+            'warning', 'peringatan'    => 'alert-warning',
+            'info'                     => 'alert-info',
+            default                    => 'alert-success',
+        };
+        $flashHalaman = [
+            'class' => $alertClass,
+            'pesan' => $teksFlash,
+        ];
+    }
+}
 ?>
+
 <?php if ($flashHalaman !== null): ?>
-  <div class="alert alert-<?= $escape((string) ($flashHalaman['tipe'] ?? 'info')); ?> rounded-3 mb-3" role="alert">
-    <?= $escape((string) ($flashHalaman['pesan'] ?? '')); ?>
+  <div class="alert <?= $escape($flashHalaman['class']); ?> alert-dismissible fade show rounded-3 mb-3" role="alert">
+    <?= $escape($flashHalaman['pesan']); ?>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
   </div>
 <?php endif; ?>
 
@@ -61,8 +81,8 @@ if ($flashHalaman === null && !empty($_SESSION['flash']) && is_array($_SESSION['
               <label for="password_lama" class="form-label small fw-semibold text-tosca-dark">Password Saat Ini / Password Awal</label>
               <div class="input-group">
                 <input type="password" id="password_lama" name="password_lama" class="form-control" required autocomplete="current-password">
-                <button class="btn btn-outline-secondary toggle-pw-form" type="button" data-target="password_lama" aria-label="Lihat atau sembunyikan password saat ini" style="border-color: #dee2e6;">
-                  <i class="bi bi-eye"></i>
+                <button class="btn btn-light border toggle-pw-form" type="button" data-target="password_lama" aria-label="Lihat atau sembunyikan password saat ini" style="background-color:#ffffff !important;color:#2c2742 !important;border-color:#dee2e6 !important;">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
               </div>
             </div>
@@ -71,8 +91,8 @@ if ($flashHalaman === null && !empty($_SESSION['flash']) && is_array($_SESSION['
               <label for="password_baru" class="form-label small fw-semibold text-tosca-dark">Password Baru</label>
               <div class="input-group">
                 <input type="password" id="password_baru" name="password_baru" class="form-control" minlength="6" required autocomplete="new-password">
-                <button class="btn btn-outline-secondary toggle-pw-form" type="button" data-target="password_baru" aria-label="Lihat atau sembunyikan password baru" style="border-color: #dee2e6;">
-                  <i class="bi bi-eye"></i>
+                <button class="btn btn-light border toggle-pw-form" type="button" data-target="password_baru" aria-label="Lihat atau sembunyikan password baru" style="background-color:#ffffff !important;color:#2c2742 !important;border-color:#dee2e6 !important;">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
               </div>
             </div>
@@ -81,8 +101,8 @@ if ($flashHalaman === null && !empty($_SESSION['flash']) && is_array($_SESSION['
               <label for="konfirmasi_password" class="form-label small fw-semibold text-tosca-dark">Konfirmasi Password Baru</label>
               <div class="input-group">
                 <input type="password" id="konfirmasi_password" name="konfirmasi_password" class="form-control" minlength="6" required autocomplete="new-password">
-                <button class="btn btn-outline-secondary toggle-pw-form" type="button" data-target="konfirmasi_password" aria-label="Lihat atau sembunyikan konfirmasi password" style="border-color: #dee2e6;">
-                  <i class="bi bi-eye"></i>
+                <button class="btn btn-light border toggle-pw-form" type="button" data-target="konfirmasi_password" aria-label="Lihat atau sembunyikan konfirmasi password" style="background-color:#ffffff !important;color:#2c2742 !important;border-color:#dee2e6 !important;">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
               </div>
             </div>
@@ -98,19 +118,26 @@ if ($flashHalaman === null && !empty($_SESSION['flash']) && is_array($_SESSION['
 </div>
 
 <script>
-  document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('.toggle-pw-form').forEach((btn) => {
-      btn.addEventListener('click', function () {
-        const targetId = this.getAttribute('data-target');
-        const inputEl = document.getElementById(targetId);
-        const iconEl = this.querySelector('i');
-        if (!inputEl || !iconEl) return;
+  (function () {
+    var SVG_MATA_BUKA = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+    var SVG_MATA_TUTUP = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
 
-        const isPw = inputEl.type === 'password';
-        inputEl.type = isPw ? 'text' : 'password';
-        iconEl.classList.toggle('bi-eye', !isPw);
-        iconEl.classList.toggle('bi-eye-slash', isPw);
+    document.querySelectorAll('.toggle-pw-form').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+
+        var targetId = btn.getAttribute('data-target');
+        var inputEl = targetId ? document.getElementById(targetId) : null;
+        if (!inputEl) {
+          var grp = btn.closest('.input-group');
+          inputEl = grp ? grp.querySelector('input') : null;
+        }
+        if (!inputEl) return;
+
+        var sedangTersembunyi = inputEl.getAttribute('type') === 'password';
+        inputEl.setAttribute('type', sedangTersembunyi ? 'text' : 'password');
+        btn.innerHTML = sedangTersembunyi ? SVG_MATA_TUTUP : SVG_MATA_BUKA;
       });
     });
-  });
+  })();
 </script>

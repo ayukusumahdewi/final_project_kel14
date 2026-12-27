@@ -1,4 +1,9 @@
 (() => {
+  const SVG_MATA_BUKA =
+    '<svg class="ikon-mata-buka" xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const SVG_MATA_TUTUP =
+    '<svg class="ikon-mata-tutup" xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+
   const renderCharts = () => {
     if (typeof Chart === 'undefined') return;
 
@@ -80,6 +85,107 @@
     }
   };
 
+  const sinkronIkonTombolForm = (btn, sedangTerlihat) => {
+    if (!btn) return;
+    const ikon = btn.querySelector('i');
+    if (ikon) {
+      ikon.classList.toggle('bi-eye', !sedangTerlihat);
+      ikon.classList.toggle('bi-eye-slash', sedangTerlihat);
+      return;
+    }
+    btn.innerHTML = sedangTerlihat ? SVG_MATA_TUTUP : SVG_MATA_BUKA;
+  };
+
+  const togglePasswordElemen = (btn, inputEl, iconEl) => {
+    if (!inputEl) return;
+    const isPw = inputEl.type === 'password';
+    inputEl.type = isPw ? 'text' : 'password';
+    const ikon = iconEl || (btn ? btn.querySelector('i') : null);
+    if (ikon) {
+      ikon.classList.toggle('bi-eye', !isPw);
+      ikon.classList.toggle('bi-eye-slash', isPw);
+    }
+  };
+
+  const pasangToggleSidebar = () => {
+    const btn = document.getElementById('btnToggleSidebar');
+    const sidebar = document.getElementById('sidebarUtama') || document.querySelector('.akademika-sidebar');
+
+    if (window.innerWidth < 992 && !document.body.dataset.sidebarInit) {
+      document.body.dataset.sidebarInit = '1';
+      document.body.classList.add('sidebar-tertutup');
+    }
+
+    if (btn) {
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        document.body.classList.toggle('sidebar-tertutup');
+      };
+    }
+
+    if (sidebar && !sidebar.dataset.navBound) {
+      sidebar.dataset.navBound = '1';
+      sidebar.querySelectorAll('a.nav-link').forEach((link) => {
+        link.addEventListener('click', () => {
+          if (window.innerWidth < 992) {
+            document.body.classList.add('sidebar-tertutup');
+          }
+        });
+      });
+    }
+  };
+
+  document.addEventListener('click', (e) => {
+    const targetEl = e.target instanceof Element ? e.target : null;
+    if (!targetEl) return;
+
+    const btnForm = targetEl.closest('.toggle-pw-form');
+    if (btnForm) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      const targetId = btnForm.getAttribute('data-target');
+      let inputEl = targetId ? document.getElementById(targetId) : null;
+      if (!inputEl) {
+        const grp = btnForm.closest('.input-group');
+        inputEl = grp ? grp.querySelector('input') : null;
+      }
+      if (!inputEl) return;
+
+      const sedangTersembunyi = inputEl.type === 'password';
+      inputEl.type = sedangTersembunyi ? 'text' : 'password';
+      sinkronIkonTombolForm(btnForm, sedangTersembunyi);
+      return;
+    }
+
+    const btnLogin = targetEl.closest('#btnTogglePassword');
+    if (btnLogin) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      const inputPass = document.getElementById('password');
+      const ikonPass = document.getElementById('ikonMataLogin') || document.getElementById('ikonTogglePassword') || btnLogin.querySelector('i');
+      togglePasswordElemen(btnLogin, inputPass, ikonPass);
+      return;
+    }
+
+    const btn = targetEl.closest('#btnToggleSidebar');
+    if (btn) {
+      e.preventDefault();
+      e.stopPropagation();
+      document.body.classList.toggle('sidebar-tertutup');
+      return;
+    }
+
+    if (window.innerWidth < 992 && !document.body.classList.contains('sidebar-tertutup')) {
+      const klikSidebar = targetEl.closest('#sidebarUtama, .akademika-sidebar');
+      if (!klikSidebar) {
+        document.body.classList.add('sidebar-tertutup');
+      }
+    }
+  }, true);
+
   document.addEventListener('DOMContentLoaded', () => {
     const revealEls = Array.from(document.querySelectorAll('.ak-reveal, main .card, main .alert'));
     revealEls.forEach((el, idx) => {
@@ -101,9 +207,6 @@
     const kelompokInput = document.getElementById('loginSebagai');
     const labelId = document.getElementById('labelIdentifier');
     const inputId = document.getElementById('username');
-    const btnTogglePass = document.getElementById('btnTogglePassword');
-    const inputPass = document.getElementById('password');
-    const ikonPass = document.getElementById('ikonTogglePassword');
 
     const sinkronPeran = (radio) => {
       if (!radio) return;
@@ -125,21 +228,15 @@
       });
     }
 
-    if (btnTogglePass && inputPass && ikonPass) {
-      btnTogglePass.addEventListener('click', () => {
-        const tersembunyi = inputPass.type === 'password';
-        inputPass.type = tersembunyi ? 'text' : 'password';
-        ikonPass.classList.toggle('bi-eye', !tersembunyi);
-        ikonPass.classList.toggle('bi-eye-slash', tersembunyi);
-      });
-    }
+    pasangToggleSidebar();
 
-    const btnToggleSidebar = document.getElementById('btnToggleSidebar');
-    if (btnToggleSidebar) {
-      btnToggleSidebar.addEventListener('click', () => {
-        document.body.classList.toggle('sidebar-tertutup');
-      });
-    }
+    window.addEventListener('resize', () => {
+      if (window.innerWidth >= 992) {
+        document.body.classList.remove('sidebar-tertutup');
+      } else {
+        document.body.classList.add('sidebar-tertutup');
+      }
+    });
 
     const sisaDetikRaw = Number(document.body.dataset.sisaDetik || 0);
     if (Number.isFinite(sisaDetikRaw) && sisaDetikRaw > 0) {
@@ -151,5 +248,8 @@
     renderCharts();
   });
 
-  window.addEventListener('load', renderCharts);
+  window.addEventListener('load', () => {
+    pasangToggleSidebar();
+    renderCharts();
+  });
 })();

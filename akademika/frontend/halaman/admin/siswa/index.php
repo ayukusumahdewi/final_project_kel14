@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
 $roleCek = strtolower((string) ($roleAktif ?? ($_SESSION['role_aktif'] ?? ($_SESSION['role'] ?? ''))));
 if ($roleCek !== 'admin') {
     echo '<div class="alert alert-danger rounded-3 ak-reveal ak-visible">Akses ditolak. Halaman ini khusus Admin.</div>';
@@ -44,18 +48,41 @@ $ambilKolom = static function (?PDO $dbConn, string $tabel): array {
     return $kolom;
 };
 
+$ambilFlashSession = static function (array $keys): ?string {
+    foreach ($keys as $k) {
+        if (!empty($_SESSION[$k]) && is_string($_SESSION[$k])) {
+            $val = trim($_SESSION[$k]);
+            unset($_SESSION[$k]);
+            if ($val !== '') {
+                return $val;
+            }
+        }
+    }
+    return null;
+};
+
+$pesanSuksesFlash = $ambilFlashSession([
+    'pesan_sukses_siswa',
+    'flash_sukses_siswa',
+    'pesan_sukses',
+    'flash_sukses',
+    'sukses',
+]);
+
+$pesanErrorFlash = $ambilFlashSession([
+    'pesan_error_siswa',
+    'flash_error_siswa',
+    'pesan_error',
+    'flash_error',
+    'error',
+]);
+
 $awalanNis  = 'NIS-';
 $awalanNisn = '00';
 
-$flashSiswa = function_exists('ambilFlashPesan') ? ambilFlashPesan() : null;
-if ($flashSiswa === null && !empty($_SESSION['flash']) && is_array($_SESSION['flash'])) {
-    $flashSiswa = $_SESSION['flash'];
-    unset($_SESSION['flash']);
-}
-
 $pdoKoneksi  = (isset($pdo) && $pdo instanceof PDO) ? $pdo : null;
 $daftarKelas = [];
-$pesanError  = null;
+$pesanError  = $pesanErrorFlash;
 
 if ($pdoKoneksi instanceof PDO) {
     try {
@@ -79,12 +106,10 @@ if ($pdoKoneksi instanceof PDO) {
             (string) ($b['nama_kelas'] ?? '')
         ));
     } catch (Throwable $e) {
-        $pesanError = $e->getMessage();
+        $pesanError = $pesanError !== null
+            ? $pesanError . ' | ' . $e->getMessage()
+            : 'Kendala memuat data kelas: ' . $e->getMessage();
     }
-}
-
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
 }
 
 if (function_exists('buatTokenKeamanan')) {
@@ -99,12 +124,6 @@ if (function_exists('buatTokenKeamanan')) {
 $tokenCsrf = '<input type="hidden" name="token_keamanan_form" value="' . $escape($nilaiTokenSiswa) . '">';
 ?>
 
-<?php if ($flashSiswa !== null): ?>
-  <div class="alert alert-<?= $escape((string) ($flashSiswa['tipe'] ?? 'info')); ?> rounded-3 mb-3 ak-reveal ak-visible" role="alert">
-    <?= $escape((string) ($flashSiswa['pesan'] ?? '')); ?>
-  </div>
-<?php endif; ?>
-
 <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2 ak-reveal ak-visible">
   <div>
     <h1 class="h4 fw-bold text-tosca-dark mb-1">Data Siswa</h1>
@@ -115,10 +134,19 @@ $tokenCsrf = '<input type="hidden" name="token_keamanan_form" value="' . $escape
   </a>
 </div>
 
+<?php if ($pesanSuksesFlash !== null): ?>
+  <div class="alert alert-success alert-dismissible fade show rounded-3 ak-reveal ak-visible" role="alert">
+    <i class="bi bi-check-circle-fill me-2"></i>
+    <?= $escape($pesanSuksesFlash); ?>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+  </div>
+<?php endif; ?>
+
 <?php if ($pesanError !== null): ?>
-  <div class="alert alert-warning rounded-3 ak-reveal ak-visible" role="alert">
+  <div class="alert alert-warning alert-dismissible fade show rounded-3 ak-reveal ak-visible" role="alert">
     <i class="bi bi-exclamation-triangle-fill me-2"></i>
-    Kendala memuat data kelas: <?= $escape($pesanError); ?>
+    <?= $escape($pesanError); ?>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
   </div>
 <?php endif; ?>
 

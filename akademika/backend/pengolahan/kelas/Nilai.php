@@ -106,6 +106,86 @@ class Nilai
         ];
     }
 
+    private function formatKodeSiswa(int $siswaId): string
+    {
+        try {
+            $stmt = $this->db->prepare('SELECT `nis` FROM `siswa` WHERE `id` = :id LIMIT 1');
+            $stmt->execute([':id' => $siswaId]);
+            $nisRaw = strtoupper(trim((string) ($stmt->fetchColumn() ?: '')));
+            if (preg_match('/^NIS[-_]?(\d+)$/i', $nisRaw, $m)) {
+                return 'NIS-' . str_pad($m[1], 3, '0', STR_PAD_LEFT);
+            }
+            if ($nisRaw !== '' && !ctype_digit($nisRaw)) {
+                return $nisRaw;
+            }
+        } catch (Throwable) {
+            // Fallback ke format NIS dari ID siswa
+        }
+
+        return 'NIS-' . str_pad((string) max(1, $siswaId), 3, '0', STR_PAD_LEFT);
+    }
+
+    private function formatKodeGuru(int $guruId): string
+    {
+        try {
+            $stmt = $this->db->prepare('SELECT * FROM `guru` WHERE `id` = :id LIMIT 1');
+            $stmt->execute([':id' => $guruId]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if ($row) {
+                $kodeRaw = strtoupper(trim((string) ($row['kode_guru'] ?? ($row['nip'] ?? ''))));
+                if (preg_match('/^G[-_]?(\d+)$/i', $kodeRaw, $m)) {
+                    return 'G' . str_pad($m[1], 3, '0', STR_PAD_LEFT);
+                }
+                if ($kodeRaw !== '' && !ctype_digit($kodeRaw)) {
+                    return $kodeRaw;
+                }
+            }
+        } catch (Throwable) {
+            // Fallback ke format G dari ID guru
+        }
+
+        return 'G' . str_pad((string) max(1, $guruId), 3, '0', STR_PAD_LEFT);
+    }
+
+    private function formatKodeMapel(int $mataPelajaranId): string
+    {
+        try {
+            $stmt = $this->db->prepare('SELECT * FROM `mata_pelajaran` WHERE `id` = :id LIMIT 1');
+            $stmt->execute([':id' => $mataPelajaranId]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if ($row) {
+                $kodeRaw = trim((string) ($row['kode_mapel'] ?? ($row['kode_mata_pelajaran'] ?? '')));
+                if ($kodeRaw !== '') {
+                    return $kodeRaw;
+                }
+            }
+        } catch (Throwable) {
+            // Fallback ke ID mapel sebagai string
+        }
+
+        return (string) $mataPelajaranId;
+    }
+
+    private function buatIdNilaiBaru(string $kodeSiswa): string
+    {
+        $bagianNis = preg_match('/(\d+)$/', $kodeSiswa, $m)
+            ? str_pad($m[1], 3, '0', STR_PAD_LEFT)
+            : '000';
+        $prefix = 'N' . $bagianNis . '-';
+
+        $stmt = $this->db->prepare('SELECT `id` FROM `nilai` WHERE `id` LIKE :prefix');
+        $stmt->execute([':prefix' => $prefix . '%']);
+
+        $maxUrut = 0;
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) ?: [] as $kodeLama) {
+            if (preg_match('/-(\d+)$/', (string) $kodeLama, $mUrut)) {
+                $maxUrut = max($maxUrut, (int) $mUrut[1]);
+            }
+        }
+
+        return $prefix . str_pad((string) ($maxUrut + 1), 3, '0', STR_PAD_LEFT);
+    }
+
     public function simpanNilai(
         int $siswaId,
         int $guruId,
@@ -129,37 +209,81 @@ class Nilai
         $predikat   = $this->tentukanPredikat($nilaiAkhir, $aturan);
         $statusKkm  = $this->tentukanStatusKkm($nilaiAkhir, $kkm, $aturan);
 
-        $sql = 'INSERT INTO nilai (
-                    siswa_id, guru_id, kelas_id, mata_pelajaran_id,
-                    tahun_ajaran_id, semester_id,
-                    nilai_tugas, nilai_uts, nilai_uas,
-                    nilai_akhir, predikat, status_kkm
+        $kodeSiswa = $this->formatKodeSiswa($siswaId);
+        $kodeGuru  = $this->formatKodeGuru($guruId);
+        $kodeMapel = $this->formatKodeMapel($mataPelajaranId);
+
+        $fTugas = round($nilaiTugas, 2);
+        $fUts   = round($nilaiUts, 2);
+        $fUas   = round($nilaiUas, 2);
+
+        $stmtCek = $this->db->prepare(
+            'SELECT `id` FROM `nilai`
+             WHERE UPPER(TRIM(CAST(`siswa_id` AS CHAR))) IN (:kode_siswa, :id_siswa)
+               AND `kelas_id` = :kelas_id
+               AND UPPER(TRIM(CAST(`mata_pelajaran_id` AS CHAR))) IN (:kode_mapel, :id_mapel)
+             LIMIT 1'
+        );
+        $stmtCek->execute([
+            ':kode_siswa' => strtoupper($kodeSiswa),
+            ':id_siswa'   => (string) $siswaId,
+            ':kelas_id'   => $kelasId,
+            ':kode_mapel' => strtoupper($kodeMapel),
+            ':id_mapel'   => (string) $mataPelajaranId,
+        ]);
+        $idNilaiAda = $stmtCek->fetchColumn();
+
+        if ($idNilaiAda !== false && $idNilaiAda !== null) {
+            $sqlUpd = 'UPDATE `nilai`
+                       SET `siswa_id` = :siswa_id,
+                           `guru_id` = :guru_id,
+                           `kelas_id` = :kelas_id,
+                           `mata_pelajaran_id` = :mata_pelajaran_id,
+                           `nilai_tugas` = :nilai_tugas,
+                           `nilai_uts` = :nilai_uts,
+                           `nilai_uas` = :nilai_uas,
+                           `nilai_akhir` = :nilai_akhir,
+                           `predikat` = :predikat,
+                           `status_kkm` = :status_kkm
+                       WHERE `id` = :id';
+
+            $stmtUpd = $this->db->prepare($sqlUpd);
+            return $stmtUpd->execute([
+                ':siswa_id'          => $kodeSiswa,
+                ':guru_id'           => $kodeGuru,
+                ':kelas_id'          => $kelasId,
+                ':mata_pelajaran_id' => $kodeMapel,
+                ':nilai_tugas'       => $fTugas,
+                ':nilai_uts'         => $fUts,
+                ':nilai_uas'         => $fUas,
+                ':nilai_akhir'       => $nilaiAkhir,
+                ':predikat'          => $predikat,
+                ':status_kkm'        => $statusKkm,
+                ':id'                => (string) $idNilaiAda,
+            ]);
+        }
+
+        $idNilaiBaru = $this->buatIdNilaiBaru($kodeSiswa);
+        $sqlIns = 'INSERT INTO `nilai` (
+                    `id`, `siswa_id`, `guru_id`, `kelas_id`, `mata_pelajaran_id`,
+                    `nilai_tugas`, `nilai_uts`, `nilai_uas`,
+                    `nilai_akhir`, `predikat`, `status_kkm`
                 ) VALUES (
-                    :siswa_id, :guru_id, :kelas_id, :mata_pelajaran_id,
-                    :tahun_ajaran_id, :semester_id,
+                    :id, :siswa_id, :guru_id, :kelas_id, :mata_pelajaran_id,
                     :nilai_tugas, :nilai_uts, :nilai_uas,
                     :nilai_akhir, :predikat, :status_kkm
-                )
-                ON DUPLICATE KEY UPDATE
-                    guru_id = VALUES(guru_id),
-                    nilai_tugas = VALUES(nilai_tugas),
-                    nilai_uts = VALUES(nilai_uts),
-                    nilai_uas = VALUES(nilai_uas),
-                    nilai_akhir = VALUES(nilai_akhir),
-                    predikat = VALUES(predikat),
-                    status_kkm = VALUES(status_kkm)';
+                )';
 
-        $stmt = $this->db->prepare($sql);
-        return $stmt->execute([
-            ':siswa_id'          => $siswaId,
-            ':guru_id'           => $guruId,
+        $stmtIns = $this->db->prepare($sqlIns);
+        return $stmtIns->execute([
+            ':id'                => $idNilaiBaru,
+            ':siswa_id'          => $kodeSiswa,
+            ':guru_id'           => $kodeGuru,
             ':kelas_id'          => $kelasId,
-            ':mata_pelajaran_id' => $mataPelajaranId,
-            ':tahun_ajaran_id'   => $tahunAjaranId,
-            ':semester_id'       => $semesterId,
-            ':nilai_tugas'       => round($nilaiTugas, 2),
-            ':nilai_uts'         => round($nilaiUts, 2),
-            ':nilai_uas'         => round($nilaiUas, 2),
+            ':mata_pelajaran_id' => $kodeMapel,
+            ':nilai_tugas'       => $fTugas,
+            ':nilai_uts'         => $fUts,
+            ':nilai_uas'         => $fUas,
             ':nilai_akhir'       => $nilaiAkhir,
             ':predikat'          => $predikat,
             ':status_kkm'        => $statusKkm,
