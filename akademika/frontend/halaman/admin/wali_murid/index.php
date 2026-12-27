@@ -373,6 +373,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $adaTabel($pdo, 'wali_murid')) {
                     throw new RuntimeException('Struktur kolom tabel wali_murid tidak sesuai.');
                 }
 
+                // Hanya simpan ke tabel wali_murid, tidak membuat akun di tabel pengguna
                 $sqlIns = 'INSERT INTO `wali_murid` (' . implode(', ', $insertCols) . ') VALUES (' . implode(', ', $insertVals) . ')';
                 $pdo->prepare($sqlIns)->execute($insertPrm);
                 $newWaliId = (int) $pdo->lastInsertId();
@@ -501,7 +502,7 @@ $buatUrlDetailWali = static function (string $tingkat) use ($escape, $halamanDet
     font-size: 0.9rem;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    justify-content: center;
     box-shadow: 0 6px 16px rgba(99, 102, 241, 0.28);
     transition: transform 0.15s ease, opacity 0.15s ease;
   }
@@ -666,9 +667,7 @@ $buatUrlDetailWali = static function (string $tingkat) use ($escape, $halamanDet
     </div>
 
     <div class="d-flex justify-content-end">
-      <button type="submit" class="wm-submit-btn">
-        <span>Simpan Data Wali Murid</span>
-      </button>
+      <button type="submit" class="wm-submit-btn">Simpan Data Wali Murid</button>
     </div>
   </form>
 </div>
