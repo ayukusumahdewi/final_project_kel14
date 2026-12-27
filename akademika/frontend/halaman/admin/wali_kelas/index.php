@@ -2,12 +2,6 @@
 
 declare(strict_types=1);
 
-$roleCek = strtolower((string) ($roleAktif ?? ($_SESSION['role_aktif'] ?? ($_SESSION['role'] ?? ''))));
-if ($roleCek !== 'admin') {
-    echo '<div class="alert alert-danger rounded-3">Akses ditolak. Halaman ini khusus Admin.</div>';
-    return;
-}
-
 if (!isset($pdo) || !($pdo instanceof PDO)) {
     echo '<div class="alert alert-danger rounded-3">Koneksi database tidak tersedia.</div>';
     return;
@@ -51,167 +45,181 @@ $ambilKolom = static function (PDO $dbConn, string $tabel): array {
     return $kolom;
 };
 
-$pesanAdmin = null;
-$kolKelas   = $adaTabel($pdo, 'kelas') ? $ambilKolom($pdo, 'kelas') : [];
-$kolGuru    = $adaTabel($pdo, 'guru') ? $ambilKolom($pdo, 'guru') : [];
+$formatIdKelas = static function (array $rowKelas): string {
+    $kode = strtoupper(trim((string) ($rowKelas['kode_kelas'] ?? '')));
+    if ($kode !== '') {
+        return $kode;
+    }
 
-$daftarGuru = [];
-if ($kolGuru !== []) {
+    $idNum = (int) ($rowKelas['id'] ?? ($rowKelas['kelas_id'] ?? 0));
+    if ($idNum > 0) {
+        return 'KLS-' . str_pad((string) $idNum, 3, '0', STR_PAD_LEFT);
+    }
+
+    return '-';
+};
+
+$daftarKelas = [];
+$daftarGuru  = [];
+
+if ($adaTabel($pdo, 'kelas')) {
     try {
-        $kolNamaG = in_array('nama_guru', $kolGuru, true)
-            ? '`nama_guru`'
-            : (in_array('nama_lengkap', $kolGuru, true) ? '`nama_lengkap`' : "CONCAT('Guru #', `id`)");
-        $kolNipG = in_array('nip', $kolGuru, true) ? '`nip`' : "''";
-        $stmtG = $pdo->query("SELECT `id`, {$kolNipG} AS `nip`, {$kolNamaG} AS `nama_guru` FROM `guru` ORDER BY `id` ASC");
-        $daftarGuru = $stmtG ? ($stmtG->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+        $kolK = $ambilKolom($pdo, 'kelas');
+        $orderK = in_array('id', $kolK, true) ? ' ORDER BY `id` ASC' : '';
+        $stmtK = $pdo->query("SELECT * FROM `kelas`{$orderK}");
+        $daftarKelas = $stmtK?->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    } catch (Throwable) {
+        $daftarKelas = [];
+    }
+}
+
+if ($adaTabel($pdo, 'guru')) {
+    try {
+        $kolG = $ambilKolom($pdo, 'guru');
+        $orderG = in_array('id', $kolG, true) ? ' ORDER BY `id` ASC' : '';
+        $stmtG = $pdo->query("SELECT * FROM `guru`{$orderG}");
+        $daftarGuru = $stmtG?->fetchAll(PDO::FETCH_ASSOC) ?: [];
     } catch (Throwable) {
         $daftarGuru = [];
     }
 }
 
-$guruById = [];
-foreach ($daftarGuru as $gItem) {
-    $guruById[(int) ($gItem['id'] ?? 0)] = $gItem;
-}
+// Proses simpan penetapan wali kelas bila form dikirim dari baris tabel
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_wali_kelas']) && $adaTabel($pdo, 'kelas')) {
+    $kelasIdPost = (int) ($_POST['kelas_id'] ?? 0);
+    $guruIdPost  = (int) ($_POST['wali_kelas_id'] ?? 0);
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && trim((string) ($_POST['aksi'] ?? '')) === 'set_wali_kelas' && $kolKelas !== []) {
-    $kelasId    = (int) ($_POST['kelas_id'] ?? 0);
-    $guruIdRaw  = strtolower(trim((string) ($_POST['guru_id'] ?? '0')));
-    $guruId     = ($guruIdRaw === '' || $guruIdRaw === '0' || $guruIdRaw === 'tidak_ada') ? 0 : (int) $guruIdRaw;
-
-    if ($kelasId > 0) {
+    if ($kelasIdPost > 0) {
         try {
-            $guruDipilih  = $guruId > 0 ? ($guruById[$guruId] ?? null) : null;
-            $namaWaliBaru = $guruDipilih !== null ? trim((string) ($guruDipilih['nama_guru'] ?? '')) : '';
-            $idWaliSimpan = $guruDipilih !== null ? (int) ($guruDipilih['id'] ?? 0) : 0;
-
-            $setParts = [];
-            $params   = [':kid' => $kelasId];
-
-            if (in_array('wali_kelas_id', $kolKelas, true)) {
-                $setParts[]       = '`wali_kelas_id` = :wk_id';
-                $params[':wk_id'] = $idWaliSimpan > 0 ? $idWaliSimpan : null;
-            }
-            if (in_array('wali_kelas', $kolKelas, true)) {
-                $setParts[]         = '`wali_kelas` = :wk_nama';
-                $params[':wk_nama'] = $namaWaliBaru !== '' ? $namaWaliBaru : null;
+            $guruDipilih = null;
+            foreach ($daftarGuru as $gRow) {
+                if ((int) ($gRow['id'] ?? 0) === $guruIdPost) {
+                    $guruDipilih = $gRow;
+                    break;
+                }
             }
 
-            if ($setParts !== []) {
-                $pdo->prepare("UPDATE `kelas` SET " . implode(', ', $setParts) . " WHERE `id` = :kid")
-                    ->execute($params);
-                $pesanAdmin = [
-                    'tipe' => 'success',
-                    'teks' => $idWaliSimpan > 0
-                        ? 'Penugasan wali kelas berhasil diperbarui.'
-                        : 'Wali kelas berhasil dikosongkan (Tidak Ada).',
-                ];
+            $namaWaliBaru = $guruDipilih !== null
+                ? (string) ($guruDipilih['nama_guru'] ?? ($guruDipilih['nama_lengkap'] ?? ($guruDipilih['nama'] ?? 'Tidak Ada')))
+                : 'Tidak Ada';
+
+            $kolK = $ambilKolom($pdo, 'kelas');
+            $sets = [];
+            $params = [':kid' => $kelasIdPost];
+
+            if (in_array('wali_kelas_id', $kolK, true)) {
+                $sets[] = '`wali_kelas_id` = :wid';
+                $params[':wid'] = $guruIdPost > 0 ? $guruIdPost : null;
             }
-        } catch (Throwable $e) {
-            $pesanAdmin = ['tipe' => 'danger', 'teks' => 'Gagal memperbarui wali kelas: ' . $e->getMessage()];
+            if (in_array('wali_kelas', $kolK, true)) {
+                $sets[] = '`wali_kelas` = :wnama';
+                $params[':wnama'] = $guruIdPost > 0 ? $namaWaliBaru : 'Tidak Ada';
+            }
+
+            if ($sets !== []) {
+                $sqlUpd = 'UPDATE `kelas` SET ' . implode(', ', $sets) . ' WHERE `id` = :kid';
+                $stmtUpd = $pdo->prepare($sqlUpd);
+                $stmtUpd->execute($params);
+
+                $stmtK = $pdo->query('SELECT * FROM `kelas` ORDER BY `id` ASC');
+                $daftarKelas = $stmtK?->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            }
+        } catch (Throwable) {
+            // Biarkan halaman tetap me-render tabel terakhir jika gagal
         }
-    }
-}
-
-$daftarKelas = [];
-if ($kolKelas !== []) {
-    try {
-        $kolNamaK = in_array('nama_kelas', $kolKelas, true) ? '`nama_kelas`' : "CONCAT('Kelas #', `id`)";
-        $kolWkId  = in_array('wali_kelas_id', $kolKelas, true) ? '`wali_kelas_id`' : '0';
-        $kolWkNm  = in_array('wali_kelas', $kolKelas, true) ? '`wali_kelas`' : "''";
-        $stmtK = $pdo->query("SELECT `id`, {$kolNamaK} AS `nama_kelas`, {$kolWkId} AS `wali_kelas_id`, {$kolWkNm} AS `wali_kelas` FROM `kelas` ORDER BY `id` ASC");
-        $daftarKelas = $stmtK ? ($stmtK->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
-    } catch (Throwable) {
-        $daftarKelas = [];
     }
 }
 ?>
 
 <div class="d-flex flex-column gap-4 ak-reveal">
-  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-    <div>
-      <h1 class="h3 fw-bold text-tosca-dark mb-1">Pengaturan Wali Kelas</h1>
-      <p class="text-muted small mb-0">Atur wali kelas setiap kelas agar nama dan NIP guru sinkron dengan data guru.</p>
-    </div>
-    <a href="index.php?halaman=beranda" class="btn btn-outline-tosca btn-sm fw-semibold rounded-3 px-3 py-2">
-      &larr; Kembali ke Beranda
-    </a>
-  </div>
-
-  <?php if ($pesanAdmin !== null): ?>
-    <div class="alert alert-<?= $escape($pesanAdmin['tipe']); ?> rounded-3 mb-0">
-      <?= $escape($pesanAdmin['teks']); ?>
-    </div>
-  <?php endif; ?>
-
   <section class="card akademika-card border-0 shadow-sm rounded-4 overflow-hidden">
-    <div class="card-header bg-tosca-gradient text-white py-3 px-4">
-      <h2 class="h6 fw-bold mb-0"><i class="bi bi-building me-2"></i>Daftar Kelas &amp; Wali Kelas</h2>
+    <div class="card-header bg-tosca-gradient text-white py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <div>
+        <h1 class="h5 fw-bold mb-0">Pengaturan Wali Kelas</h1>
+        <small class="text-white-50">Atur wali kelas setiap kelas agar nama dan NIP guru sinkron dengan data guru.</small>
+      </div>
+      <a href="index.php?halaman=beranda" class="btn btn-light btn-sm fw-semibold text-tosca-dark rounded-3">
+        &larr; Kembali ke Beranda
+      </a>
     </div>
-    <div class="card-body p-0">
+
+    <div class="card-body p-4">
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
           <thead class="table-light">
             <tr>
-              <th class="ps-4" style="width: 60px;">No</th>
+              <th style="width: 60px;">No</th>
+              <th>ID Kelas</th>
               <th>Kelas</th>
               <th>NIP</th>
               <th>Wali Kelas Saat Ini</th>
-              <th class="pe-4" style="width: 320px;">Tetapkan Wali Kelas</th>
+              <th>Tetapkan Wali Kelas</th>
             </tr>
           </thead>
           <tbody>
-            <?php if ($daftarKelas === []): ?>
-              <tr><td colspan="5" class="text-center text-muted py-4">Belum ada data kelas.</td></tr>
-            <?php else: ?>
-              <?php foreach ($daftarKelas as $i => $k): ?>
-                <?php
-                $kid       = (int) ($k['id'] ?? 0);
-                $wkId      = (int) ($k['wali_kelas_id'] ?? 0);
-                $wkNama    = trim((string) ($k['wali_kelas'] ?? ''));
-                $guruCocok = $wkId > 0 ? ($guruById[$wkId] ?? null) : null;
+            <?php foreach ($daftarKelas as $idx => $kRow): ?>
+              <?php
+              $idKelasRow   = (int) ($kRow['id'] ?? 0);
+              $idKelasTampil = $formatIdKelas($kRow);
+              $waliIdKini   = (int) ($kRow['wali_kelas_id'] ?? 0);
+              $waliNamaKini = trim((string) ($kRow['wali_kelas'] ?? ''));
 
-                if ($guruCocok === null && $wkNama !== '') {
-                    foreach ($daftarGuru as $gCand) {
-                        if (strcasecmp(trim((string) ($gCand['nama_guru'] ?? '')), $wkNama) === 0) {
-                            $guruCocok = $gCand;
-                            break;
-                        }
-                    }
-                }
+              $guruWaliKini = null;
+              foreach ($daftarGuru as $gRow) {
+                  $gid = (int) ($gRow['id'] ?? 0);
+                  $gnm = trim((string) ($gRow['nama_guru'] ?? ($gRow['nama_lengkap'] ?? ($gRow['nama'] ?? ''))));
+                  if (($waliIdKini > 0 && $gid === $waliIdKini) || ($waliIdKini === 0 && $waliNamaKini !== '' && strcasecmp($gnm, $waliNamaKini) === 0)) {
+                      $guruWaliKini = $gRow;
+                      break;
+                  }
+              }
 
-                // Hanya tampilkan jika benar-benar ada di data guru aktif
-                $nipTampil = ($guruCocok !== null && trim((string) ($guruCocok['nip'] ?? '')) !== '')
-                    ? (string) $guruCocok['nip']
-                    : '-';
-                $wkTampil  = ($guruCocok !== null && trim((string) ($guruCocok['nama_guru'] ?? '')) !== '')
-                    ? (string) $guruCocok['nama_guru']
-                    : 'Tidak Ada';
-                ?>
-                <tr>
-                  <td class="ps-4"><?= $i + 1; ?></td>
-                  <td class="fw-bold text-tosca-dark"><?= $escape((string) ($k['nama_kelas'] ?? '-')); ?></td>
-                  <td><?= $escape($nipTampil); ?></td>
-                  <td class="fw-semibold"><?= $escape($wkTampil); ?></td>
-                  <td class="pe-4">
-                    <form method="POST" class="d-flex gap-2 m-0">
-                      <input type="hidden" name="aksi" value="set_wali_kelas">
-                      <input type="hidden" name="kelas_id" value="<?= $kid; ?>">
-                      <select name="guru_id" class="form-select form-select-sm">
-                        <option value="0" <?= $guruCocok === null ? 'selected' : ''; ?>>Tidak Ada</option>
-                        <?php foreach ($daftarGuru as $gOpt): ?>
-                          <?php $gidOpt = (int) ($gOpt['id'] ?? 0); ?>
-                          <option value="<?= $gidOpt; ?>" <?= ($guruCocok !== null && (int) ($guruCocok['id'] ?? 0) === $gidOpt) ? 'selected' : ''; ?>>
-                            <?= $escape((string) ($gOpt['nama_guru'] ?? '')); ?>
-                          </option>
-                        <?php endforeach; ?>
-                      </select>
-                      <button type="submit" class="btn btn-sm btn-tosca fw-semibold rounded-3">Simpan</button>
-                    </form>
-                  </td>
-                </tr>
-              <?php endforeach; ?>
-            <?php endif; ?>
+              $nipTampil = '-';
+              if ($guruWaliKini !== null) {
+                  $nipRaw = trim((string) ($guruWaliKini['nip'] ?? ($guruWaliKini['kode_guru'] ?? '')));
+                  if ($nipRaw !== '') {
+                      $nipTampil = $nipRaw;
+                  } elseif (!empty($guruWaliKini['id'])) {
+                      $nipTampil = 'G' . str_pad((string) (int) $guruWaliKini['id'], 3, '0', STR_PAD_LEFT);
+                  }
+              }
+
+              $namaWaliTampil = $guruWaliKini !== null
+                  ? (string) ($guruWaliKini['nama_guru'] ?? ($guruWaliKini['nama_lengkap'] ?? ($guruWaliKini['nama'] ?? 'Tidak Ada')))
+                  : ($waliNamaKini !== '' ? $waliNamaKini : 'Tidak Ada');
+              ?>
+              <tr>
+                <td><?= $idx + 1; ?></td>
+                <td>
+                  <span class="badge bg-light text-dark border">
+                    <?= $escape($idKelasTampil); ?>
+                  </span>
+                </td>
+                <td><?= $escape((string) ($kRow['nama_kelas'] ?? '-')); ?></td>
+                <td><?= $escape($nipTampil); ?></td>
+                <td><?= $escape($namaWaliTampil); ?></td>
+                <td>
+                  <form method="post" class="d-flex align-items-center gap-2 mb-0">
+                    <input type="hidden" name="kelas_id" value="<?= $idKelasRow; ?>">
+                    <select name="wali_kelas_id" class="form-select form-select-sm" style="max-width: 200px;">
+                      <option value="0" <?= $waliIdKini === 0 ? 'selected' : ''; ?>>Tidak Ada</option>
+                      <?php foreach ($daftarGuru as $gOpt): ?>
+                        <?php
+                        $gidOpt = (int) ($gOpt['id'] ?? 0);
+                        $gnmOpt = (string) ($gOpt['nama_guru'] ?? ($gOpt['nama_lengkap'] ?? ($gOpt['nama'] ?? ('Guru #' . $gidOpt))));
+                        ?>
+                        <option value="<?= $gidOpt; ?>" <?= $gidOpt === $waliIdKini ? 'selected' : ''; ?>>
+                          <?= $escape($gnmOpt); ?>
+                        </option>
+                      <?php endforeach; ?>
+                    </select>
+                    <button type="submit" name="simpan_wali_kelas" value="1" class="btn btn-primary btn-sm">
+                      Simpan
+                    </button>
+                  </form>
+                </td>
+              </tr>
+            <?php endforeach; ?>
           </tbody>
         </table>
       </div>
