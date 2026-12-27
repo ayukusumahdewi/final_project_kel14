@@ -60,6 +60,19 @@ $pilihKolom = static function (array $kolom, array $kandidat): ?string {
     return null;
 };
 
+$formatIdGuru = static function (string $idBaris, int $urutanFallback): string {
+    $bersih = trim($idBaris);
+    if ($bersih !== '') {
+        if (preg_match('/^G[-_]?(\d+)$/i', $bersih, $m)) {
+            return 'G' . str_pad((string) (int) $m[1], 3, '0', STR_PAD_LEFT);
+        }
+        if (!ctype_digit($bersih)) {
+            return strtoupper($bersih);
+        }
+    }
+    return 'G' . str_pad((string) max(1, $urutanFallback), 3, '0', STR_PAD_LEFT);
+};
+
 $formatKodeWali = static function (string $idBaris): string {
     $bersih = trim($idBaris);
     if ($bersih === '') {
@@ -126,7 +139,7 @@ $formatLabelPeran = static function (string $role) use ($normalisasiRole): strin
     };
 };
 
-// Deteksi struktur tabel guru
+// Deteksi struktur tabel guru (diurutkan berdasarkan kode/ID guru agar selaras dengan data guru)
 $guruMeta = [
     'tersedia' => false,
     'tabel'    => 'guru',
@@ -141,28 +154,30 @@ $guruMeta = [
 if ($adaTabel($pdo, 'guru')) {
     $kolG  = $ambilKolom($pdo, 'guru');
     $pkG   = $pilihKolom($kolG, ['id', 'id_guru']);
-    $kodeG = $pilihKolom($kolG, ['nip', 'id_guru', 'nip_guru', 'kode_guru']);
+    $kodeG = $pilihKolom($kolG, ['id_guru', 'kode_guru', 'nip', 'username']);
     $namaG = $pilihKolom($kolG, ['nama_guru', 'nama_lengkap', 'nama']);
     $uidG  = in_array('user_id', $kolG, true) ? 'user_id' : null;
 
     if ($pkG !== null && $namaG !== null) {
         try {
+            $orderGuru = $kodeG !== null
+                ? "ORDER BY `{$kodeG}` ASC, `{$pkG}` ASC"
+                : "ORDER BY `{$pkG}` ASC";
+
             $sqlG = "SELECT `{$pkG}` AS `id`, "
                 . ($kodeG !== null ? "`{$kodeG}` AS `kode`" : "'' AS `kode`") . ", "
                 . "`{$namaG}` AS `nama`, "
                 . ($uidG !== null ? "`{$uidG}` AS `user_id`" : "NULL AS `user_id`")
-                . " FROM `guru` ORDER BY `{$namaG}` ASC, `{$pkG}` ASC";
+                . " FROM `guru` {$orderGuru}";
             $rowsG  = $pdo->query($sqlG)?->fetchAll(PDO::FETCH_ASSOC) ?: [];
             $itemsG = [];
             $byIdG  = [];
-            foreach ($rowsG as $r) {
+            foreach ($rowsG as $idxG => $r) {
                 $idStr = trim((string) ($r['id'] ?? ''));
                 $nmStr = trim((string) ($r['nama'] ?? ''));
                 if ($idStr !== '' && $nmStr !== '') {
-                    $kdStr = trim((string) ($r['kode'] ?? ''));
-                    if ($kdStr === '' && $kodeG === null) {
-                        $kdStr = $idStr;
-                    }
+                    $kdRaw = trim((string) ($r['kode'] ?? ''));
+                    $kdStr = $formatIdGuru($kdRaw !== '' ? $kdRaw : $idStr, $idxG + 1);
                     $item = [
                         'id'   => $idStr,
                         'kode' => $kdStr,
@@ -188,6 +203,59 @@ if ($adaTabel($pdo, 'guru')) {
     }
 }
 
+// Peta data siswa untuk mengambil Nama Anak & ID Anak (NIS)
+$siswaInfoById = [];
+if ($adaTabel($pdo, 'siswa')) {
+    try {
+        $kolS  = $ambilKolom($pdo, 'siswa');
+        $pkS   = $pilihKolom($kolS, ['id', 'id_siswa']);
+        $namaS = $pilihKolom($kolS, ['nama_siswa', 'nama_lengkap', 'nama']);
+        $nisS  = $pilihKolom($kolS, ['nis', 'nisn', 'kode_siswa']);
+
+        if ($pkS !== null) {
+            $selS = ["`{$pkS}` AS `id`"];
+            $selS[] = $namaS !== null ? "`{$namaS}` AS `nama_siswa`" : "'' AS `nama_siswa`";
+            $selS[] = $nisS !== null ? "`{$nisS}` AS `nis`" : "'' AS `nis`";
+
+            $rowsS = $pdo->query('SELECT ' . implode(', ', $selS) . ' FROM `siswa`')?->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            foreach ($rowsS as $rs) {
+                $sidStr = trim((string) ($rs['id'] ?? ''));
+                if ($sidStr !== '') {
+                    $nisVal = trim((string) ($rs['nis'] ?? ''));
+                    $siswaInfoById[$sidStr] = [
+                        'nama'    => trim((string) ($rs['nama_siswa'] ?? '')),
+                        'id_anak' => $nisVal !== '' ? $nisVal : $sidStr,
+                    ];
+                }
+            }
+        }
+    } catch (Throwable) {
+        $siswaInfoById = [];
+    }
+}
+
+// Relasi tambahan wali_murid_siswa jika tersedia
+$siswaIdsByWali = [];
+if ($adaTabel($pdo, 'wali_murid_siswa')) {
+    try {
+        $kolWms  = $ambilKolom($pdo, 'wali_murid_siswa');
+        $kolWmsW = $pilihKolom($kolWms, ['wali_murid_id', 'id_wali_murid', 'id_wali']);
+        $kolWmsS = $pilihKolom($kolWms, ['siswa_id', 'id_siswa']);
+        if ($kolWmsW !== null && $kolWmsS !== null) {
+            $rowsWms = $pdo->query("SELECT `{$kolWmsW}` AS `wid`, `{$kolWmsS}` AS `sid` FROM `wali_murid_siswa`")?->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            foreach ($rowsWms as $rwms) {
+                $widK = trim((string) ($rwms['wid'] ?? ''));
+                $sidK = trim((string) ($rwms['sid'] ?? ''));
+                if ($widK !== '' && $sidK !== '') {
+                    $siswaIdsByWali[$widK][] = $sidK;
+                }
+            }
+        }
+    } catch (Throwable) {
+        $siswaIdsByWali = [];
+    }
+}
+
 // Deteksi struktur tabel wali_murid (fallback ke siswa bila wali_murid belum ada)
 $waliMeta = [
     'tersedia' => false,
@@ -204,22 +272,36 @@ foreach (['wali_murid', 'wali', 'orang_tua', 'siswa'] as $tblW) {
     if (!$adaTabel($pdo, $tblW)) {
         continue;
     }
-    $kolW  = $ambilKolom($pdo, $tblW);
-    $pkW   = $pilihKolom($kolW, ['id', 'id_wali_murid', 'id_wali', 'id_siswa']);
-    $kodeW = $pilihKolom($kolW, ['kode_wali', 'id_wali', 'id_wali_murid', 'kode_wali_murid', 'nik', 'nis', 'nisn', 'no_hp', 'telepon', 'username']);
-    $namaW = $pilihKolom($kolW, ['nama_wali', 'nama_wali_murid', 'nama_lengkap', 'nama', 'nama_siswa']);
-    $uidW  = in_array('user_id', $kolW, true) ? 'user_id' : null;
+    $kolW     = $ambilKolom($pdo, $tblW);
+    $pkW      = $pilihKolom($kolW, ['id', 'id_wali_murid', 'id_wali', 'id_siswa']);
+    $kodeW    = $pilihKolom($kolW, ['kode_wali', 'id_wali', 'id_wali_murid', 'kode_wali_murid', 'nik', 'nis', 'nisn', 'no_hp', 'telepon', 'username']);
+    $namaW    = $pilihKolom($kolW, ['nama_wali', 'nama_wali_murid', 'nama_lengkap', 'nama', 'nama_siswa']);
+    $uidW     = in_array('user_id', $kolW, true) ? 'user_id' : null;
+    $siswaIdW = $pilihKolom($kolW, ['siswa_id', 'id_siswa', 'anak_id']);
+    $anakNmW  = $pilihKolom($kolW, ['nama_siswa', 'nama_anak', 'siswa', 'anak']);
+    $anakIdW  = $pilihKolom($kolW, ['nis_siswa', 'nis', 'kode_siswa']);
 
     if ($pkW !== null && $namaW !== null) {
         try {
-            $sqlW = "SELECT `{$pkW}` AS `id`, "
-                . ($kodeW !== null ? "`{$kodeW}` AS `kode`" : "'' AS `kode`") . ", "
-                . "`{$namaW}` AS `nama`, "
-                . ($uidW !== null ? "`{$uidW}` AS `user_id`" : "NULL AS `user_id`")
-                . " FROM `{$tblW}` ORDER BY `{$namaW}` ASC, `{$pkW}` ASC";
+            $selW = [
+                "`{$pkW}` AS `id`",
+                $kodeW !== null ? "`{$kodeW}` AS `kode`" : "'' AS `kode`",
+                "`{$namaW}` AS `nama`",
+                $uidW !== null ? "`{$uidW}` AS `user_id`" : "NULL AS `user_id`",
+                $siswaIdW !== null ? "`{$siswaIdW}` AS `siswa_id`" : "'' AS `siswa_id`",
+                $anakNmW !== null ? "`{$anakNmW}` AS `anak_nama_db`" : "'' AS `anak_nama_db`",
+                $anakIdW !== null ? "`{$anakIdW}` AS `anak_id_db`" : "'' AS `anak_id_db`",
+            ];
+
+            $orderW = $kodeW !== null
+                ? "ORDER BY `{$kodeW}` ASC, `{$pkW}` ASC"
+                : "ORDER BY `{$pkW}` ASC";
+
+            $sqlW   = 'SELECT ' . implode(', ', $selW) . " FROM `{$tblW}` {$orderW}";
             $rowsW  = $pdo->query($sqlW)?->fetchAll(PDO::FETCH_ASSOC) ?: [];
             $itemsW = [];
             $byIdW  = [];
+
             foreach ($rowsW as $r) {
                 $idStr = trim((string) ($r['id'] ?? ''));
                 $nmStr = trim((string) ($r['nama'] ?? ''));
@@ -228,10 +310,43 @@ foreach (['wali_murid', 'wali', 'orang_tua', 'siswa'] as $tblW) {
                     $kdStr = ($tblW === 'wali_murid')
                         ? $formatKodeWali($kdRaw !== '' ? $kdRaw : $idStr)
                         : ($kdRaw !== '' ? $kdRaw : $idStr);
+
+                    $kandidatSid = [];
+                    $directSid   = trim((string) ($r['siswa_id'] ?? ''));
+                    if ($directSid !== '' && $directSid !== '0') {
+                        $kandidatSid[] = $directSid;
+                    }
+                    foreach ($siswaIdsByWali[$idStr] ?? [] as $sidRel) {
+                        if (!in_array($sidRel, $kandidatSid, true)) {
+                            $kandidatSid[] = $sidRel;
+                        }
+                    }
+
+                    $infoAnakParts = [];
+                    foreach ($kandidatSid as $sidItem) {
+                        if (isset($siswaInfoById[$sidItem])) {
+                            $nmA = $siswaInfoById[$sidItem]['nama'];
+                            $idA = $siswaInfoById[$sidItem]['id_anak'];
+                            $labelSatuan = trim(($nmA !== '' ? $nmA : 'Siswa') . ($idA !== '' ? ' (ID: ' . $idA . ')' : ''));
+                            if ($labelSatuan !== '' && !in_array($labelSatuan, $infoAnakParts, true)) {
+                                $infoAnakParts[] = $labelSatuan;
+                            }
+                        }
+                    }
+
+                    $anakDbNama = trim((string) ($r['anak_nama_db'] ?? ''));
+                    $anakDbId   = trim((string) ($r['anak_id_db'] ?? ''));
+                    if ($infoAnakParts === [] && ($anakDbNama !== '' || $anakDbId !== '')) {
+                        $infoAnakParts[] = trim(($anakDbNama !== '' ? $anakDbNama : 'Anak') . ($anakDbId !== '' ? ' (ID: ' . $anakDbId . ')' : ''));
+                    }
+
+                    $infoAnakTeks = $infoAnakParts !== [] ? implode(', ', $infoAnakParts) : '-';
+
                     $item = [
-                        'id'   => $idStr,
-                        'kode' => $kdStr,
-                        'nama' => $nmStr,
+                        'id'        => $idStr,
+                        'kode'      => $kdStr,
+                        'nama'      => $nmStr,
+                        'info_anak' => $infoAnakTeks,
                     ];
                     $itemsW[]      = $item;
                     $byIdW[$idStr] = $item;
@@ -260,9 +375,14 @@ $tipeAlert     = 'info';
 $roleDipilih     = $normalisasiRole($_POST['role'] ?? 'guru');
 $idGuruDipilih   = trim((string) ($_POST['referensi_guru_id'] ?? ''));
 $idWaliDipilih   = trim((string) ($_POST['referensi_wali_id'] ?? ''));
+$infoAnakInput   = trim((string) ($_POST['info_anak_wali'] ?? ''));
 $namaManualInput = trim((string) ($_POST['nama_lengkap'] ?? ''));
 $usernameInput   = trim((string) ($_POST['username'] ?? ''));
 $passwordInput   = (string) ($_POST['password'] ?? '');
+
+if ($roleDipilih === 'wali_murid' && $idWaliDipilih !== '' && isset($waliMeta['by_id'][$idWaliDipilih]) && $infoAnakInput === '') {
+    $infoAnakInput = (string) ($waliMeta['by_id'][$idWaliDipilih]['info_anak'] ?? '');
+}
 
 $lihatPeran = isset($_GET['lihat_peran']) && is_string($_GET['lihat_peran'])
     ? $normalisasiRole($_GET['lihat_peran'])
@@ -367,6 +487,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     $stmtLepasW->execute([':uid' => (int) $idAkunHapus]);
                 }
 
+                if ($adaTabel($pdo, 'user_roles')) {
+                    $kolUrH = $ambilKolom($pdo, 'user_roles');
+                    if (in_array('user_id', $kolUrH, true)) {
+                        $stmtDelUr = $pdo->prepare('DELETE FROM `user_roles` WHERE `user_id` = :uid');
+                        $stmtDelUr->execute([':uid' => (int) $idAkunHapus]);
+                    }
+                }
+
                 $stmtDelU = $pdo->prepare("DELETE FROM `users` WHERE `{$kolPkUser}` = :uid");
                 $stmtDelU->execute([':uid' => (int) $idAkunHapus]);
 
@@ -411,16 +539,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     $dataReferensi = $waliMeta['by_id'][$idReferensi];
                 }
             } else {
-                if ($namaManualInput === '') {
-                    $pesanBuatAkun = 'Nama lengkap wajib diisi.';
-                    $tipeAlert     = 'danger';
-                } else {
-                    $dataReferensi = [
-                        'id'   => '',
-                        'kode' => '',
-                        'nama' => $namaManualInput,
-                    ];
-                }
+                $namaFallbackPeran = $formatLabelPeran($roleDipilih);
+                $namaFinalOtomatis = $namaManualInput !== ''
+                    ? $namaManualInput
+                    : ($usernameInput !== '' ? $usernameInput : $namaFallbackPeran);
+
+                $dataReferensi = [
+                    'id'   => '',
+                    'kode' => '',
+                    'nama' => $namaFinalOtomatis,
+                ];
             }
 
             if ($pesanBuatAkun === null && $dataReferensi !== null) {
@@ -428,7 +556,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $kodeFinal     = preg_replace('/\s+/', '', (string) ($dataReferensi['kode'] ?? '')) ?? '';
                 $usernameFinal = $usernameInput !== ''
                     ? $usernameInput
-                    : ($kodeFinal !== '' ? $kodeFinal : strtolower(preg_replace('/[^a-zA-Z0-9._]/', '', $namaFinal) ?? 'user'));
+                    : ($kodeFinal !== '' ? $kodeFinal : strtolower(preg_replace('/[^a-zA-Z0-9._]/', '', $roleDipilih !== '' ? $roleDipilih : $namaFinal) ?? 'user'));
                 $passwordFinal = $passwordInput !== '' ? $passwordInput : $usernameFinal;
 
                 if ($usernameFinal === '') {
@@ -489,6 +617,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                             $paramsU[':status_akun'] = 'aktif';
                         }
 
+                        if (in_array('status_aktif', $kolUsers, true)) {
+                            $insertCols[]               = '`status_aktif`';
+                            $insertVals[]               = ':status_aktif';
+                            $paramsU[':status_aktif'] = 1;
+                        }
+
                         if ($insertCols === []) {
                             throw new RuntimeException('Struktur kolom tabel users tidak dikenali.');
                         }
@@ -497,6 +631,42 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         $stmtInsU = $pdo->prepare($sqlInsU);
                         $stmtInsU->execute($paramsU);
                         $newUserId = (int) $pdo->lastInsertId();
+
+                        if ($newUserId > 0 && $adaTabel($pdo, 'roles') && $adaTabel($pdo, 'user_roles')) {
+                            $kolRoles = $ambilKolom($pdo, 'roles');
+                            $pkRole   = $pilihKolom($kolRoles, ['id', 'id_role']);
+                            $namaRole = $pilihKolom($kolRoles, ['nama_role', 'role', 'nama']);
+
+                            if ($pkRole !== null && $namaRole !== null) {
+                                $stmtCariRole = $pdo->prepare(
+                                    "SELECT `{$pkRole}` FROM `roles` WHERE LOWER(REPLACE(TRIM(`{$namaRole}`), ' ', '_')) = :r LIMIT 1"
+                                );
+                                $stmtCariRole->execute([':r' => $roleDipilih]);
+                                $roleIdKetemu = $stmtCariRole->fetchColumn();
+
+                                if ($roleIdKetemu !== false && $roleIdKetemu !== null) {
+                                    $kolUr = $ambilKolom($pdo, 'user_roles');
+                                    if (in_array('user_id', $kolUr, true) && in_array('role_id', $kolUr, true)) {
+                                        $stmtCekUr = $pdo->prepare(
+                                            'SELECT 1 FROM `user_roles` WHERE `user_id` = :uid AND `role_id` = :rid LIMIT 1'
+                                        );
+                                        $stmtCekUr->execute([
+                                            ':uid' => $newUserId,
+                                            ':rid' => (int) $roleIdKetemu,
+                                        ]);
+                                        if (!$stmtCekUr->fetchColumn()) {
+                                            $stmtInsUr = $pdo->prepare(
+                                                'INSERT INTO `user_roles` (`user_id`, `role_id`) VALUES (:uid, :rid)'
+                                            );
+                                            $stmtInsUr->execute([
+                                                ':uid' => $newUserId,
+                                                ':rid' => (int) $roleIdKetemu,
+                                            ]);
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
                         if (
                             in_array($roleDipilih, ['guru', 'wali_murid'], true)
@@ -514,6 +684,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                                 ':uid' => $newUserId,
                                 ':rid' => $idReferensi,
                             ]);
+
+                            if ($stmtLink->rowCount() === 0 && !empty($metaAktif['kode']) && $kodeFinal !== '') {
+                                $kodeCol      = (string) $metaAktif['kode'];
+                                $stmtLinkKode = $pdo->prepare("UPDATE `{$tblRef}` SET `{$uidRef}` = :uid WHERE `{$kodeCol}` = :kd");
+                                $stmtLinkKode->execute([
+                                    ':uid' => $newUserId,
+                                    ':kd'  => $kodeFinal,
+                                ]);
+                            }
                         }
 
                         $pdo->commit();
@@ -522,6 +701,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
                         $idGuruDipilih   = '';
                         $idWaliDipilih   = '';
+                        $infoAnakInput   = '';
                         $namaManualInput = '';
                         $usernameInput   = '';
                         $passwordInput   = '';
@@ -680,21 +860,23 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
             </select>
           </div>
 
-          <div class="col-12 col-md-8 <?= $roleDipilih === 'wali_murid' ? '' : 'd-none'; ?>" id="blokPilihWali">
+          <div class="col-12 col-md-4 <?= $roleDipilih === 'wali_murid' ? '' : 'd-none'; ?>" id="blokPilihWali">
             <label for="referensiWaliSelect" class="form-label small fw-semibold">Pilih Data Wali Murid Terdaftar <span class="text-danger">*</span></label>
             <select id="referensiWaliSelect" name="referensi_wali_id" class="form-select">
               <option value="">-- Pilih Wali Murid --</option>
               <option value="tidak_ada" <?= strtolower($idWaliDipilih) === 'tidak_ada' ? 'selected' : ''; ?>>Tidak Ada</option>
               <?php foreach ($waliMeta['items'] as $wItem): ?>
                 <?php
-                $wid   = (string) $wItem['id'];
-                $kdW   = (string) $wItem['kode'];
-                $label = (string) $wItem['nama'] . ($kdW !== '' ? ' (' . $kdW . ')' : '');
+                $wid      = (string) $wItem['id'];
+                $kdW      = (string) $wItem['kode'];
+                $infoAnak = (string) ($wItem['info_anak'] ?? '-');
+                $label    = (string) $wItem['nama'] . ($kdW !== '' ? ' (' . $kdW . ')' : '');
                 ?>
                 <option
                   value="<?= $escape($wid); ?>"
                   data-nama="<?= $escape((string) $wItem['nama']); ?>"
                   data-kode="<?= $escape($kdW); ?>"
+                  data-info-anak="<?= $escape($infoAnak); ?>"
                   <?= $idWaliDipilih === $wid ? 'selected' : ''; ?>
                 >
                   <?= $escape($label); ?>
@@ -703,41 +885,83 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
             </select>
           </div>
 
-          <div class="col-12 col-md-8 <?= in_array($roleDipilih, ['kepala_sekolah', 'admin'], true) ? '' : 'd-none'; ?>" id="blokNamaManual">
-            <label for="namaLengkapInput" class="form-label small fw-semibold">Nama Lengkap <span class="text-danger">*</span></label>
+          <div class="col-12 col-md-4 <?= $roleDipilih === 'wali_murid' ? '' : 'd-none'; ?>" id="blokInfoAnakKotak">
+            <label for="infoAnakKotakInput" class="form-label small fw-semibold">Anak (Nama &amp; ID Anak)</label>
             <input
               type="text"
-              id="namaLengkapInput"
-              name="nama_lengkap"
-              class="form-control"
-              value="<?= $escape($namaManualInput); ?>"
-              placeholder="Masukkan nama lengkap"
+              id="infoAnakKotakInput"
+              name="info_anak_wali"
+              class="form-control bg-light"
+              value="<?= $escape($infoAnakInput); ?>"
+              placeholder="Otomatis terisi saat pilih wali murid"
+              readonly
             >
           </div>
 
-          <div class="col-12 col-md-6">
-            <label for="usernameInput" class="form-label small fw-semibold">Username / ID</label>
+          <div class="col-12 col-md-8 <?= in_array($roleDipilih, ['kepala_sekolah', 'admin'], true) ? '' : 'd-none'; ?>" id="blokUsernameSamping">
+            <label for="usernameSampingInput" class="form-label small fw-semibold">Username / ID</label>
             <input
               type="text"
-              id="usernameInput"
-              name="username"
+              id="usernameSampingInput"
               class="form-control"
               value="<?= $escape($usernameInput); ?>"
-              placeholder="Kosongkan untuk otomatis dari NIP / ID / nama"
+              placeholder="Masukkan username / ID"
             >
           </div>
 
-          <div class="col-12 col-md-6">
-            <label for="passwordInput" class="form-label small fw-semibold">Password Awal <span class="text-danger">*</span></label>
-            <input
-              type="password"
-              id="passwordInput"
-              name="password"
-              class="form-control"
-              placeholder="Minimal 4 karakter (atau samakan dengan username / ID)"
-              required
-            >
+          <div class="col-12 <?= in_array($roleDipilih, ['kepala_sekolah', 'admin'], true) ? '' : 'd-none'; ?>" id="blokNamaPasswordSamping">
+            <div class="row g-3">
+              <div class="col-12 col-md-6">
+                <label for="namaSampingInput" class="form-label small fw-semibold">Nama Lengkap <span class="text-danger">*</span></label>
+                <input
+                  type="text"
+                  id="namaSampingInput"
+                  class="form-control"
+                  value="<?= $escape($namaManualInput); ?>"
+                  placeholder="Masukkan nama lengkap"
+                >
+              </div>
+
+              <div class="col-12 col-md-6">
+                <label for="passwordSampingInput" class="form-label small fw-semibold">Password Awal <span class="text-danger">*</span></label>
+                <input
+                  type="password"
+                  id="passwordSampingInput"
+                  class="form-control"
+                  placeholder="Minimal 4 karakter (atau samakan dengan username / ID)"
+                >
+              </div>
+            </div>
           </div>
+
+          <div class="col-12 <?= in_array($roleDipilih, ['guru', 'wali_murid'], true) ? '' : 'd-none'; ?>" id="blokUsernamePasswordReferensi">
+            <div class="row g-3">
+              <div class="col-12 col-md-6">
+                <label for="usernameInput" class="form-label small fw-semibold">Username / ID</label>
+                <input
+                  type="text"
+                  id="usernameInput"
+                  name="username"
+                  class="form-control"
+                  value="<?= $escape($usernameInput); ?>"
+                  placeholder="Masukkan username / ID"
+                >
+              </div>
+
+              <div class="col-12 col-md-6">
+                <label for="passwordInput" class="form-label small fw-semibold">Password Awal <span class="text-danger">*</span></label>
+                <input
+                  type="password"
+                  id="passwordInput"
+                  name="password"
+                  class="form-control"
+                  placeholder="Minimal 4 karakter (atau samakan dengan username / ID)"
+                >
+              </div>
+            </div>
+          </div>
+
+          <input type="hidden" id="namaLengkapHidden" name="nama_lengkap" value="<?= $escape($namaManualInput); ?>">
 
           <div class="col-12 d-flex justify-content-end pt-2">
             <button type="submit" class="btn btn-tosca fw-semibold px-4" id="btnSubmitBuatAkun">
@@ -900,49 +1124,124 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+  const formBuatAkun = document.getElementById('formBuatAkun');
   const roleSelect = document.getElementById('roleSelect');
   const blokGuru = document.getElementById('blokPilihGuru');
   const blokWali = document.getElementById('blokPilihWali');
-  const blokManual = document.getElementById('blokNamaManual');
+  const blokAnakKotak = document.getElementById('blokInfoAnakKotak');
+  const blokUsernameSamping = document.getElementById('blokUsernameSamping');
+  const blokNamaPasswordSamping = document.getElementById('blokNamaPasswordSamping');
+  const blokUsernamePasswordReferensi = document.getElementById('blokUsernamePasswordReferensi');
   const selectGuru = document.getElementById('referensiGuruSelect');
   const selectWali = document.getElementById('referensiWaliSelect');
-  const inputNamaManual = document.getElementById('namaLengkapInput');
+  const inputAnakKotak = document.getElementById('infoAnakKotakInput');
+
   const inputUsername = document.getElementById('usernameInput');
+  const inputPassword = document.getElementById('passwordInput');
+  const inputUsernameSamping = document.getElementById('usernameSampingInput');
+  const inputNamaSamping = document.getElementById('namaSampingInput');
+  const inputPasswordSamping = document.getElementById('passwordSampingInput');
+  const namaLengkapHidden = document.getElementById('namaLengkapHidden');
 
-  function perbaruiTampilanPeran() {
+  function bersihkanNilaiFormSaatGantiPeran() {
+    if (selectGuru) selectGuru.value = '';
+    if (selectWali) selectWali.value = '';
+    if (inputAnakKotak) inputAnakKotak.value = '';
+    if (inputUsername) inputUsername.value = '';
+    if (inputPassword) inputPassword.value = '';
+    if (inputUsernameSamping) inputUsernameSamping.value = '';
+    if (inputNamaSamping) inputNamaSamping.value = '';
+    if (inputPasswordSamping) inputPasswordSamping.value = '';
+    if (namaLengkapHidden) namaLengkapHidden.value = '';
+  }
+
+  function sinkronFieldKeForm() {
     const peran = roleSelect ? roleSelect.value : 'guru';
-    const pakaiManual = (peran === 'admin' || peran === 'kepala_sekolah');
-
-    if (blokGuru) blokGuru.classList.toggle('d-none', peran !== 'guru');
-    if (blokWali) blokWali.classList.toggle('d-none', peran !== 'wali_murid');
-    if (blokManual) blokManual.classList.toggle('d-none', !pakaiManual);
-
-    if (inputNamaManual) {
-      inputNamaManual.required = pakaiManual;
+    const isKepsekOrAdmin = (peran === 'kepala_sekolah' || peran === 'admin');
+    if (isKepsekOrAdmin) {
+      if (inputUsername && inputUsernameSamping) inputUsername.value = inputUsernameSamping.value;
+      if (namaLengkapHidden && inputNamaSamping) namaLengkapHidden.value = inputNamaSamping.value;
+      if (inputPassword && inputPasswordSamping) inputPassword.value = inputPasswordSamping.value;
+    } else if (namaLengkapHidden) {
+      namaLengkapHidden.value = '';
     }
   }
 
-  function isiOtomatisUsername(selectEl) {
-    if (!selectEl || !inputUsername) return;
-    const opt = selectEl.options[selectEl.selectedIndex];
-    if (!opt || !opt.value || opt.value === 'tidak_ada') return;
-    const kode = (opt.getAttribute('data-kode') || opt.value || '').replace(/\s+/g, '');
-    if (kode !== '') {
+  function perbaruiTampilanPeran(resetNilai) {
+    if (resetNilai) {
+      bersihkanNilaiFormSaatGantiPeran();
+    }
+
+    const peran = roleSelect ? roleSelect.value : 'guru';
+    const isKepsekOrAdmin = (peran === 'kepala_sekolah' || peran === 'admin');
+    const isWali = (peran === 'wali_murid');
+
+    if (blokGuru) blokGuru.classList.toggle('d-none', peran !== 'guru');
+    if (blokWali) blokWali.classList.toggle('d-none', !isWali);
+    if (blokAnakKotak) blokAnakKotak.classList.toggle('d-none', !isWali);
+
+    if (blokUsernameSamping) blokUsernameSamping.classList.toggle('d-none', !isKepsekOrAdmin);
+    if (blokNamaPasswordSamping) blokNamaPasswordSamping.classList.toggle('d-none', !isKepsekOrAdmin);
+    if (blokUsernamePasswordReferensi) blokUsernamePasswordReferensi.classList.toggle('d-none', isKepsekOrAdmin);
+
+    if (inputNamaSamping) inputNamaSamping.required = isKepsekOrAdmin;
+    if (inputPasswordSamping) inputPasswordSamping.required = isKepsekOrAdmin;
+    if (inputPassword) inputPassword.required = !isKepsekOrAdmin;
+  }
+
+  function isiOtomatisDariWali() {
+    if (!selectWali) return;
+    const opt = selectWali.options[selectWali.selectedIndex];
+    if (!opt || !opt.value || opt.value === 'tidak_ada') {
+      if (inputAnakKotak) inputAnakKotak.value = '';
+      if (inputUsername) inputUsername.value = '';
+      return;
+    }
+
+    if (inputAnakKotak) {
+      inputAnakKotak.value = opt.getAttribute('data-info-anak') || '-';
+    }
+
+    if (inputUsername) {
+      const kode = (opt.getAttribute('data-kode') || opt.value || '').replace(/\s+/g, '');
       inputUsername.value = kode;
     }
   }
 
-  if (roleSelect) {
-    roleSelect.addEventListener('change', perbaruiTampilanPeran);
-  }
-  if (selectGuru) {
-    selectGuru.addEventListener('change', function () { isiOtomatisUsername(selectGuru); });
-  }
-  if (selectWali) {
-    selectWali.addEventListener('change', function () { isiOtomatisUsername(selectWali); });
+  function isiOtomatisDariGuru() {
+    if (!selectGuru || !inputUsername) return;
+    const opt = selectGuru.options[selectGuru.selectedIndex];
+    if (!opt || !opt.value || opt.value === 'tidak_ada') {
+      inputUsername.value = '';
+      return;
+    }
+    const kode = (opt.getAttribute('data-kode') || opt.value || '').replace(/\s+/g, '');
+    inputUsername.value = kode;
   }
 
-  perbaruiTampilanPeran();
+  if (roleSelect) {
+    roleSelect.addEventListener('change', function () {
+      perbaruiTampilanPeran(true);
+    });
+  }
+  if (selectGuru) {
+    selectGuru.addEventListener('change', isiOtomatisDariGuru);
+  }
+  if (selectWali) {
+    selectWali.addEventListener('change', isiOtomatisDariWali);
+  }
+
+  [inputUsernameSamping, inputNamaSamping, inputPasswordSamping].forEach(function (el) {
+    if (el) {
+      el.addEventListener('input', sinkronFieldKeForm);
+    }
+  });
+
+  if (formBuatAkun) {
+    formBuatAkun.addEventListener('submit', sinkronFieldKeForm);
+  }
+
+  perbaruiTampilanPeran(false);
 
   const modalEditAkun = document.getElementById('modalEditAkun');
   if (modalEditAkun) {

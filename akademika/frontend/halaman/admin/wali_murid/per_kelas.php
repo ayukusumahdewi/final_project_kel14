@@ -109,7 +109,10 @@ $ekstrakTingkat = static function (string $teks): string {
 
 $halamanRute = isset($_GET['halaman']) && is_string($_GET['halaman']) && trim($_GET['halaman']) !== ''
     ? trim($_GET['halaman'])
-    : 'wali_murid_kelas';
+    : 'wali_murid_per_kelas';
+
+// Sesuaikan dengan nama rute halaman wali_murid/index.php di router utama
+$halamanIndexWali = 'wali_murid';
 
 $tingkatInput = isset($_GET['tingkat']) && is_string($_GET['tingkat']) ? trim($_GET['tingkat']) : '1';
 $kelasIdPilih = isset($_GET['kelas_id']) && is_string($_GET['kelas_id']) ? trim($_GET['kelas_id']) : '';
@@ -213,7 +216,7 @@ $siswaIdByNama    = [];
 $siswaIdByNis     = [];
 $relasiByWali     = [];
 
-$kolWaliRelRel = $pilihKolom($kolRelasiWms, ['wali_murid_id', 'id_wali_murid', 'id_wali']);
+$kolWaliRelRel  = $pilihKolom($kolRelasiWms, ['wali_murid_id', 'id_wali_murid', 'id_wali']);
 $kolSiswaRelRel = $pilihKolom($kolRelasiWms, ['siswa_id', 'id_siswa']);
 
 try {
@@ -340,7 +343,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $adaTabel($pdo, 'wali_murid')) {
                 $paramsUpd = [':pk_id' => $idWali];
 
                 if ($kolKodeW !== null && $kolKodeW !== $kolPkWAll && $kodeBaru !== '') {
-                    $setSql[]               = "`{$kolKodeW}` = :kode_wali";
+                    $setSql[]                = "`{$kolKodeW}` = :kode_wali";
                     $paramsUpd[':kode_wali'] = $formatIdWali($kodeBaru, $idWali);
                 }
                 if ($kolNamaW !== null) {
@@ -356,7 +359,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $adaTabel($pdo, 'wali_murid')) {
                     $paramsUpd[':pekerjaan'] = $pekBaru !== '' ? $pekBaru : null;
                 }
                 if (in_array('alamat', $kolWaliAll, true)) {
-                    $setSql[]              = '`alamat` = :alamat';
+                    $setSql[]             = '`alamat` = :alamat';
                     $paramsUpd[':alamat'] = $alamatBaru !== '' ? $alamatBaru : null;
                 }
 
@@ -642,7 +645,7 @@ $judulHalaman = match ($tingkatInput) {
     <h1 class="h4 fw-bold text-tosca-dark mb-1"><?= $escape($judulHalaman); ?></h1>
     <p class="text-muted small mb-0">Daftar orang tua / wali murid berdasarkan kelas anak (termasuk rombel A – C).</p>
   </div>
-  <a href="index.php?halaman=wali_murid" class="btn btn-outline-tosca btn-sm">
+  <a href="index.php?halaman=<?= $escape($halamanIndexWali); ?>" class="btn btn-outline-tosca btn-sm">
     <i class="bi bi-arrow-left me-1"></i> Kembali ke Pilih Kelas
   </a>
 </div>
