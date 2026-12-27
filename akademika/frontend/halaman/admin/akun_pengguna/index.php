@@ -479,6 +479,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     $stmtLepasW->execute([':uid' => (int) $idAkunHapus]);
                 }
 
+                if ($adaTabel($pdo, 'user_roles')) {
+                    $kolUrH = $ambilKolom($pdo, 'user_roles');
+                    if (in_array('user_id', $kolUrH, true)) {
+                        $stmtDelUr = $pdo->prepare('DELETE FROM `user_roles` WHERE `user_id` = :uid');
+                        $stmtDelUr->execute([':uid' => (int) $idAkunHapus]);
+                    }
+                }
+
                 $stmtDelU = $pdo->prepare("DELETE FROM `users` WHERE `{$kolPkUser}` = :uid");
                 $stmtDelU->execute([':uid' => (int) $idAkunHapus]);
 
@@ -601,6 +609,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                             $paramsU[':status_akun'] = 'aktif';
                         }
 
+                        if (in_array('status_aktif', $kolUsers, true)) {
+                            $insertCols[]               = '`status_aktif`';
+                            $insertVals[]               = ':status_aktif';
+                            $paramsU[':status_aktif'] = 1;
+                        }
+
                         if ($insertCols === []) {
                             throw new RuntimeException('Struktur kolom tabel users tidak dikenali.');
                         }
@@ -609,6 +623,43 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         $stmtInsU = $pdo->prepare($sqlInsU);
                         $stmtInsU->execute($paramsU);
                         $newUserId = (int) $pdo->lastInsertId();
+
+                        // Sinkronkan relasi ke tabel roles & user_roles bila tersedia
+                        if ($newUserId > 0 && $adaTabel($pdo, 'roles') && $adaTabel($pdo, 'user_roles')) {
+                            $kolRoles = $ambilKolom($pdo, 'roles');
+                            $pkRole   = $pilihKolom($kolRoles, ['id', 'id_role']);
+                            $namaRole = $pilihKolom($kolRoles, ['nama_role', 'role', 'nama']);
+
+                            if ($pkRole !== null && $namaRole !== null) {
+                                $stmtCariRole = $pdo->prepare(
+                                    "SELECT `{$pkRole}` FROM `roles` WHERE LOWER(REPLACE(TRIM(`{$namaRole}`), ' ', '_')) = :r LIMIT 1"
+                                );
+                                $stmtCariRole->execute([':r' => $roleDipilih]);
+                                $roleIdKetemu = $stmtCariRole->fetchColumn();
+
+                                if ($roleIdKetemu !== false && $roleIdKetemu !== null) {
+                                    $kolUr = $ambilKolom($pdo, 'user_roles');
+                                    if (in_array('user_id', $kolUr, true) && in_array('role_id', $kolUr, true)) {
+                                        $stmtCekUr = $pdo->prepare(
+                                            'SELECT 1 FROM `user_roles` WHERE `user_id` = :uid AND `role_id` = :rid LIMIT 1'
+                                        );
+                                        $stmtCekUr->execute([
+                                            ':uid' => $newUserId,
+                                            ':rid' => (int) $roleIdKetemu,
+                                        ]);
+                                        if (!$stmtCekUr->fetchColumn()) {
+                                            $stmtInsUr = $pdo->prepare(
+                                                'INSERT INTO `user_roles` (`user_id`, `role_id`) VALUES (:uid, :rid)'
+                                            );
+                                            $stmtInsUr->execute([
+                                                ':uid' => $newUserId,
+                                                ':rid' => (int) $roleIdKetemu,
+                                            ]);
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
                         if (
                             in_array($roleDipilih, ['guru', 'wali_murid'], true)
@@ -626,6 +677,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                                 ':uid' => $newUserId,
                                 ':rid' => $idReferensi,
                             ]);
+
+                            if ($stmtLink->rowCount() === 0 && !empty($metaAktif['kode']) && $kodeFinal !== '') {
+                                $kodeCol      = (string) $metaAktif['kode'];
+                                $stmtLinkKode = $pdo->prepare("UPDATE `{$tblRef}` SET `{$uidRef}` = :uid WHERE `{$kodeCol}` = :kd");
+                                $stmtLinkKode->execute([
+                                    ':uid' => $newUserId,
+                                    ':kd'  => $kodeFinal,
+                                ]);
+                            }
                         }
 
                         $pdo->commit();
