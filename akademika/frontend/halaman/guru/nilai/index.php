@@ -17,7 +17,8 @@ $semId = (int) ($periodeAktif['semester']['id'] ?? 0);
 $semuaPenugasan = $guruId > 0 ? $guruModel->ambilPenugasanMengajar($guruId) : [];
 $penugasanAktif = array_values(array_filter(
     $semuaPenugasan,
-    static fn(array $p): bool => (int) $p['tahun_ajaran_id'] === $taId && (int) $p['semester_id'] === $semId
+    static fn(array $p): bool => (int) ($p['tahun_ajaran_id'] ?? $taId) === $taId
+        && (int) ($p['semester_id'] ?? $semId) === $semId
 ));
 
 $kelasTerpilih = isset($_GET['kelas_id']) ? (int) $_GET['kelas_id'] : 0;
@@ -37,21 +38,38 @@ $petaNilai   = [];
 if ($bolehKelola) {
     $daftarSiswa = $siswaModel->ambilSemua(null, $kelasTerpilih);
 
+    $nisKeSiswaId = [];
+    foreach ($daftarSiswa as $swItem) {
+        $sidItem = (int) ($swItem['id'] ?? 0);
+        if ($sidItem > 0) {
+            $nisKeSiswaId[(string) $sidItem] = $sidItem;
+            $nisBersih = strtoupper(trim((string) ($swItem['nis'] ?? '')));
+            if ($nisBersih !== '') {
+                $nisKeSiswaId[$nisBersih] = $sidItem;
+                if (preg_match('/^NIS[-_]?(\d+)$/i', $nisBersih, $mNis)) {
+                    $nisKeSiswaId['NIS-' . str_pad($mNis[1], 3, '0', STR_PAD_LEFT)] = $sidItem;
+                    $nisKeSiswaId[(string) (int) $mNis[1]] = $sidItem;
+                }
+            }
+        }
+    }
+
     $sqlNilaiMap = 'SELECT siswa_id, nilai_tugas, nilai_uts, nilai_uas, nilai_akhir, predikat, status_kkm
                     FROM nilai
                     WHERE kelas_id = :kelas_id
-                      AND mata_pelajaran_id = :mapel_id
-                      AND tahun_ajaran_id = :ta_id
-                      AND semester_id = :sem_id';
+                      AND mata_pelajaran_id = :mapel_id';
     $stmtMap = $pdo->prepare($sqlNilaiMap);
     $stmtMap->execute([
         ':kelas_id' => $kelasTerpilih,
         ':mapel_id' => $mapelTerpilih,
-        ':ta_id'    => $taId,
-        ':sem_id'   => $semId,
     ]);
     foreach ($stmtMap->fetchAll() as $row) {
-        $petaNilai[(int) $row['siswa_id']] = $row;
+        $kunciSw = strtoupper(trim((string) ($row['siswa_id'] ?? '')));
+        if ($kunciSw !== '' && isset($nisKeSiswaId[$kunciSw])) {
+            $petaNilai[$nisKeSiswaId[$kunciSw]] = $row;
+        } elseif (ctype_digit($kunciSw)) {
+            $petaNilai[(int) $kunciSw] = $row;
+        }
     }
 }
 ?>
