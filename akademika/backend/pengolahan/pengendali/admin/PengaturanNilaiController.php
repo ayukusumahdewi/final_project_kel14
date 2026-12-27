@@ -12,20 +12,22 @@ require_once __DIR__ . '/../../perantara/PerantaraPeran.php';
 
 PerantaraPeran::wajibRole(['admin'], '../../../../index.php');
 
+$redirectBobot = '../../../../index.php?halaman=bobot_kkm';
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    redirectKe('../../../../index.php?halaman=pengaturan_nilai');
+    redirectKe($redirectBobot);
 }
 
 $token = $_POST['token_keamanan_form'] ?? null;
 if (!validasiTokenKeamanan(is_string($token) ? $token : null)) {
     setFlashPesan('danger', 'Token keamanan form tidak valid. Silakan coba lagi.');
-    redirectKe('../../../../index.php?halaman=pengaturan_nilai');
+    redirectKe($redirectBobot);
 }
 
-$db = new Database();
-$pdo = $db->getKoneksi();
+$db              = new Database();
+$pdo             = $db->getKoneksi();
 $pengaturanModel = new PengaturanNilai($pdo);
-$logModel = new LogAktivitas($pdo);
+$logModel        = new LogAktivitas($pdo);
 
 $userId       = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
 $namaPengguna = (string) ($_SESSION['nama_lengkap'] ?? 'Admin');
@@ -82,4 +84,4 @@ try {
     setFlashPesan('danger', 'Gagal menyimpan pengaturan nilai: ' . $e->getMessage());
 }
 
-redirectKe('../../../../index.php?halaman=pengaturan_nilai');
+redirectKe($redirectBobot);
