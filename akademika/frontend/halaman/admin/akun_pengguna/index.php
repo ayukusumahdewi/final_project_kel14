@@ -139,7 +139,7 @@ $formatLabelPeran = static function (string $role) use ($normalisasiRole): strin
     };
 };
 
-// Deteksi struktur tabel guru
+// Deteksi struktur tabel guru (diurutkan berdasarkan kode/ID guru agar selaras dengan data guru)
 $guruMeta = [
     'tersedia' => false,
     'tabel'    => 'guru',
@@ -154,17 +154,21 @@ $guruMeta = [
 if ($adaTabel($pdo, 'guru')) {
     $kolG  = $ambilKolom($pdo, 'guru');
     $pkG   = $pilihKolom($kolG, ['id', 'id_guru']);
-    $kodeG = $pilihKolom($kolG, ['id_guru', 'kode_guru', 'username']);
+    $kodeG = $pilihKolom($kolG, ['id_guru', 'kode_guru', 'nip', 'username']);
     $namaG = $pilihKolom($kolG, ['nama_guru', 'nama_lengkap', 'nama']);
     $uidG  = in_array('user_id', $kolG, true) ? 'user_id' : null;
 
     if ($pkG !== null && $namaG !== null) {
         try {
+            $orderGuru = $kodeG !== null
+                ? "ORDER BY `{$kodeG}` ASC, `{$pkG}` ASC"
+                : "ORDER BY `{$pkG}` ASC";
+
             $sqlG = "SELECT `{$pkG}` AS `id`, "
                 . ($kodeG !== null ? "`{$kodeG}` AS `kode`" : "'' AS `kode`") . ", "
                 . "`{$namaG}` AS `nama`, "
                 . ($uidG !== null ? "`{$uidG}` AS `user_id`" : "NULL AS `user_id`")
-                . " FROM `guru` ORDER BY `{$namaG}` ASC, `{$pkG}` ASC";
+                . " FROM `guru` {$orderGuru}";
             $rowsG  = $pdo->query($sqlG)?->fetchAll(PDO::FETCH_ASSOC) ?: [];
             $itemsG = [];
             $byIdG  = [];
@@ -289,7 +293,11 @@ foreach (['wali_murid', 'wali', 'orang_tua', 'siswa'] as $tblW) {
                 $anakIdW !== null ? "`{$anakIdW}` AS `anak_id_db`" : "'' AS `anak_id_db`",
             ];
 
-            $sqlW   = 'SELECT ' . implode(', ', $selW) . " FROM `{$tblW}` ORDER BY `{$namaW}` ASC, `{$pkW}` ASC";
+            $orderW = $kodeW !== null
+                ? "ORDER BY `{$kodeW}` ASC, `{$pkW}` ASC"
+                : "ORDER BY `{$pkW}` ASC";
+
+            $sqlW   = 'SELECT ' . implode(', ', $selW) . " FROM `{$tblW}` {$orderW}";
             $rowsW  = $pdo->query($sqlW)?->fetchAll(PDO::FETCH_ASSOC) ?: [];
             $itemsW = [];
             $byIdW  = [];
@@ -624,7 +632,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         $stmtInsU->execute($paramsU);
                         $newUserId = (int) $pdo->lastInsertId();
 
-                        // Sinkronkan relasi ke tabel roles & user_roles bila tersedia
                         if ($newUserId > 0 && $adaTabel($pdo, 'roles') && $adaTabel($pdo, 'user_roles')) {
                             $kolRoles = $ambilKolom($pdo, 'roles');
                             $pkRole   = $pilihKolom($kolRoles, ['id', 'id_role']);
@@ -820,7 +827,6 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
           <?= $tokenForm; ?>
           <input type="hidden" name="aksi" value="buat_akun">
 
-          <!-- 1. Peran Akun -->
           <div class="col-12 col-md-4">
             <label for="roleSelect" class="form-label small fw-semibold">Peran Akun <span class="text-danger">*</span></label>
             <select id="roleSelect" name="role" class="form-select" required>
@@ -892,7 +898,6 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
             >
           </div>
 
-          <!-- 2. Username / ID di samping Peran Akun untuk Kepala Sekolah & Admin -->
           <div class="col-12 col-md-8 <?= in_array($roleDipilih, ['kepala_sekolah', 'admin'], true) ? '' : 'd-none'; ?>" id="blokUsernameSamping">
             <label for="usernameSampingInput" class="form-label small fw-semibold">Username / ID</label>
             <input
@@ -904,7 +909,6 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
             >
           </div>
 
-          <!-- 3. Nama Lengkap & 4. Password Awal untuk Kepala Sekolah & Admin -->
           <div class="col-12 <?= in_array($roleDipilih, ['kepala_sekolah', 'admin'], true) ? '' : 'd-none'; ?>" id="blokNamaPasswordSamping">
             <div class="row g-3">
               <div class="col-12 col-md-6">
@@ -930,7 +934,6 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
             </div>
           </div>
 
-          <!-- Kolom Username / ID & Password Awal untuk Guru dan Wali Murid -->
           <div class="col-12 <?= in_array($roleDipilih, ['guru', 'wali_murid'], true) ? '' : 'd-none'; ?>" id="blokUsernamePasswordReferensi">
             <div class="row g-3">
               <div class="col-12 col-md-6">
