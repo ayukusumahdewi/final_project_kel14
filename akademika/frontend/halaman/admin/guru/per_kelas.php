@@ -2,6 +2,34 @@
 
 declare(strict_types=1);
 
+$backendDir = dirname(__DIR__, 4) . '/backend';
+
+foreach ([
+    $backendDir . '/bantuan/token_keamanan.php',
+    $backendDir . '/bantuan/functions.php',
+] as $fileBantuan) {
+    if (is_file($fileBantuan)) {
+        require_once $fileBantuan;
+    }
+}
+
+if (!isset($pdo) || !($pdo instanceof PDO)) {
+    $fileDb = $backendDir . '/konfigurasi/Database.php';
+    if (is_file($fileDb)) {
+        require_once $fileDb;
+        if (class_exists('Database')) {
+            try {
+                $dbInstance = new Database();
+                if (method_exists($dbInstance, 'getKoneksi')) {
+                    $pdo = $dbInstance->getKoneksi();
+                }
+            } catch (Throwable) {
+                // Ditangani pada pemeriksaan koneksi di bawah
+            }
+        }
+    }
+}
+
 $roleCek = strtolower((string) ($roleAktif ?? ($_SESSION['role_aktif'] ?? ($_SESSION['role'] ?? ''))));
 if ($roleCek !== 'admin') {
     echo '<div class="alert alert-danger rounded-3">Akses ditolak. Halaman ini khusus Admin.</div>';
@@ -140,8 +168,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && in_array((string) ($_POS
                     $paramsIns  = [];
 
                     if ($kolIdGuru !== null) {
-                        $insertCols[]              = "`{$kolIdGuru}`";
-                        $insertVals[]              = ':nip_val';
+                        $insertCols[]          = "`{$kolIdGuru}`";
+                        $insertVals[]          = ':nip_val';
                         $paramsIns[':nip_val'] = $idGuruBaru;
                     }
 
@@ -325,22 +353,33 @@ try {
     if ($adaTabel($pdo, 'mata_pelajaran')) {
         $kolMp     = $ambilKolom($pdo, 'mata_pelajaran');
         $kolPkMp   = $pilihKolom($kolMp, ['id_mapel', 'id']);
-        $kolNamaMp = $pilihKolom($kolMp, ['nama_mapel', 'nama_mata_pelajaran', 'nama']);
+        $kolKodeMp = $pilihKolom($kolMp, ['kode_mapel', 'kode_mata_pelajaran', 'kode']);
+        $kolNamaMp = $pilihKolom($kolMp, ['nama_mapel', 'nama_mata_pelajaran', 'nama', 'mapel']);
 
         if ($kolNamaMp !== null) {
-            $selectMp = $kolPkMp !== null
-                ? "SELECT `{$kolPkMp}` AS `id_mapel`, `{$kolNamaMp}` AS `nama_mapel` FROM `mata_pelajaran` ORDER BY `{$kolNamaMp}` ASC"
-                : "SELECT `{$kolNamaMp}` AS `nama_mapel` FROM `mata_pelajaran` ORDER BY `{$kolNamaMp}` ASC";
-            $stmtMp = $pdo->query($selectMp);
+            $selectCols   = ["`{$kolNamaMp}` AS `nama_mapel`"];
+            $selectCols[] = $kolPkMp !== null ? "`{$kolPkMp}` AS `id_mapel`" : "'' AS `id_mapel`";
+            $selectCols[] = $kolKodeMp !== null ? "`{$kolKodeMp}` AS `kode_mapel`" : "'' AS `kode_mapel`";
+
+            $orderMp = $kolKodeMp !== null ? "ORDER BY `{$kolKodeMp}` ASC, `{$kolNamaMp}` ASC" : "ORDER BY `{$kolNamaMp}` ASC";
+            $stmtMp  = $pdo->query('SELECT ' . implode(', ', $selectCols) . " FROM `mata_pelajaran` {$orderMp}");
             if ($stmtMp) {
                 foreach ($stmtMp->fetchAll(PDO::FETCH_ASSOC) as $rm) {
                     $idMp = trim((string) ($rm['id_mapel'] ?? ''));
+                    $kdMp = trim((string) ($rm['kode_mapel'] ?? ''));
                     $nmMp = trim((string) ($rm['nama_mapel'] ?? ''));
                     if ($nmMp !== '') {
                         if ($idMp !== '') {
                             $mapelById[$idMp] = $nmMp;
                         }
-                        $daftarMapel[] = ['id' => $idMp, 'nama_mapel' => $nmMp];
+                        if ($kdMp !== '') {
+                            $mapelById[$kdMp] = $nmMp;
+                        }
+                        $daftarMapel[] = [
+                            'id'         => $idMp,
+                            'kode_mapel' => $kdMp,
+                            'nama_mapel' => $nmMp,
+                        ];
                     }
                 }
             }
@@ -396,7 +435,7 @@ try {
         $kolUsers  = $hasUsers ? $ambilKolom($pdo, 'users') : [];
         $kolPkUser = $pilihKolom($kolUsers, ['id', 'id_user']);
 
-        $selectParts = ["g.`{$kolPkGuru}` AS `pk_guru`"];
+        $selectParts   = ["g.`{$kolPkGuru}` AS `pk_guru`"];
         $selectParts[] = in_array('user_id', $kolGuru, true) ? 'g.`user_id`' : 'NULL AS `user_id`';
         $selectParts[] = $kolIdGuru !== null ? "g.`{$kolIdGuru}` AS `kode_tampil_guru`" : "'' AS `kode_tampil_guru`";
 
@@ -540,7 +579,6 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
   </div>
 <?php endif; ?>
 
-<!-- Navigasi Cepat Kelas 1-6 dan Rombel A-C -->
 <div class="card akademika-card mb-4 ak-reveal">
   <div class="card-body p-3 p-md-4">
     <div class="d-flex flex-wrap gap-1 mb-3">
@@ -591,7 +629,6 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
   </div>
 </div>
 
-<!-- Tabel Guru Terdaftar -->
 <section class="card akademika-card border-0 shadow-sm rounded-4 overflow-hidden ak-reveal">
   <div class="card-header bg-tosca-gradient text-white py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
     <h2 class="h6 fw-bold mb-0">
@@ -672,7 +709,6 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
   </div>
 </section>
 
-<!-- Modal Edit Data Guru -->
 <div class="modal fade" id="modalEditGuru" tabindex="-1" aria-labelledby="modalEditGuruLabel" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content border-0 shadow">
@@ -709,14 +745,27 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
 
           <div class="col-12 col-md-6">
             <label for="editMapelGuru" class="form-label small fw-semibold">Mata Pelajaran</label>
-            <input type="text" id="editMapelGuru" name="mata_pelajaran" list="daftarMapelEditGuru" class="form-control" placeholder="Contoh: Matematika">
-            <?php if ($daftarMapel !== []): ?>
-              <datalist id="daftarMapelEditGuru">
-                <?php foreach ($daftarMapel as $mp): ?>
-                  <option value="<?= $escape((string) $mp['nama_mapel']); ?>"></option>
-                <?php endforeach; ?>
-              </datalist>
-            <?php endif; ?>
+            <select id="editMapelGuru" name="mata_pelajaran" class="form-select">
+              <option value="">-- Pilih Mata Pelajaran --</option>
+              <?php foreach ($daftarMapel as $mp): ?>
+                <?php
+                $namaMpOpt = trim((string) ($mp['nama_mapel'] ?? ''));
+                $kodeMpOpt = trim((string) ($mp['kode_mapel'] ?? ''));
+                $idMpOpt   = trim((string) ($mp['id'] ?? ''));
+                if ($namaMpOpt === '') {
+                    continue;
+                }
+                $labelMpOpt = $kodeMpOpt !== '' ? "{$kodeMpOpt} - {$namaMpOpt}" : $namaMpOpt;
+                ?>
+                <option
+                  value="<?= $escape($namaMpOpt); ?>"
+                  data-id="<?= $escape($idMpOpt); ?>"
+                  data-kode="<?= $escape($kodeMpOpt); ?>"
+                >
+                  <?= $escape($labelMpOpt); ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
           </div>
 
           <div class="col-12 col-md-6">
@@ -765,7 +814,25 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('editIdDataGuru').value = tombol.getAttribute('data-id') || '';
     document.getElementById('editIdGuruInput').value = tombol.getAttribute('data-id-guru') || '';
     document.getElementById('editNamaGuru').value = tombol.getAttribute('data-nama') || '';
-    document.getElementById('editMapelGuru').value = tombol.getAttribute('data-mapel') || '';
+
+    const selectMapel = document.getElementById('editMapelGuru');
+    const nilaiMapel = (tombol.getAttribute('data-mapel') || '').trim().toLowerCase();
+    if (selectMapel) {
+      selectMapel.value = '';
+      for (const opt of selectMapel.options) {
+        const valOpt = (opt.value || '').trim().toLowerCase();
+        const idOpt = (opt.getAttribute('data-id') || '').trim().toLowerCase();
+        const kodeOpt = (opt.getAttribute('data-kode') || '').trim().toLowerCase();
+        if (
+          nilaiMapel !== '' &&
+          (valOpt === nilaiMapel || (idOpt !== '' && idOpt === nilaiMapel) || (kodeOpt !== '' && kodeOpt === nilaiMapel))
+        ) {
+          selectMapel.value = opt.value;
+          break;
+        }
+      }
+    }
+
     document.getElementById('editKelasGuru').value = tombol.getAttribute('data-kelas') || '';
     document.getElementById('editJkGuru').value = tombol.getAttribute('data-jk') || 'L';
     document.getElementById('editNoHpGuru').value = tombol.getAttribute('data-hp') || '';
