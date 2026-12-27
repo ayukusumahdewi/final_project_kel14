@@ -197,17 +197,6 @@ if ($adaTabel($pdo, 'nilai')) {
       <h1 class="h3 fw-bold text-tosca-dark mb-1">Monitoring Kepala Sekolah</h1>
       <p class="text-muted small mb-0">Pemantauan data guru, mata pelajaran, kelas, siswa, rekapitulasi nilai, dan KKM.</p>
     </div>
-    <div class="d-flex flex-wrap gap-2">
-      <a href="index.php?halaman=data_guru" class="btn btn-sm <?= $subHalaman === 'data_guru' ? 'btn-tosca' : 'btn-outline-tosca'; ?> fw-semibold rounded-3">
-        Data Guru &amp; Data Mapel
-      </a>
-      <a href="index.php?halaman=data_kelas" class="btn btn-sm <?= $subHalaman === 'data_kelas' ? 'btn-tosca' : 'btn-outline-tosca'; ?> fw-semibold rounded-3">
-        Data Kelas &amp; Siswa
-      </a>
-      <a href="index.php?halaman=rekap_nilai" class="btn btn-sm <?= $subHalaman === 'rekap_nilai' ? 'btn-tosca' : 'btn-outline-tosca'; ?> fw-semibold rounded-3">
-        Rekap Nilai &amp; KKM
-      </a>
-    </div>
   </div>
 
   <div class="row g-3">
