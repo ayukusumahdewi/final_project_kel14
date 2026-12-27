@@ -2,29 +2,13 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/../bantuan/token_keamanan.php';
 require_once __DIR__ . '/../bantuan/functions.php';
-require_once __DIR__ . '/../konfigurasi/Database.php';
-require_once __DIR__ . '/../kelas/LogAktivitas.php';
+require_once __DIR__ . '/../bantuan/token_keamanan.php';
 
-mulaiSessionAman();
-
-$userId       = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
-$namaPengguna = (string) ($_SESSION['nama_lengkap'] ?? 'Pengguna');
-$roleAktif    = (string) ($_SESSION['role_aktif'] ?? '-');
-$username     = (string) ($_SESSION['username'] ?? '');
-
-if ($userId !== null && $userId > 0) {
-    $db = new Database();
-    $logModel = new LogAktivitas($db->getKoneksi());
-    $logModel->catat(
-        $userId,
-        $namaPengguna,
-        $roleAktif,
-        'LOGOUT',
-        'Pengguna keluar dari sistem AKADEMIKA',
-        $username !== '' ? $username : null
-    );
+if (function_exists('mulaiSessionAman')) {
+    mulaiSessionAman();
+} elseif (session_status() !== PHP_SESSION_ACTIVE) {
+    session_start();
 }
 
 $_SESSION = [];
@@ -44,6 +28,23 @@ if (ini_get('session.use_cookies')) {
 
 session_destroy();
 
-mulaiSessionAman();
-setFlashPesan('success', 'Anda telah berhasil logout dari AKADEMIKA.');
-redirectKe('../../../login.php');
+if (function_exists('mulaiSessionAman')) {
+    mulaiSessionAman();
+} elseif (session_status() !== PHP_SESSION_ACTIVE) {
+    session_start();
+}
+
+if (function_exists('setFlashPesan')) {
+    setFlashPesan('success', 'Anda telah berhasil logout.');
+}
+
+$tujuan = (isset($_GET['timeout']) && $_GET['timeout'] === '1')
+    ? '../../../login.php?timeout=1'
+    : '../../../login.php';
+
+if (function_exists('redirectKe')) {
+    redirectKe($tujuan);
+}
+
+header('Location: ' . $tujuan);
+exit;

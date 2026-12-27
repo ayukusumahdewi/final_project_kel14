@@ -1,0 +1,469 @@
+:root {
+  --ak-bg-peach: #ffd8be;
+  --ak-bg-cream: #f7ece8;
+  --ak-bg-lavender: #dcd6f7;
+  --ak-bg-blue: #c8d8ff;
+  --ak-surface: rgba(255, 250, 248, 0.78);
+  --ak-surface-strong: rgba(255, 252, 250, 0.92);
+  --ak-sidebar-bg: rgba(248, 236, 234, 0.74);
+  --ak-border: rgba(120, 108, 150, 0.22);
+  --ak-text-dark: #2c2742;
+  --ak-text-muted: #67617d;
+  --ak-accent: #7b68ee;
+  --ak-accent-hover: #6552dc;
+  --ak-accent-soft: rgba(123, 104, 238, 0.14);
+  --ak-shadow: 0 14px 36px rgba(68, 56, 104, 0.12);
+}
+
+html,
+body.akademika-body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+body.akademika-body {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  color: var(--ak-text-dark);
+  background:
+    radial-gradient(circle at 12% 14%, rgba(255, 196, 155, 0.75), transparent 38%),
+    radial-gradient(circle at 88% 18%, rgba(196, 206, 255, 0.78), transparent 42%),
+    radial-gradient(circle at 75% 88%, rgba(224, 204, 250, 0.72), transparent 45%),
+    linear-gradient(135deg, var(--ak-bg-cream) 0%, #efeaf7 55%, var(--ak-bg-blue) 100%);
+  background-attachment: fixed;
+}
+
+.d-flex.min-vh-100 {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.d-flex.min-vh-100 > .flex-grow-1,
+body.akademika-body main.flex-grow-1 {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  flex: 1 1 auto;
+  background: transparent;
+}
+
+main .row {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+main .card,
+main canvas {
+  max-width: 100%;
+}
+
+.text-tosca-dark {
+  color: var(--ak-text-dark) !important;
+}
+
+.text-tosca-primary {
+  color: var(--ak-accent) !important;
+}
+
+.bg-tosca-gradient {
+  background: linear-gradient(135deg, #8b78f6 0%, #6c8cff 100%) !important;
+  color: #ffffff !important;
+  border: none;
+}
+
+.btn {
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+
+.btn:hover {
+  transform: translateY(-1px);
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn-tosca {
+  background: linear-gradient(135deg, #8b78f6 0%, #6c8cff 100%);
+  border: none;
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgba(108, 124, 240, 0.25);
+}
+
+.btn-tosca:hover,
+.btn-tosca:focus {
+  color: #ffffff;
+  filter: brightness(1.04);
+  box-shadow: 0 10px 22px rgba(108, 124, 240, 0.32);
+}
+
+.btn-outline-tosca {
+  color: var(--ak-text-dark);
+  border-color: var(--ak-border);
+  background-color: var(--ak-surface-strong);
+}
+
+.btn-outline-tosca:hover,
+.btn-outline-tosca:focus {
+  color: #ffffff;
+  background: linear-gradient(135deg, #8b78f6 0%, #6c8cff 100%);
+  border-color: transparent;
+}
+
+header,
+.navbar,
+.topbar,
+.top-bar,
+.ak-topbar {
+  position: relative;
+  z-index: 1030;
+}
+
+#btnToggleSidebar {
+  position: relative;
+  z-index: 1050;
+  pointer-events: auto !important;
+  cursor: pointer !important;
+}
+
+/* Sidebar Utama: warna pastel selaras panel login */
+#sidebarUtama,
+.akademika-sidebar {
+  width: 260px;
+  min-width: 260px;
+  flex-shrink: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(255, 198, 162, 0.78), transparent 58%),
+    radial-gradient(circle at 85% 88%, rgba(182, 196, 255, 0.75), transparent 60%),
+    linear-gradient(165deg, #f9e3d8 0%, #efe9fc 55%, #dfe7ff 100%);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-right: 1px solid var(--ak-border);
+  transition:
+    width 0.28s ease,
+    min-width 0.28s ease,
+    padding 0.28s ease,
+    opacity 0.2s ease,
+    border-width 0.28s ease,
+    transform 0.28s ease;
+}
+
+.akademika-sidebar a.text-white {
+  color: var(--ak-text-dark) !important;
+}
+
+.akademika-sidebar .nav-link {
+  color: var(--ak-text-muted);
+  border-radius: 0.75rem;
+  margin-bottom: 0.2rem;
+  padding: 0.6rem 0.85rem;
+  white-space: nowrap;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.akademika-sidebar .nav-link:hover {
+  color: var(--ak-text-dark);
+  background-color: rgba(255, 255, 255, 0.55);
+  transform: translateX(4px);
+}
+
+.akademika-sidebar .nav-link.active {
+  color: #ffffff !important;
+  background: linear-gradient(135deg, #8b78f6 0%, #6c8cff 100%);
+  font-weight: 600;
+  box-shadow: 0 6px 16px rgba(108, 124, 240, 0.25);
+}
+
+/* Laptop / Desktop (>= 992px) */
+@media (min-width: 992px) {
+  body.sidebar-tertutup #sidebarUtama,
+  body.sidebar-tertutup .akademika-sidebar {
+    width: 0;
+    min-width: 0;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    border-right-width: 0 !important;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+/* Tablet (768px - 991.98px) & HP (< 768px) */
+@media (max-width: 991.98px) {
+  #sidebarUtama,
+  .akademika-sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 260px;
+    min-width: 260px;
+    max-width: 82vw;
+    z-index: 1045;
+    transform: translateX(0);
+    overflow-y: auto;
+    box-shadow: 0 18px 42px rgba(44, 39, 66, 0.22);
+  }
+
+  body.sidebar-tertutup #sidebarUtama,
+  body.sidebar-tertutup .akademika-sidebar {
+    transform: translateX(-100%);
+    box-shadow: none;
+  }
+
+  body:not(.sidebar-tertutup)::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: rgba(44, 39, 66, 0.32);
+    backdrop-filter: blur(2px);
+    z-index: 1040;
+  }
+
+  header,
+  .navbar,
+  .topbar,
+  .top-bar,
+  .ak-topbar {
+    z-index: 1042;
+  }
+
+  #btnToggleSidebar {
+    z-index: 1050;
+  }
+}
+
+/* Penyesuaian khusus ukuran Tablet (768px - 991.98px) */
+@media (min-width: 768px) and (max-width: 991.98px) {
+  main.flex-grow-1 {
+    padding: 1.25rem !important;
+  }
+
+  .akademika-card .card-body,
+  .card .card-body {
+    padding: 1.35rem !important;
+  }
+}
+
+/* Penyesuaian khusus ukuran HP (< 768px) */
+@media (max-width: 767.98px) {
+  body.akademika-body {
+    font-size: 0.94rem;
+    background-attachment: scroll;
+  }
+
+  main.flex-grow-1 {
+    padding: 0.85rem !important;
+  }
+
+  .navbar {
+    padding-left: 0.65rem !important;
+    padding-right: 0.65rem !important;
+  }
+
+  .akademika-card,
+  .card.bg-white,
+  .card {
+    border-radius: 1rem !important;
+  }
+
+  .akademika-card .card-body,
+  .card .card-body {
+    padding: 1rem !important;
+  }
+
+  .card-header {
+    padding: 0.85rem 1rem !important;
+  }
+
+  .table th,
+  .table td {
+    white-space: nowrap;
+    padding: 0.55rem 0.65rem;
+    font-size: 0.84rem;
+  }
+
+  .login-info-panel {
+    border-right: 0;
+    border-bottom: 1px solid var(--ak-border);
+  }
+}
+
+.navbar.bg-white,
+footer.bg-white {
+  background-color: var(--ak-surface) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-color: var(--ak-border) !important;
+}
+
+/* Notifikasi / Alert Tema Akademika */
+.alert {
+  --bs-alert-bg: rgba(226, 222, 255, 0.9);
+  --bs-alert-border-color: rgba(123, 104, 238, 0.38);
+  --bs-alert-color: #27224b;
+  border-radius: 0.95rem !important;
+  border-width: 1px !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 22px rgba(68, 56, 104, 0.08);
+  font-weight: 500;
+  background-color: var(--bs-alert-bg) !important;
+  border-color: var(--bs-alert-border-color) !important;
+  color: var(--bs-alert-color) !important;
+}
+
+.alert-success,
+.alert-info {
+  --bs-alert-bg: rgba(224, 229, 255, 0.92);
+  --bs-alert-border-color: rgba(108, 140, 255, 0.42);
+  --bs-alert-color: #232854;
+}
+
+.alert-warning {
+  --bs-alert-bg: rgba(255, 228, 204, 0.92);
+  --bs-alert-border-color: rgba(235, 165, 92, 0.48);
+  --bs-alert-color: #5a3811;
+}
+
+.alert-danger {
+  --bs-alert-bg: rgba(255, 214, 224, 0.92);
+  --bs-alert-border-color: rgba(228, 110, 134, 0.45);
+  --bs-alert-color: #69192b;
+}
+
+/* Card, Table & Form Controls */
+.akademika-card,
+.card.bg-white,
+.card {
+  background-color: var(--ak-surface) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--ak-border) !important;
+  border-radius: 1.15rem !important;
+  box-shadow: var(--ak-shadow) !important;
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.form-control,
+.form-select,
+.input-group-text {
+  background-color: var(--ak-surface-strong) !important;
+  border-color: var(--ak-border) !important;
+  color: var(--ak-text-dark) !important;
+  border-radius: 0.7rem;
+}
+
+.form-control:focus,
+.form-select:focus {
+  border-color: var(--ak-accent) !important;
+  box-shadow: 0 0 0 0.2rem var(--ak-accent-soft) !important;
+}
+
+.table {
+  --bs-table-bg: transparent;
+  --bs-table-hover-bg: rgba(255, 255, 255, 0.6);
+  color: var(--ak-text-dark);
+}
+
+.login-shell {
+  min-height: 100vh;
+}
+
+.login-card {
+  border-radius: 1.35rem !important;
+  overflow: hidden;
+}
+
+.login-info-panel {
+  background:
+    radial-gradient(circle at 20% 20%, rgba(255, 198, 162, 0.75), transparent 55%),
+    radial-gradient(circle at 85% 80%, rgba(166, 186, 255, 0.78), transparent 55%),
+    linear-gradient(150deg, #f8dfd4 0%, #ece6fa 52%, #d8e2ff 100%);
+  color: var(--ak-text-dark);
+  border-right: 1px solid var(--ak-border);
+}
+
+.login-feature-item {
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 0.85rem;
+  backdrop-filter: blur(8px);
+}
+
+.role-pill-label {
+  border: 1px solid var(--ak-border);
+  background-color: rgba(255, 255, 255, 0.65);
+  color: var(--ak-text-dark);
+  border-radius: 0.7rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.role-pill-label:hover {
+  background-color: rgba(255, 255, 255, 0.92);
+  border-color: var(--ak-accent);
+  transform: translateY(-1px);
+}
+
+.role-pill-input:checked + .role-pill-label {
+  background: linear-gradient(135deg, #8b78f6 0%, #6c8cff 100%);
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 6px 16px rgba(108, 124, 240, 0.25);
+}
+
+.ak-reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ak-reveal.ak-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.ak-hover-lift {
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.ak-hover-lift:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 16px 34px rgba(68, 56, 104, 0.16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ak-reveal,
+  .ak-hover-lift,
+  .card,
+  .btn,
+  .role-pill-label,
+  .akademika-sidebar .nav-link,
+  #sidebarUtama,
+  .akademika-sidebar {
+    transition: none !important;
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}
+
+.toggle-pw-form,
+.toggle-pw-form:hover,
+.toggle-pw-form:focus,
+.toggle-pw-form:active,
+#btnTogglePassword,
+#btnTogglePassword:hover,
+#btnTogglePassword:focus,
+#btnTogglePassword:active {
+  background-color: #ffffff !important;
+  color: #2c2742 !important;
+  border-color: #dee2e6 !important;
+}
+
+.toggle-pw-form i,
+#btnTogglePassword i {
+  color: #2c2742 !important;
+}

@@ -8,19 +8,44 @@ $logModel   = new LogAktivitas($pdo);
 $kelasModel = new Kelas($pdo);
 $nilaiModel = new Nilai($pdo);
 
-$daftarLog = $logModel->ambilSemua(100);
+$daftarLog   = $logModel->ambilSemua(100);
 $daftarKelas = $kelasModel->ambilSemua();
 
+$idKelasById = [];
+foreach ($daftarKelas as $kItem) {
+    $kId = (int) ($kItem['id'] ?? 0);
+    if ($kId > 0) {
+        $kodeK = strtoupper(trim((string) ($kItem['kode_kelas'] ?? '')));
+        $idKelasById[$kId] = ($kodeK !== '' && $kodeK !== '-')
+            ? $kodeK
+            : ('KLS-' . str_pad((string) $kId, 3, '0', STR_PAD_LEFT));
+    }
+}
+
 $sqlNilaiSekolah = 'SELECT n.nilai_tugas, n.nilai_uts, n.nilai_uas, n.nilai_akhir, n.predikat, n.status_kkm,
+                           n.kelas_id,
                            s.nis, s.nama_siswa,
-                           k.nama_kelas,
+                           k.kode_kelas, k.nama_kelas,
                            mp.nama_mapel,
                            g.nama_guru
                     FROM nilai n
-                    JOIN siswa s ON n.siswa_id = s.id
-                    JOIN kelas k ON n.kelas_id = k.id
-                    JOIN mata_pelajaran mp ON n.mata_pelajaran_id = mp.id
-                    JOIN guru g ON n.guru_id = g.id
+                    LEFT JOIN siswa s ON (
+                        UPPER(TRIM(CAST(n.siswa_id AS CHAR))) = UPPER(TRIM(CAST(s.nis AS CHAR)))
+                        OR CAST(n.siswa_id AS CHAR) = CAST(s.id AS CHAR)
+                    )
+                    LEFT JOIN kelas k ON (
+                        CAST(COALESCE(NULLIF(n.kelas_id, 0), s.kelas_id) AS CHAR) = CAST(k.id AS CHAR)
+                        OR UPPER(TRIM(CAST(COALESCE(NULLIF(n.kelas_id, 0), s.kelas_id) AS CHAR))) = UPPER(TRIM(CAST(k.kode_kelas AS CHAR)))
+                    )
+                    LEFT JOIN mata_pelajaran mp ON (
+                        CAST(n.mata_pelajaran_id AS CHAR) = CAST(mp.id AS CHAR)
+                        OR UPPER(TRIM(CAST(n.mata_pelajaran_id AS CHAR))) = UPPER(TRIM(CAST(mp.kode_mapel AS CHAR)))
+                    )
+                    LEFT JOIN guru g ON (
+                        CAST(n.guru_id AS CHAR) = CAST(g.id AS CHAR)
+                        OR UPPER(TRIM(CAST(n.guru_id AS CHAR))) = UPPER(TRIM(CAST(g.kode_guru AS CHAR)))
+                        OR UPPER(TRIM(CAST(n.guru_id AS CHAR))) = UPPER(TRIM(CAST(g.nip AS CHAR)))
+                    )
                     ORDER BY k.nama_kelas ASC, s.nama_siswa ASC, mp.nama_mapel ASC';
 $semuaNilaiSekolah = $pdo->query($sqlNilaiSekolah)->fetchAll();
 $statistikSekolah = $nilaiModel->hitungRingkasanStatistik($semuaNilaiSekolah);
@@ -62,6 +87,7 @@ $statistikSekolah = $nilaiModel->hitungRingkasanStatistik($semuaNilaiSekolah);
           <tr>
             <th>No</th>
             <th>Siswa</th>
+            <th>ID Kelas</th>
             <th>Kelas</th>
             <th>Mapel</th>
             <th>Guru</th>
@@ -72,18 +98,26 @@ $statistikSekolah = $nilaiModel->hitungRingkasanStatistik($semuaNilaiSekolah);
         </thead>
         <tbody>
           <?php if (empty($semuaNilaiSekolah)): ?>
-            <tr><td colspan="8" class="text-center text-muted py-4">Belum ada data nilai tercatat.</td></tr>
+            <tr><td colspan="9" class="text-center text-muted py-4">Belum ada data nilai tercatat.</td></tr>
           <?php else: ?>
             <?php foreach ($semuaNilaiSekolah as $idx => $ns): ?>
+              <?php
+              $kidNs = (int) ($ns['kelas_id'] ?? 0);
+              $kodeNs = strtoupper(trim((string) ($ns['kode_kelas'] ?? '')));
+              $idKelasTampil = ($kodeNs !== '' && $kodeNs !== '-')
+                  ? $kodeNs
+                  : ($idKelasById[$kidNs] ?? ($kidNs > 0 ? 'KLS-' . str_pad((string) $kidNs, 3, '0', STR_PAD_LEFT) : '-'));
+              ?>
               <tr>
                 <td><?= $idx + 1; ?></td>
                 <td>
-                  <div class="fw-semibold"><?= escapeHtml((string) $ns['nama_siswa']); ?></div>
-                  <small class="text-muted">NIS: <?= escapeHtml((string) $ns['nis']); ?></small>
+                  <div class="fw-semibold"><?= escapeHtml((string) ($ns['nama_siswa'] ?? '-')); ?></div>
+                  <small class="text-muted">NIS: <?= escapeHtml((string) ($ns['nis'] ?? '-')); ?></small>
                 </td>
-                <td><?= escapeHtml((string) $ns['nama_kelas']); ?></td>
-                <td><?= escapeHtml((string) $ns['nama_mapel']); ?></td>
-                <td class="small"><?= escapeHtml((string) $ns['nama_guru']); ?></td>
+                <td><?= escapeHtml($idKelasTampil); ?></td>
+                <td><?= escapeHtml((string) ($ns['nama_kelas'] ?? '-')); ?></td>
+                <td><?= escapeHtml((string) ($ns['nama_mapel'] ?? '-')); ?></td>
+                <td class="small"><?= escapeHtml((string) ($ns['nama_guru'] ?? '-')); ?></td>
                 <td class="text-center fw-bold text-tosca-dark"><?= formatAngka($ns['nilai_akhir']); ?></td>
                 <td class="text-center"><span class="badge text-bg-light border text-tosca-primary"><?= escapeHtml((string) $ns['predikat']); ?></span></td>
                 <td>

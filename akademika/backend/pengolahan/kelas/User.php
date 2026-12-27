@@ -5,18 +5,40 @@ declare(strict_types=1);
 class User
 {
     private PDO $db;
+    private ?bool $hasStatusAkun = null;
 
     public function __construct(PDO $db)
     {
         $this->db = $db;
     }
 
+    private function adaKolomStatusAkun(): bool
+    {
+        if ($this->hasStatusAkun !== null) {
+            return $this->hasStatusAkun;
+        }
+
+        try {
+            $stmt = $this->db->query("SHOW COLUMNS FROM `users` LIKE 'status_akun'");
+            $this->hasStatusAkun = (bool) ($stmt && $stmt->fetch());
+        } catch (Throwable) {
+            $this->hasStatusAkun = false;
+        }
+
+        return $this->hasStatusAkun;
+    }
+
     public function cariBerdasarkanUsername(string $username): ?array
     {
-        $sql = 'SELECT id, username, password, nama_lengkap, email, status_aktif, terakhir_login
+        $selectKolom = 'id, username, password, nama_lengkap, email, status_aktif, terakhir_login';
+        if ($this->adaKolomStatusAkun()) {
+            $selectKolom .= ', status_akun';
+        }
+
+        $sql = "SELECT {$selectKolom}
                 FROM users
-                WHERE username = :username
-                LIMIT 1';
+                WHERE LOWER(username) = LOWER(:username)
+                LIMIT 1";
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute([':username' => trim($username)]);
@@ -32,8 +54,15 @@ class User
             return null;
         }
 
-        if ((int) $user['status_aktif'] !== 1) {
+        if (isset($user['status_aktif']) && (int) $user['status_aktif'] !== 1) {
             return null;
+        }
+
+        if (isset($user['status_akun']) && is_string($user['status_akun']) && $user['status_akun'] !== '') {
+            $status = strtolower(trim($user['status_akun']));
+            if (!in_array($status, ['aktif', 'active', '1'], true)) {
+                return null;
+            }
         }
 
         if (!password_verify($password, (string) $user['password'])) {
@@ -63,7 +92,7 @@ class User
         $sql = 'SELECT 1
                 FROM user_roles ur
                 JOIN roles r ON ur.role_id = r.id
-                WHERE ur.user_id = :user_id AND r.nama_role = :nama_role
+                WHERE ur.user_id = :user_id AND LOWER(r.nama_role) = LOWER(:nama_role)
                 LIMIT 1';
 
         $stmt = $this->db->prepare($sql);
