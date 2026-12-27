@@ -8,6 +8,9 @@ if (!in_array($roleCek, ['guru', 'admin'], true)) {
     return;
 }
 
+$isGuru  = ($roleCek === 'guru');
+$isAdmin = ($roleCek === 'admin');
+
 if (!isset($pdo) || !($pdo instanceof PDO)) {
     echo '<div class="alert alert-danger rounded-3">Koneksi database tidak tersedia.</div>';
     return;
@@ -72,8 +75,26 @@ $kolomAdalahAngka = static function (array $infoKolom, ?string $kol): bool {
     return (bool) preg_match('/\b(tiny|small|medium|big)?int\b/', $tipe);
 };
 
+$formatKkm = static function (mixed $nilai): string {
+    if ($nilai === null) {
+        return '';
+    }
+    $teks = trim((string) $nilai);
+    if ($teks === '' || $teks === '-') {
+        return '';
+    }
+    if (is_numeric($teks)) {
+        $angka = (float) $teks;
+        return (floor($angka) === $angka)
+            ? (string) (int) $angka
+            : rtrim(rtrim(number_format($angka, 2, '.', ''), '0'), '.');
+    }
+    return $teks;
+};
+
 $userIdLogin   = (int) ($_SESSION['user_id'] ?? 0);
 $usernameLogin = trim((string) ($_SESSION['username'] ?? ''));
+$kataCari      = trim((string) ($_GET['cari'] ?? $_POST['cari'] ?? ''));
 
 $guruIdLogin    = '';
 $namaGuruLogin  = (string) ($namaLengkap ?? ($usernameLogin !== '' ? $usernameLogin : 'Guru'));
@@ -123,22 +144,24 @@ try {
             }
         }
 
-        $exprNamaG = $kolNamaGuru !== null
-            ? "`{$kolNamaGuru}`"
-            : "CONCAT('Guru ', `{$kolPkGuru}`)";
-        $exprNipG  = $kolNipGuru !== null ? "`{$kolNipGuru}`" : "''";
-        $stmtAllG  = $pdo->query("SELECT `{$kolPkGuru}` AS `pk_guru`, {$exprNamaG} AS `nama_guru`, {$exprNipG} AS `nip` FROM `guru` ORDER BY {$exprNamaG} ASC");
-        if ($stmtAllG) {
-            foreach ($stmtAllG->fetchAll(PDO::FETCH_ASSOC) as $gItem) {
-                $pkG  = trim((string) ($gItem['pk_guru'] ?? ''));
-                $nmG  = trim((string) ($gItem['nama_guru'] ?? ''));
-                $nipG = trim((string) ($gItem['nip'] ?? ''));
-                if ($pkG !== '' && $nmG !== '') {
-                    $daftarGuruOpsi[] = [
-                        'id'    => $pkG,
-                        'nama'  => $nmG,
-                        'label' => $nipG !== '' ? "{$nmG} ({$nipG})" : $nmG,
-                    ];
+        if ($isAdmin) {
+            $exprNamaG = $kolNamaGuru !== null
+                ? "`{$kolNamaGuru}`"
+                : "CONCAT('Guru ', `{$kolPkGuru}`)";
+            $exprNipG  = $kolNipGuru !== null ? "`{$kolNipGuru}`" : "''";
+            $stmtAllG  = $pdo->query("SELECT `{$kolPkGuru}` AS `pk_guru`, {$exprNamaG} AS `nama_guru`, {$exprNipG} AS `nip` FROM `guru` ORDER BY {$exprNamaG} ASC");
+            if ($stmtAllG) {
+                foreach ($stmtAllG->fetchAll(PDO::FETCH_ASSOC) as $gItem) {
+                    $pkG  = trim((string) ($gItem['pk_guru'] ?? ''));
+                    $nmG  = trim((string) ($gItem['nama_guru'] ?? ''));
+                    $nipG = trim((string) ($gItem['nip'] ?? ''));
+                    if ($pkG !== '' && $nmG !== '') {
+                        $daftarGuruOpsi[] = [
+                            'id'    => $pkG,
+                            'nama'  => $nmG,
+                            'label' => $nipG !== '' ? "{$nmG} ({$nipG})" : $nmG,
+                        ];
+                    }
                 }
             }
         }
@@ -183,16 +206,63 @@ try {
     $kolPkMapel   = $pilihKolom($kolMapel, ['id_mapel', 'id']);
     $kolNamaMp    = $pilihKolom($kolMapel, ['nama_mapel', 'nama_mata_pelajaran', 'nama', 'mapel']);
     $kolKodeMp    = $pilihKolom($kolMapel, ['kode_mapel', 'kode_mata_pelajaran', 'kode']);
-    $kolKkmMp     = $pilihKolom($kolMapel, ['kkm']);
+    $kolKkmMp     = $pilihKolom($kolMapel, [
+        'kkm',
+        'nilai_kkm',
+        'kkm_mapel',
+        'batas_kkm',
+        'kkm_minimum',
+        'kkm_pengetahuan',
+        'kkm_keterampilan',
+        'standar_kkm',
+    ]);
     $kolPengampuT = $pilihKolom($kolMapel, ['guru_pengampu', 'nama_guru', 'pengampu']);
     $kolGuruDir   = $pilihKolom($kolMapel, ['guru_id', 'id_guru', 'nip_guru', 'guru_pengampu_id']);
 
-    // Muat daftar mapel lebih dulu agar mapping pk_mapel <-> kode_mapel tersedia
+    // Kumpulkan nilai KKM dari tabel lain bila tersedia
+    $kkmEksternalByRef = [];
+    $kkmGlobalDefault  = '';
+
+    foreach (['kkm_mapel', 'pengaturan_kkm', 'kkm', 'bobot_kkm', 'mapel_kkm', 'pengaturan_bobot'] as $tblKkm) {
+        if (!$adaTabel($pdo, $tblKkm)) {
+            continue;
+        }
+        $kolK = $ambilKolom($pdo, $tblKkm);
+        $kmMp = $pilihKolom($kolK, ['mata_pelajaran_id', 'mapel_id', 'id_mapel', 'kode_mapel']);
+        $kmNl = $pilihKolom($kolK, ['kkm', 'nilai_kkm', 'kkm_mapel', 'batas_kkm', 'kkm_minimum', 'nilai']);
+
+        if ($kmNl !== null) {
+            if ($kmMp !== null) {
+                $stmtKkm = $pdo->query("SELECT `{$kmMp}` AS `mref`, `{$kmNl}` AS `nl` FROM `{$tblKkm}`");
+                if ($stmtKkm) {
+                    foreach ($stmtKkm->fetchAll(PDO::FETCH_ASSOC) as $kr) {
+                        $refK = trim((string) ($kr['mref'] ?? ''));
+                        $valK = $formatKkm($kr['nl'] ?? '');
+                        if ($valK !== '') {
+                            if ($refK !== '' && !isset($kkmEksternalByRef[$refK])) {
+                                $kkmEksternalByRef[$refK] = $valK;
+                            }
+                            if ($kkmGlobalDefault === '') {
+                                $kkmGlobalDefault = $valK;
+                            }
+                        }
+                    }
+                }
+            } else {
+                $valSingle = $pdo->query("SELECT `{$kmNl}` FROM `{$tblKkm}` LIMIT 1")->fetchColumn();
+                $fmtSingle = $formatKkm($valSingle);
+                if ($fmtSingle !== '' && $kkmGlobalDefault === '') {
+                    $kkmGlobalDefault = $fmtSingle;
+                }
+            }
+        }
+    }
+
     $mapelByPk   = [];
     $mapelByKode = [];
 
     if ($hasMapel) {
-        $selectCols = [];
+        $selectCols   = [];
         $selectCols[] = $kolPkMapel !== null ? "`{$kolPkMapel}` AS `pk_mapel`" : "'' AS `pk_mapel`";
         $selectCols[] = $kolNamaMp !== null ? "`{$kolNamaMp}` AS `nama_mapel`" : "'-' AS `nama_mapel`";
         $selectCols[] = $kolKodeMp !== null ? "`{$kolKodeMp}` AS `kode_mapel`" : "'' AS `kode_mapel`";
@@ -212,12 +282,18 @@ try {
                     continue;
                 }
 
+                $kkmLangsung = $formatKkm($mpRow['kkm'] ?? '');
+                $kkmCadangan = ($pkMp !== '' && isset($kkmEksternalByRef[$pkMp]))
+                    ? $kkmEksternalByRef[$pkMp]
+                    : (($kodeMp !== '' && isset($kkmEksternalByRef[$kodeMp])) ? $kkmEksternalByRef[$kodeMp] : $kkmGlobalDefault);
+                $kkmFinal = $kkmLangsung !== '' ? $kkmLangsung : $kkmCadangan;
+
                 $item = [
                     'id'            => $refKey,
                     'pk_mapel'      => $pkMp,
                     'kode_mapel'    => $kodeMp !== '' ? $kodeMp : $pkMp,
                     'nama_mapel'    => (string) ($mpRow['nama_mapel'] ?? '-'),
-                    'kkm'           => (string) ($mpRow['kkm'] ?? ''),
+                    'kkm'           => $kkmFinal,
                     'pengampu_teks' => trim((string) ($mpRow['pengampu_teks'] ?? '')),
                     'guru_pengampu' => '-',
                     'guru_id_ref'   => '',
@@ -234,162 +310,165 @@ try {
         }
     }
 
-    if ($_SERVER['REQUEST_METHOD'] === 'POST' && trim((string) ($_POST['aksi'] ?? '')) === 'simpan_pengampu') {
-        $mapelRefInput  = trim((string) ($_POST['mapel_ref'] ?? ''));
-        $guruRefInput   = trim((string) ($_POST['guru_ref'] ?? ''));
-        $pengampuManual = trim((string) ($_POST['pengampu_manual'] ?? ''));
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && trim((string) ($_POST['aksi'] ?? '')) === 'simpan_pengampu') {
+        if (!$isAdmin) {
+            $pesanAksi = ['tipe' => 'warning', 'teks' => 'Pengaturan guru pengampu dikelola oleh Admin.'];
+        } else {
+            $mapelRefInput  = trim((string) ($_POST['mapel_ref'] ?? ''));
+            $guruRefInput   = trim((string) ($_POST['guru_ref'] ?? ''));
+            $pengampuManual = trim((string) ($_POST['pengampu_manual'] ?? ''));
 
-        if ($hasMapel && $mapelRefInput !== '') {
-            $idxTarget = $mapelByPk[$mapelRefInput] ?? ($mapelByKode[$mapelRefInput] ?? null);
-            $targetPk  = $idxTarget !== null ? (string) ($daftarMapel[$idxTarget]['pk_mapel'] ?? '') : '';
-            $targetKd  = $idxTarget !== null ? (string) ($daftarMapel[$idxTarget]['kode_mapel'] ?? '') : '';
+            if ($hasMapel && $mapelRefInput !== '') {
+                $idxTarget = $mapelByPk[$mapelRefInput] ?? ($mapelByKode[$mapelRefInput] ?? null);
+                $targetPk  = $idxTarget !== null ? (string) ($daftarMapel[$idxTarget]['pk_mapel'] ?? '') : '';
+                $targetKd  = $idxTarget !== null ? (string) ($daftarMapel[$idxTarget]['kode_mapel'] ?? '') : '';
 
-            $namaTerpilih = '';
-            foreach ($daftarGuruOpsi as $gOpsi) {
-                if ($gOpsi['id'] === $guruRefInput) {
-                    $namaTerpilih = $gOpsi['label'];
-                    break;
-                }
-            }
-            if ($pengampuManual !== '') {
-                $namaTerpilih = $pengampuManual;
-            }
-
-            $whereParts = [];
-            $paramsUp   = [];
-            if ($targetPk !== '' && $kolPkMapel !== null) {
-                $whereParts[]      = "`{$kolPkMapel}` = :tpk";
-                $paramsUp[':tpk']  = $kolomAdalahAngka($infoMapel, $kolPkMapel) ? (int) $targetPk : $targetPk;
-            }
-            if ($targetKd !== '' && $kolKodeMp !== null) {
-                $whereParts[]      = "`{$kolKodeMp}` = :tkd";
-                $paramsUp[':tkd']  = $targetKd;
-            }
-            if ($whereParts === []) {
-                if ($kolPkMapel !== null && (!$kolomAdalahAngka($infoMapel, $kolPkMapel) || ctype_digit($mapelRefInput))) {
-                    $whereParts[]     = "`{$kolPkMapel}` = :mref_pk";
-                    $paramsUp[':mref_pk'] = $kolomAdalahAngka($infoMapel, $kolPkMapel) ? (int) $mapelRefInput : $mapelRefInput;
-                }
-                if ($kolKodeMp !== null) {
-                    $whereParts[]     = "`{$kolKodeMp}` = :mref_kd";
-                    $paramsUp[':mref_kd'] = $mapelRefInput;
-                }
-            }
-
-            $updatedCount = 0;
-            if ($whereParts !== []) {
-                $setParts = [];
-                if ($kolGuruDir !== null) {
-                    $setParts[]      = "`{$kolGuruDir}` = :gdir";
-                    $paramsUp[':gdir'] = $guruRefInput !== ''
-                        ? ($kolomAdalahAngka($infoMapel, $kolGuruDir) && ctype_digit($guruRefInput) ? (int) $guruRefInput : $guruRefInput)
-                        : null;
-                }
-                if ($kolPengampuT !== null) {
-                    $setParts[]        = "`{$kolPengampuT}` = :pteks";
-                    $paramsUp[':pteks'] = $namaTerpilih !== '' ? $namaTerpilih : null;
-                }
-
-                if ($setParts !== []) {
-                    $sqlUp  = "UPDATE `mata_pelajaran` SET " . implode(', ', $setParts) . ' WHERE (' . implode(' OR ', $whereParts) . ')';
-                    $stmtUp = $pdo->prepare($sqlUp);
-                    $stmtUp->execute($paramsUp);
-                    $updatedCount += $stmtUp->rowCount();
-                }
-            }
-
-            if ($hasGuru && $kolPkGuru !== null && $guruRefInput !== '') {
-                foreach (['penugasan_guru', 'penugasan_mengajar', 'guru_mapel', 'pengampu_mapel', 'penugasan'] as $tblRel) {
-                    if (!$adaTabel($pdo, $tblRel)) {
-                        continue;
+                $namaTerpilih = '';
+                foreach ($daftarGuruOpsi as $gOpsi) {
+                    if ($gOpsi['id'] === $guruRefInput) {
+                        $namaTerpilih = $gOpsi['label'];
+                        break;
                     }
-                    $infoRel = $ambilInfoKolom($pdo, $tblRel);
-                    $kolRel  = array_keys($infoRel);
-                    $kolMpR  = $pilihKolom($kolRel, ['mata_pelajaran_id', 'mapel_id', 'id_mapel', 'kode_mapel']);
-                    $kolGrR  = $pilihKolom($kolRel, ['guru_id', 'id_guru', 'nip_guru', 'nip']);
+                }
+                if ($pengampuManual !== '') {
+                    $namaTerpilih = $pengampuManual;
+                }
 
-                    if ($kolMpR === null || $kolGrR === null) {
-                        continue;
+                $whereParts = [];
+                $paramsUp   = [];
+                if ($targetPk !== '' && $kolPkMapel !== null) {
+                    $whereParts[]     = "`{$kolPkMapel}` = :tpk";
+                    $paramsUp[':tpk'] = $kolomAdalahAngka($infoMapel, $kolPkMapel) ? (int) $targetPk : $targetPk;
+                }
+                if ($targetKd !== '' && $kolKodeMp !== null) {
+                    $whereParts[]     = "`{$kolKodeMp}` = :tkd";
+                    $paramsUp[':tkd'] = $targetKd;
+                }
+                if ($whereParts === []) {
+                    if ($kolPkMapel !== null && (!$kolomAdalahAngka($infoMapel, $kolPkMapel) || ctype_digit($mapelRefInput))) {
+                        $whereParts[]        = "`{$kolPkMapel}` = :mref_pk";
+                        $paramsUp[':mref_pk'] = $kolomAdalahAngka($infoMapel, $kolPkMapel) ? (int) $mapelRefInput : $mapelRefInput;
+                    }
+                    if ($kolKodeMp !== null) {
+                        $whereParts[]        = "`{$kolKodeMp}` = :mref_kd";
+                        $paramsUp[':mref_kd'] = $mapelRefInput;
+                    }
+                }
+
+                $updatedCount = 0;
+                if ($whereParts !== []) {
+                    $setParts = [];
+                    if ($kolGuruDir !== null) {
+                        $setParts[]      = "`{$kolGuruDir}` = :gdir";
+                        $paramsUp[':gdir'] = $guruRefInput !== ''
+                            ? ($kolomAdalahAngka($infoMapel, $kolGuruDir) && ctype_digit($guruRefInput) ? (int) $guruRefInput : $guruRefInput)
+                            : null;
+                    }
+                    if ($kolPengampuT !== null) {
+                        $setParts[]        = "`{$kolPengampuT}` = :pteks";
+                        $paramsUp[':pteks'] = $namaTerpilih !== '' ? $namaTerpilih : null;
                     }
 
-                    $relMapelIsInt = $kolomAdalahAngka($infoRel, $kolMpR);
-                    $relMapelVal   = null;
-                    if ($relMapelIsInt) {
-                        if ($targetPk !== '' && ctype_digit($targetPk)) {
-                            $relMapelVal = (int) $targetPk;
-                        } elseif (ctype_digit($mapelRefInput)) {
-                            $relMapelVal = (int) $mapelRefInput;
-                        }
-                    } else {
-                        $relMapelVal = $targetKd !== '' ? $targetKd : ($targetPk !== '' ? $targetPk : $mapelRefInput);
+                    if ($setParts !== []) {
+                        $sqlUp  = 'UPDATE `mata_pelajaran` SET ' . implode(', ', $setParts) . ' WHERE (' . implode(' OR ', $whereParts) . ')';
+                        $stmtUp = $pdo->prepare($sqlUp);
+                        $stmtUp->execute($paramsUp);
+                        $updatedCount += $stmtUp->rowCount();
                     }
+                }
 
-                    if ($relMapelVal === null || $relMapelVal === '') {
-                        continue;
-                    }
-
-                    $relGuruVal = ($kolomAdalahAngka($infoRel, $kolGrR) && ctype_digit($guruRefInput))
-                        ? (int) $guruRefInput
-                        : $guruRefInput;
-
-                    $stmtDel = $pdo->prepare("DELETE FROM `{$tblRel}` WHERE `{$kolMpR}` = :mref");
-                    $stmtDel->execute([':mref' => $relMapelVal]);
-
-                    $insCols   = [$kolMpR, $kolGrR];
-                    $insParams = [
-                        ':mref' => $relMapelVal,
-                        ':gref' => $relGuruVal,
-                    ];
-
-                    foreach ($infoRel as $colName => $colMeta) {
-                        if (in_array($colName, $insCols, true)) {
+                if ($hasGuru && $kolPkGuru !== null && $guruRefInput !== '') {
+                    foreach (['penugasan_guru', 'penugasan_mengajar', 'guru_mapel', 'pengampu_mapel', 'penugasan'] as $tblRel) {
+                        if (!$adaTabel($pdo, $tblRel)) {
                             continue;
                         }
-                        $extra      = strtolower((string) ($colMeta['Extra'] ?? ''));
-                        $isNull     = strtoupper((string) ($colMeta['Null'] ?? '')) === 'YES';
-                        $hasDefault = array_key_exists('Default', $colMeta) && $colMeta['Default'] !== null;
-                        if (str_contains($extra, 'auto_increment') || str_contains($extra, 'generated') || $isNull || $hasDefault) {
+                        $infoRel = $ambilInfoKolom($pdo, $tblRel);
+                        $kolRel  = array_keys($infoRel);
+                        $kolMpR  = $pilihKolom($kolRel, ['mata_pelajaran_id', 'mapel_id', 'id_mapel', 'kode_mapel']);
+                        $kolGrR  = $pilihKolom($kolRel, ['guru_id', 'id_guru', 'nip_guru', 'nip']);
+
+                        if ($kolMpR === null || $kolGrR === null) {
                             continue;
                         }
 
-                        $tipe = strtolower((string) ($colMeta['Type'] ?? ''));
-                        $ph   = ':extra_' . $colName;
-                        $insCols[] = $colName;
-
-                        if (in_array($colName, ['kelas_id', 'id_kelas'], true) && $defaultKelasId !== null) {
-                            $insParams[$ph] = $defaultKelasId;
-                        } elseif (in_array($colName, ['tahun_ajaran_id', 'id_tahun_ajaran', 'tahun_ajaran'], true) && $defaultTaId !== null) {
-                            $insParams[$ph] = $defaultTaId;
-                        } elseif (in_array($colName, ['semester_id', 'id_semester', 'semester'], true) && $defaultSemId !== null) {
-                            $insParams[$ph] = $defaultSemId;
-                        } elseif (preg_match('/\b(tiny|small|medium|big)?int\b|\b(decimal|float|double)\b/', $tipe)) {
-                            $insParams[$ph] = 0;
+                        $relMapelIsInt = $kolomAdalahAngka($infoRel, $kolMpR);
+                        $relMapelVal   = null;
+                        if ($relMapelIsInt) {
+                            if ($targetPk !== '' && ctype_digit($targetPk)) {
+                                $relMapelVal = (int) $targetPk;
+                            } elseif (ctype_digit($mapelRefInput)) {
+                                $relMapelVal = (int) $mapelRefInput;
+                            }
                         } else {
-                            $insParams[$ph] = '';
+                            $relMapelVal = $targetKd !== '' ? $targetKd : ($targetPk !== '' ? $targetPk : $mapelRefInput);
                         }
+
+                        if ($relMapelVal === null || $relMapelVal === '') {
+                            continue;
+                        }
+
+                        $relGuruVal = ($kolomAdalahAngka($infoRel, $kolGrR) && ctype_digit($guruRefInput))
+                            ? (int) $guruRefInput
+                            : $guruRefInput;
+
+                        $stmtDel = $pdo->prepare("DELETE FROM `{$tblRel}` WHERE `{$kolMpR}` = :mref");
+                        $stmtDel->execute([':mref' => $relMapelVal]);
+
+                        $insCols   = [$kolMpR, $kolGrR];
+                        $insParams = [
+                            ':mref' => $relMapelVal,
+                            ':gref' => $relGuruVal,
+                        ];
+
+                        foreach ($infoRel as $colName => $colMeta) {
+                            if (in_array($colName, $insCols, true)) {
+                                continue;
+                            }
+                            $extra      = strtolower((string) ($colMeta['Extra'] ?? ''));
+                            $isNull     = strtoupper((string) ($colMeta['Null'] ?? '')) === 'YES';
+                            $hasDefault = array_key_exists('Default', $colMeta) && $colMeta['Default'] !== null;
+                            if (str_contains($extra, 'auto_increment') || str_contains($extra, 'generated') || $isNull || $hasDefault) {
+                                continue;
+                            }
+
+                            $tipe = strtolower((string) ($colMeta['Type'] ?? ''));
+                            $ph   = ':extra_' . $colName;
+                            $insCols[] = $colName;
+
+                            if (in_array($colName, ['kelas_id', 'id_kelas'], true) && $defaultKelasId !== null) {
+                                $insParams[$ph] = $defaultKelasId;
+                            } elseif (in_array($colName, ['tahun_ajaran_id', 'id_tahun_ajaran', 'tahun_ajaran'], true) && $defaultTaId !== null) {
+                                $insParams[$ph] = $defaultTaId;
+                            } elseif (in_array($colName, ['semester_id', 'id_semester', 'semester'], true) && $defaultSemId !== null) {
+                                $insParams[$ph] = $defaultSemId;
+                            } elseif (preg_match('/\b(tiny|small|medium|big)?int\b|\b(decimal|float|double)\b/', $tipe)) {
+                                $insParams[$ph] = 0;
+                            } else {
+                                $insParams[$ph] = '';
+                            }
+                        }
+
+                        $sqlInsR = sprintf(
+                            'INSERT INTO `%s` (%s) VALUES (%s)',
+                            $tblRel,
+                            implode(', ', array_map(static fn(string $c): string => "`{$c}`", $insCols)),
+                            implode(', ', array_keys($insParams))
+                        );
+                        $stmtInsR = $pdo->prepare($sqlInsR);
+                        $stmtInsR->execute($insParams);
+                        $updatedCount++;
                     }
-
-                    $sqlInsR = sprintf(
-                        'INSERT INTO `%s` (%s) VALUES (%s)',
-                        $tblRel,
-                        implode(', ', array_map(static fn(string $c): string => "`{$c}`", $insCols)),
-                        implode(', ', array_keys($insParams))
-                    );
-                    $stmtInsR = $pdo->prepare($sqlInsR);
-                    $stmtInsR->execute($insParams);
-                    $updatedCount++;
                 }
-            }
 
-            if ($updatedCount > 0 || $namaTerpilih !== '' || $guruRefInput !== '') {
-                $pesanAksi = ['tipe' => 'success', 'teks' => 'Guru pengampu mata pelajaran berhasil diperbarui.'];
-            } else {
-                $pesanAksi = ['tipe' => 'warning', 'teks' => 'Tidak ada kolom guru pengampu yang cocok di tabel mata_pelajaran.'];
+                if ($updatedCount > 0 || $namaTerpilih !== '' || $guruRefInput !== '') {
+                    $pesanAksi = ['tipe' => 'success', 'teks' => 'Guru pengampu mata pelajaran berhasil diperbarui.'];
+                } else {
+                    $pesanAksi = ['tipe' => 'warning', 'teks' => 'Tidak ada kolom guru pengampu yang cocok di tabel mata_pelajaran.'];
+                }
             }
         }
     }
 
-    // Muat ulang data pengampu dari relasi & kolom langsung
     $pengampuByMapel = [];
 
     if ($hasGuru && $kolPkGuru !== null) {
@@ -467,10 +546,9 @@ try {
         }
     }
 
-    // Refresh teks pengampu di $daftarMapel setelah update
     if ($hasMapel && $pesanAksi !== null && $pesanAksi['tipe'] === 'success') {
         $daftarMapel = [];
-        $selectCols  = [];
+        $selectCols   = [];
         $selectCols[] = $kolPkMapel !== null ? "`{$kolPkMapel}` AS `pk_mapel`" : "'' AS `pk_mapel`";
         $selectCols[] = $kolNamaMp !== null ? "`{$kolNamaMp}` AS `nama_mapel`" : "'-' AS `nama_mapel`";
         $selectCols[] = $kolKodeMp !== null ? "`{$kolKodeMp}` AS `kode_mapel`" : "'' AS `kode_mapel`";
@@ -487,12 +565,16 @@ try {
                 if ($refKey === '') {
                     continue;
                 }
+                $kkmLangsung = $formatKkm($mpRow['kkm'] ?? '');
+                $kkmCadangan = ($pkMp !== '' && isset($kkmEksternalByRef[$pkMp]))
+                    ? $kkmEksternalByRef[$pkMp]
+                    : (($kodeMp !== '' && isset($kkmEksternalByRef[$kodeMp])) ? $kkmEksternalByRef[$kodeMp] : $kkmGlobalDefault);
                 $daftarMapel[] = [
                     'id'            => $refKey,
                     'pk_mapel'      => $pkMp,
                     'kode_mapel'    => $kodeMp !== '' ? $kodeMp : $pkMp,
                     'nama_mapel'    => (string) ($mpRow['nama_mapel'] ?? '-'),
-                    'kkm'           => (string) ($mpRow['kkm'] ?? ''),
+                    'kkm'           => $kkmLangsung !== '' ? $kkmLangsung : $kkmCadangan,
                     'pengampu_teks' => trim((string) ($mpRow['pengampu_teks'] ?? '')),
                     'guru_pengampu' => '-',
                     'guru_id_ref'   => '',
@@ -519,6 +601,25 @@ try {
         $daftarMapel[$idxItem]['guru_id_ref']   = (string) ($infoRel['first_guru_id'] ?? '');
         $daftarMapel[$idxItem]['diampu_saya']   = (bool) ($infoRel['diampu_saya'] ?? false);
     }
+
+    if ($isGuru && $kataCari !== '') {
+        $needle = mb_strtolower($kataCari, 'UTF-8');
+        $daftarMapel = array_values(array_filter(
+            $daftarMapel,
+            static function (array $mp) use ($needle): bool {
+                $gabungan = mb_strtolower(
+                    trim(
+                        (string) ($mp['kode_mapel'] ?? '') . ' '
+                        . (string) ($mp['nama_mapel'] ?? '') . ' '
+                        . (string) ($mp['guru_pengampu'] ?? '') . ' '
+                        . (string) ($mp['kkm'] ?? '')
+                    ),
+                    'UTF-8'
+                );
+                return str_contains($gabungan, $needle);
+            }
+        ));
+    }
 } catch (Throwable $e) {
     echo '<div class="alert alert-warning rounded-3 small">Info data: ' . $escape($e->getMessage()) . '</div>';
 }
@@ -531,7 +632,9 @@ try {
         <h1 class="h5 fw-bold mb-0">
           <i class="bi bi-book-half me-2"></i>Mata Pelajaran
         </h1>
-        <small class="text-white-50">Daftar mata pelajaran dan pengaturan guru pengampu</small>
+        <small class="text-white-50">
+          <?= $isGuru ? 'Pencarian data mata pelajaran dan guru pengampu' : 'Daftar mata pelajaran dan pengaturan guru pengampu'; ?>
+        </small>
       </div>
       <div class="d-flex align-items-center gap-2">
         <span class="badge rounded-pill bg-light text-tosca-dark px-3 py-2 fw-semibold">
@@ -550,7 +653,34 @@ try {
         </div>
       <?php endif; ?>
 
-      <?php if ($daftarMapel !== []): ?>
+      <?php if ($isGuru): ?>
+        <form method="GET" class="p-3 border rounded-3 bg-light">
+          <input type="hidden" name="halaman" value="mata_pelajaran">
+          <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-9">
+              <label for="cariMapelGuru" class="form-label small fw-semibold text-tosca-dark mb-1">Cari Mata Pelajaran</label>
+              <input
+                type="text"
+                id="cariMapelGuru"
+                name="cari"
+                class="form-control form-control-sm"
+                value="<?= $escape($kataCari); ?>"
+                placeholder="Ketik kode, nama mata pelajaran, atau nama guru pengampu..."
+              >
+            </div>
+            <div class="col-12 col-md-3 d-flex gap-2">
+              <button type="submit" class="btn btn-tosca btn-sm fw-semibold w-100 rounded-3">
+                <i class="bi bi-search me-1"></i> Cari
+              </button>
+              <?php if ($kataCari !== ''): ?>
+                <a href="index.php?halaman=mata_pelajaran" class="btn btn-outline-secondary btn-sm rounded-3">
+                  Reset
+                </a>
+              <?php endif; ?>
+            </div>
+          </div>
+        </form>
+      <?php elseif ($isAdmin && $daftarMapel !== []): ?>
         <form method="POST" class="p-3 border rounded-3 bg-light">
           <input type="hidden" name="aksi" value="simpan_pengampu">
           <div class="row g-2 align-items-end">
@@ -602,7 +732,9 @@ try {
           <tbody>
             <?php if ($daftarMapel === []): ?>
               <tr>
-                <td colspan="5" class="text-center text-muted py-4">Belum ada data mata pelajaran.</td>
+                <td colspan="5" class="text-center text-muted py-4">
+                  <?= ($isGuru && $kataCari !== '') ? 'Tidak ada mata pelajaran yang cocok dengan pencarian.' : 'Belum ada data mata pelajaran.'; ?>
+                </td>
               </tr>
             <?php else: ?>
               <?php foreach ($daftarMapel as $idx => $mp): ?>
@@ -622,7 +754,15 @@ try {
                       <span class="badge rounded-pill text-bg-success ms-1">Diampu Anda</span>
                     <?php endif; ?>
                   </td>
-                  <td><?= $escape($kkmMp !== '' ? $kkmMp : '-'); ?></td>
+                  <td>
+                    <?php if ($kkmMp !== ''): ?>
+                      <span class="badge rounded-pill bg-light text-tosca-dark border px-3 py-1 fw-bold">
+                        <?= $escape($kkmMp); ?>
+                      </span>
+                    <?php else: ?>
+                      <span class="text-muted">-</span>
+                    <?php endif; ?>
+                  </td>
                   <td>
                     <?php if ($guruAmpu !== '' && $guruAmpu !== '-'): ?>
                       <span class="fw-semibold"><?= $escape($guruAmpu); ?></span>
