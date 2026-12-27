@@ -75,6 +75,18 @@ $formatIdGuru = static function (string $nilai, int $idFallback = 0): string {
     return 'G' . str_pad((string) max(1, $num), 3, '0', STR_PAD_LEFT);
 };
 
+$formatIdKelas = static function (string $nilai, int $idFallback = 0): string {
+    $bersih = strtoupper(trim($nilai));
+    if ($bersih !== '' && !ctype_digit($bersih)) {
+        return $bersih;
+    }
+    if (preg_match('/^KLS[-_]?(\d+)$/i', $bersih, $m)) {
+        return 'KLS-' . str_pad($m[1], 3, '0', STR_PAD_LEFT);
+    }
+    $num = ctype_digit($bersih) ? (int) $bersih : $idFallback;
+    return 'KLS-' . str_pad((string) max(1, $num), 3, '0', STR_PAD_LEFT);
+};
+
 $formatKodeNilai = static function (string $nisAnak, int $urutanNilai): string {
     if (preg_match('/(\d+)$/', trim($nisAnak), $m)) {
         $bagianNis = str_pad($m[1], 3, '0', STR_PAD_LEFT);
@@ -257,6 +269,27 @@ if ($adaTabel($pdo, 'guru')) {
     }
 }
 
+$kodeByKelasId = [];
+if ($adaTabel($pdo, 'kelas')) {
+    try {
+        $kolK  = $ambilKolom($pdo, 'kelas');
+        $pkK   = in_array('id', $kolK, true) ? 'id' : (in_array('id_kelas', $kolK, true) ? 'id_kelas' : null);
+        $kodeK = in_array('kode_kelas', $kolK, true) ? 'kode_kelas' : null;
+        if ($pkK !== null) {
+            $sqlK  = "SELECT `{$pkK}` AS `id`" . ($kodeK !== null ? ", `{$kodeK}` AS `kode`" : '') . ' FROM `kelas`';
+            $stmtK = $pdo->query($sqlK);
+            foreach ($stmtK?->fetchAll(PDO::FETCH_ASSOC) ?: [] as $rK) {
+                $idK = (int) ($rK['id'] ?? 0);
+                if ($idK > 0) {
+                    $kodeByKelasId[$idK] = $formatIdKelas((string) ($rK['kode'] ?? ''), $idK);
+                }
+            }
+        }
+    } catch (Throwable) {
+        $kodeByKelasId = [];
+    }
+}
+
 $anakDipilih     = $daftarAnak[0] ?? null;
 $daftarNilaiAnak = [];
 
@@ -378,6 +411,9 @@ $nisAnakTampil = $anakDipilih !== null
                       } elseif (in_array($kolLower, ['guru_id', 'id_guru'], true)) {
                           $gidVal    = ctype_digit($valRaw) ? (int) $valRaw : 0;
                           $valTampil = $gidVal > 0 ? ($kodeByGuruId[$gidVal] ?? $formatIdGuru($valRaw, $gidVal)) : $formatIdGuru($valRaw);
+                      } elseif (in_array($kolLower, ['kelas_id', 'id_kelas'], true)) {
+                          $kidVal    = ctype_digit($valRaw) ? (int) $valRaw : 0;
+                          $valTampil = $kidVal > 0 ? ($kodeByKelasId[$kidVal] ?? $formatIdKelas($valRaw, $kidVal)) : $formatIdKelas($valRaw);
                       } else {
                           $valTampil = $valRaw;
                       }
