@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 $roleCek = strtolower((string) ($roleAktif ?? ($_SESSION['role_aktif'] ?? ($_SESSION['role'] ?? ''))));
 if ($roleCek !== 'admin') {
-    echo '<div class="alert alert-danger rounded-3">Akses ditolak. Halaman ini khusus Admin.</div>';
+    echo '<div class="alert alert-danger rounded-3 ak-reveal ak-visible">Akses ditolak. Halaman ini khusus Admin.</div>';
     return;
 }
 
 if (!isset($pdo) || !($pdo instanceof PDO)) {
-    echo '<div class="alert alert-danger rounded-3">Koneksi database tidak tersedia.</div>';
+    echo '<div class="alert alert-danger rounded-3 ak-reveal ak-visible">Koneksi database tidak tersedia.</div>';
     return;
 }
 
@@ -79,10 +79,10 @@ $mapelById   = [];
 $daftarMapel = [];
 if ($adaTabel($pdo, 'mata_pelajaran')) {
     try {
-        $kolMp      = $ambilKolom($pdo, 'mata_pelajaran');
-        $kolPkMp    = $pilihKolom($kolMp, ['id_mapel', 'id']);
-        $kolNamaMp  = $pilihKolom($kolMp, ['nama_mapel', 'nama_mata_pelajaran', 'nama', 'mapel']);
-        $kolTgkMp   = $pilihKolom($kolMp, ['tingkat', 'kelas']);
+        $kolMp     = $ambilKolom($pdo, 'mata_pelajaran');
+        $kolPkMp   = $pilihKolom($kolMp, ['id_mapel', 'id']);
+        $kolNamaMp = $pilihKolom($kolMp, ['nama_mapel', 'nama_mata_pelajaran', 'nama', 'mapel']);
+        $kolTgkMp  = $pilihKolom($kolMp, ['tingkat', 'kelas']);
 
         if ($kolPkMp !== null && $kolNamaMp !== null) {
             $selectMp = "SELECT `{$kolPkMp}` AS `id_mapel`, `{$kolNamaMp}` AS `nama_mapel`"
@@ -148,15 +148,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
         $pesanAksi = 'Token keamanan tidak valid. Silakan muat ulang halaman dan coba lagi.';
         $tipePesan = 'danger';
     } else {
-        $idGuruMentah  = trim((string) ($_POST['id_guru'] ?? ($_POST['nip'] ?? '')));
-        $idGuruInput   = preg_replace('/\s+/', '', $idGuruMentah) ?? '';
-        $namaInput     = trim((string) ($_POST['nama_guru'] ?? ''));
-        $idMapelInput  = trim((string) ($_POST['mata_pelajaran_id'] ?? ($_POST['mata_pelajaran'] ?? '')));
-        $jkInput       = strtoupper(trim((string) ($_POST['jenis_kelamin'] ?? '')));
-        $noHpInput     = trim((string) ($_POST['no_hp'] ?? ''));
-        $alamatInput   = trim((string) ($_POST['alamat'] ?? ''));
-        $passwordInput = (string) ($_POST['password'] ?? '');
-        $kelasInput    = trim((string) ($_POST['kelas_id'] ?? ''));
+        $idGuruMentah = trim((string) ($_POST['id_guru'] ?? ($_POST['nip'] ?? '')));
+        $idGuruInput  = preg_replace('/\s+/', '', $idGuruMentah) ?? '';
+        $namaInput    = trim((string) ($_POST['nama_guru'] ?? ''));
+        $idMapelInput = trim((string) ($_POST['mata_pelajaran_id'] ?? ($_POST['mata_pelajaran'] ?? '')));
+        $jkInput      = strtoupper(trim((string) ($_POST['jenis_kelamin'] ?? '')));
+        $noHpInput    = trim((string) ($_POST['no_hp'] ?? ''));
+        $alamatInput  = trim((string) ($_POST['alamat'] ?? ''));
+        $kelasInput   = trim((string) ($_POST['kelas_id'] ?? ''));
 
         if ($idGuruInput === '') {
             $pesanAksi = 'ID Guru wajib diisi sebelum menyimpan data guru.';
@@ -171,8 +170,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
             try {
                 $pdo->beginTransaction();
 
-                $kolGuru   = $ambilKolom($pdo, 'guru');
-                $kolPkGuru = $pilihKolom($kolGuru, ['id_guru', 'id']);
+                $kolGuru    = $ambilKolom($pdo, 'guru');
+                $kolPkGuru  = $pilihKolom($kolGuru, ['id_guru', 'id']);
                 $userIdBaru = null;
 
                 if ($adaTabel($pdo, 'users') && in_array('user_id', $kolGuru, true)) {
@@ -188,8 +187,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
                         if ($existingUser) {
                             $userIdBaru = (int) $existingUser['id'];
                         } else {
-                            $pwMentah = $passwordInput !== '' ? $passwordInput : $idGuruInput;
-                            $pwHash   = password_hash($pwMentah, PASSWORD_DEFAULT);
+                            $pwHash = password_hash($idGuruInput, PASSWORD_DEFAULT);
 
                             $kolInsertU = [];
                             $valInsertU = [];
@@ -354,7 +352,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['aksi'] ?? '') ===
 $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
 ?>
 
-<div class="d-flex flex-column gap-4 ak-reveal">
+<div class="d-flex flex-column gap-4 ak-reveal ak-visible">
   <?php if ($pesanAksi !== null): ?>
     <div class="alert alert-<?= $escape($tipePesan); ?> rounded-3 mb-0" role="alert">
       <?= $escape($pesanAksi); ?>
@@ -385,7 +383,7 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
             required
           >
           <div class="form-text" style="font-size: 0.72rem;">
-            Dipakai juga sebagai username akun login guru.
+            Dipakai juga sebagai username dan password awal akun guru.
           </div>
         </div>
 
@@ -438,12 +436,7 @@ $tokenForm = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '';
           <input type="text" id="noHpGuru" name="no_hp" class="form-control" placeholder="08xxxxxxxxxx">
         </div>
 
-        <div class="col-12 col-md-6">
-          <label for="passwordGuru" class="form-label small fw-semibold">Password Awal Akun (Opsional)</label>
-          <input type="password" id="passwordGuru" name="password" class="form-control" placeholder="Default: sama dengan ID Guru">
-        </div>
-
-        <div class="col-12 col-md-6">
+        <div class="col-12">
           <label for="alamatGuru" class="form-label small fw-semibold">Alamat</label>
           <input type="text" id="alamatGuru" name="alamat" class="form-control" placeholder="Masukkan alamat">
         </div>
