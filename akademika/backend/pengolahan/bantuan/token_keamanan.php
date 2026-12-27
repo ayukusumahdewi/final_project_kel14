@@ -9,11 +9,15 @@ function mulaiSessionAman(): void
     }
 }
 
-function buatTokenKeamanan(): string
+function buatTokenKeamanan(bool $paksaBaru = false): string
 {
     mulaiSessionAman();
 
-    if (empty($_SESSION['token_keamanan_form']) || !is_string($_SESSION['token_keamanan_form'])) {
+    if (
+        $paksaBaru
+        || empty($_SESSION['token_keamanan_form'])
+        || !is_string($_SESSION['token_keamanan_form'])
+    ) {
         $_SESSION['token_keamanan_form'] = bin2hex(random_bytes(32));
     }
 
