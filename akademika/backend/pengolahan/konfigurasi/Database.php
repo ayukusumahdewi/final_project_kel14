@@ -14,8 +14,8 @@ class Database
     public function __construct(
         string $host = 'localhost',
         string $dbName = 'db_akademika',
-        string $username = 'root',
-        string $password = 'Aku00',
+        string $username = '',
+        string $password = '',
         string $charset = 'utf8mb4'
     ) {
         $this->host     = (string) ($_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: $host);
