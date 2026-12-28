@@ -4,7 +4,6 @@ Aplikasi web manajemen akademik berbasis PHP Native (Pemrograman Berorientasi Ob
 Informasi Kelompok
 Nomor Kelompok: Kelompok 14 
 Judul Aplikasi: AKADEMIKA — Sistem Informasi Akademik Sekolah
-Link Website (Live) : https://akademika14.site/login.php
 
 Fitur Utama Berdasarkan Role :
 1. Admin
