@@ -1,4 +1,4 @@
-AKADEMIKA — Sistem Informasi Akademik Sekolah Aplikasi web manajemen akademik berbasis PHP Native (Pemrograman Berorientasi Objek / PBO) dan MySQL tanpa menggunakan framework PHP. Aplikasi ini dirancang untuk memudahkan pengelolaan data siswa, guru, wali murid, kelas, mata pelajaran, serta pengolahan dan pemantauan nilai akademik secara terintegrasi berdasarkan peran pengguna (role-based access control).
+AKADEMIKA — Aplikasi Pengelolaan Nilai Akademik Siswa Berbasis Web menggunakan PHP Native (Pemrograman Berorientasi Objek / PBO) dan MySQL tanpa menggunakan framework PHP. Aplikasi ini dirancang untuk memudahkan pengelolaan data siswa, guru, wali murid, kelas, mata pelajaran, serta pengolahan dan pemantauan nilai akademik secara terintegrasi berdasarkan peran pengguna (role-based access control).
 
 Nomor Kelompok: Kelompok 14 Judul Aplikasi: AKADEMIKA — Sistem Informasi Akademik Sekolah
 
