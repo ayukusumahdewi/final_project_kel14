@@ -182,7 +182,7 @@ $tokenHtml    = function_exists('inputTokenKeamanan') ? inputTokenKeamanan() : '
               <span class="fw-bold tracking-wide text-tosca-dark">AKADEMIKA</span>
             </div>
 
-            <h1 class="h3 fw-bold mb-3 text-tosca-dark">Sistem Informasi Manajemen Akademik Sekolah</h1>
+            <h1 class="h3 fw-bold mb-3 text-tosca-dark">Aplikasi Pengelolaan Nilai Akademik Siswa Berbasis Web</h1>
             <p class="mb-4 text-tosca-dark" style="opacity: 0.9;">
               <strong>AKADEMIKA</strong> digunakan untuk mengelola data akademik sekolah secara terpusat—mulai dari pendataan siswa, guru, wali murid, mata pelajaran, hingga pengaturan bobot, KKM, dan penilaian siswa.
             </p>
